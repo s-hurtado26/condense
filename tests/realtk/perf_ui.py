@@ -57,6 +57,26 @@ def timed(app, label, fn, repeat=1):
     print(f"  {label:<60} {v * 1000:8.1f} ms" + (f"  (worst {max(times) * 1000:.0f})" if repeat > 1 else ""), flush=True)
 
 
+def profile(app, label, fn, repeat=3, top=18):
+    """Where the time goes (Python side; Tk's own work shows under the tkinter call that started it)."""
+    import cProfile
+    import io
+    import pstats
+    pr = cProfile.Profile()
+    pr.enable()
+    for k in range(repeat):
+        fn(k)
+        app.update_idletasks()
+        app.update()
+    pr.disable()
+    out = io.StringIO()
+    pstats.Stats(pr, stream=out).sort_stats("cumulative").print_stats(top)
+    print(f"--- profile: {label}", flush=True)
+    for line in out.getvalue().splitlines():
+        if "condense" in line or "tkinter" in line or "ncalls" in line:
+            print("   " + line.strip()[:150], flush=True)
+
+
 def lag_while(app, label, step, seconds=3.0):
     """step(k) runs every 15 ms (a drag); a 20 ms timer measures how late the window answers."""
     lags, st = [], {"t": None, "k": 0, "stop": False}
@@ -163,6 +183,10 @@ def main():
                 btn.menu.unpost()
             timed(app, "a pop-up menu: open and close", menu, repeat=6)
     timed(app, "transcript: Code mode / Edit mode", lambda k: app._set_tx_mode("code" if k % 2 == 0 else "edit"), repeat=4)
+    app._set_tx_mode("edit")
+    pump(app, 0.3)
+    profile(app, "window resize", lambda k: app.geometry(f"{widths[k % 2]}x950"), repeat=4, top=40)
+    profile(app, "Code mode / Edit mode", lambda k: app._set_tx_mode("code" if k % 2 == 0 else "edit"), repeat=2, top=40)
     app._set_tx_mode("edit")
     pump(app, 0.3)
     lag_while(app, "dragging the window wider and narrower", lambda k: app.geometry(f"{1200 + (k % 20) * 15}x950"))
