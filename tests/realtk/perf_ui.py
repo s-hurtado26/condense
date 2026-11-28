@@ -194,6 +194,9 @@ def main():
     app.left_tabs.select(app.tab_tasks)
     pump(app, 0.3)
     lag_while(app, "dragging the window (Tasks shown)", lambda k: app.geometry(f"{1200 + (k % 20) * 15}x950"))
+    app.notebook.select(app.tab_settings)  # the transcript out of view: what the rest of the window costs
+    pump(app, 0.3)
+    lag_while(app, "dragging the window (Settings shown, no transcript)", lambda k: app.geometry(f"{1200 + (k % 20) * 15}x950"))
     app._on_close()
     print("PERF UI DONE")
 
