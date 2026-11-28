@@ -255,7 +255,7 @@ class ProjectPanelMixin:
                 self.after_cancel(self._pp_redraw_job)
             except Exception:
                 pass
-        self._pp_redraw_job = self.after(70 if self._pp_drawn_w else 1, self._pp_draw)
+        self._pp_redraw_job = self.after(160 if self._pp_drawn_w else 1, self._pp_draw)
 
     def _pp_fit(self, text: str, font, width: int) -> str:
         """text, shortened with … to fit width pixels."""

@@ -515,7 +515,7 @@ class CodingTimelineMixin:
         def settle():
             self._cdt_resize_job = None
             self._cdt_draw(request_frames=True)
-        self._cdt_resize_job = self.after(80 if last else 1, settle)
+        self._cdt_resize_job = self.after(160 if last else 1, settle)
 
     # ================================================================== frames
     def _cdt_request_frames(self):
