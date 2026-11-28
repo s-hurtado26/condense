@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox, simpledialog, ttk
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -230,6 +230,38 @@ def main():
     ok(f"14 × ↓: layout unchanged; scrolled only when needed; speaker change and merge keep the segment in place "
        f"(y {y_before} → {y_after} → {y_merged})")
 
+    print("[1b2] the keys stay with the transcript after clicking the player and toolbars")
+    def click(w):
+        w.event_generate("<Enter>")
+        w.event_generate("<ButtonPress-1>", x=4, y=4)
+        w.event_generate("<ButtonRelease-1>", x=4, y=4)
+        pump(app, 0.2)
+    app.var_autoplay.set(False)
+    for _ in range(40):
+        pt.focus_force()
+        pump(app, 0.05)
+        if app.focus_get() is pt:
+            break
+    seg0 = app.edit_seg_idx
+    native_menus = str(app.tk.call("tk", "windowingsystem")) == "aqua"  # the Mac's own menus wait for a real click
+    clicks = (app.btn_fwd, app.btn_back) + (() if native_menus else (app.btn_step,)) + (app.btn_mode_edit, app.btn_checked, app.btn_checked)
+    for w in clicks:  # (✓ twice: as it was)
+        click(w)
+        m = getattr(w, "menu", None)
+        if m is not None and m.is_open:
+            m.unpost()
+            pump(app, 0.2)
+        assert app.focus_get() is pt, f"clicking {w.cget('text')!r} took the keys from the transcript: {app.focus_get()}"
+    app._player_pause()
+    pt.event_generate("<Down>")
+    pump(app, 0.3)
+    assert app.edit_seg_idx != seg0, "↓ after the clicks did not move on"
+    app.cmb_show.event_generate("<<ComboboxSelected>>")
+    pump(app, 0.3)
+    assert app.focus_get() is pt, f"a choice in Show kept the keys: {app.focus_get()}"
+    app.var_autoplay.set(True)
+    ok("after ⟲ / ⟳, Step ▾, the Code | Edit switch, ✓ and a Show choice the arrows still go to the transcript")
+
     print("[1c] Esc while editing")
 
     # Esc while typing in the segment box: back to the transcript, no play/pause; then ↓ moves on, Return edits again
@@ -430,9 +462,27 @@ def main():
     fv_iid = next(i for i, it in app.pp_items.items() if it.get("media") and it["media"].name == "final_video.mp4" and not it.get("episode"))
     for _ in range(100):  # lengths are measured in the background
         pump(app, 0.1)
-        if app.pp_tree.set(fv_iid, "length") not in ("…", ""):
+        if app._pp_rows[fv_iid]["length"].cget("text") not in ("…", ""):
             break
-    assert app.pp_tree.set(fv_iid, "length") == "0:02:00", app.pp_tree.set(fv_iid, "length")
+    assert app._pp_rows[fv_iid]["length"].cget("text") == "0:02:00", app._pp_rows[fv_iid]["length"].cget("text")
+    # a recording without a transcript has a Transcribe button; the switch shows the project
+    assert isinstance(app._pp_rows[fv_iid]["chip"], ttk.Button) and app._pp_rows[fv_iid]["chip"].cget("text") == "Transcribe"
+    assert "SegOn" in str(app.btn_side_project.cget("style"))
+    # right-click: Compress is offered for any video
+    from condense.gui.popup import PopupMenu as _PM
+    _popup, _PM.tk_popup = _PM.tk_popup, lambda self, x, y, entry=None: None  # (built, not opened: the Mac's would wait)
+    try:
+        app._pp_select([fv_iid])
+        m = app._pp_menu(type("E", (), {"x_root": 300, "y_root": 300})())
+        assert "Compress Video…" in m.labels() and "Transcribe 1 Recording(s)…" in m.labels(), m.labels()
+    finally:
+        _PM.tk_popup = _popup
+    # by group: the cards the other way round, and back
+    app._pp_set_arrange(1)
+    pump(app, 0.2)
+    shot(app, "project-panel-by-group")
+    app._pp_set_arrange(0)
+    pump(app, 0.3)
     shot(app, "project-panel")
     app.left_tabs.select(app.tab_tasks)
     w_tidy, td = app._tidy_dialog()

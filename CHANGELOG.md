@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.31.0 — 2026-11-28
+
+### The Project panel as cards
+- **By day or by group:** each day has a card per group (or, with the switch, each group a card per day — to follow
+  one group through the workshop). In a card the session (**S**), then its interviews (**I**), with their length, how
+  far they are checked ("27% checked", "✓ checked", "in Tasks") and their episodes. Headings fold to one line
+  (remembered); a bar under the study's name shows transcribed and checked; a blue strip marks the open transcript.
+- **Transcribe** right there: a recording without a transcript has a button that puts it into Tasks.
+- **Compress a video** from its right-click menu: a smaller copy with the current Settings, next to its transcript
+  (which then plays it); nothing is transcribed again.
+- **A Project | Tasks switch** (Tasks says how many are waiting) instead of the small tabs; ◂ beside it hides the panel.
+
+## 0.30.2 — 2026-11-28
+
+- **↑ / ↓ through segments is smooth again:** the speaker chips are no longer built anew for every segment (they
+  blinked and, held down, lagged) — only their colours change; the row of buttons above them stays put.
+- **The video runs down to the timeline;** the segment editor sits under the transcript, as wide as it.
+- **The transcript keeps the keys:** clicking ⟲ / ⟳, ▶, *Step ▾*, the switches or ✓ no longer takes the keyboard
+  away from it (↑/↓ and Return stopped working); a choice in *Paragraphs* / *Show*, a typed
+  speed and the pop-up menus give it back; tooltips can't take it on the Mac.
+- **The note is there when you want it:** **N** (or *⋯ ▸ Note…*) opens the note line; segments with a note show it,
+  the others don't take the room.
+
 ## 0.30.1 — 2026-11-28
 
 ### Calmer still

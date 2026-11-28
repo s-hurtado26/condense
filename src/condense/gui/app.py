@@ -168,6 +168,13 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             except tk.TclError:
                 pass
         style.configure("TNotebook.Tab", background=T["bg_root"], foreground=T["fg_secondary"], padding=(14, 5, 14, 6), font=f["small_bold"], borderwidth=0)
+        # a notebook without its tab row (the side panel: a Project | Tasks switch chooses instead)
+        style.configure("Bare.TNotebook", background=T["bg_panel"], borderwidth=0, tabmargins=(0, 0, 0, 0), bordercolor=T["bg_panel"],
+                        lightcolor=T["bg_panel"], darkcolor=T["bg_panel"])
+        try:
+            style.layout("Bare.TNotebook.Tab", [])
+        except tk.TclError:
+            pass
         style.map("TNotebook.Tab", background=[("selected", T["bg_root"])], foreground=[("selected", T["fg_primary"]), ("active", T["fg_primary"])])
 
         style.configure("TCombobox", fieldbackground=T["bg_input"], background=T["bg_card"], foreground=T["fg_primary"], arrowcolor=T["fg_secondary"],
@@ -374,6 +381,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
     def _tool(self, parent, text: str, cmd, primary: bool = False, tip: Optional[str] = None):
         """A button. tip: what it does and its key, shown on hover — labels stay plain words (no "(M)", "⌘S")."""
         b = ttk.Button(parent, text=text, style=rounded.style_for(parent, "Primary" if primary else "Tool"), command=cmd)
+        self._no_focus(b)
         if tip:
             self._tip(b, tip)
         return b
@@ -382,6 +390,26 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         """The one heading style of the window (Tasks, Codebook, Codings, Timeline, Settings cards): small, bold,
         grey, in normal case — the content is what stands out, not its label."""
         return self._label(parent, text, font="section", fg=THEME["fg_secondary"], bg=bg, **kw)
+
+    def _no_focus(self, widget):
+        """Buttons and sliders in the main window don't take the keyboard focus when clicked: after ⟲ / ⟳, ▶, Step or
+        a switch, the arrows, Return and the other keys still go to the transcript. (Dialogs keep theirs for Tab.)"""
+        try:
+            if widget.winfo_toplevel() is self:
+                widget.configure(takefocus=0)
+        except Exception:  # noqa: BLE001
+            pass
+        return widget
+
+    def _back_to_transcript(self, _event=None):
+        """After a choice in a list (Paragraphs, Show) or a typed speed: the keys go to the transcript again."""
+        pt = self.__dict__.get("preview_text")
+        if pt is not None and self.tx_mode == "edit":
+            self.after_idle(pt.focus_set)
+        else:
+            cd = self.__dict__.get("cd_text")
+            if cd is not None:
+                self.after_idle(cd.focus_set)
 
     def _tip(self, widget, text):
         """A tooltip in the app's style; shortcuts written with Mac symbols read Ctrl+… on Linux and Windows."""
@@ -673,19 +701,33 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             lab.bind("<Button-1>", lambda e, w=which: self._toggle_side_panel(show=w))
         self.after(80, self._restore_sash)
 
-        # Tasks and the project's recordings share the left side; the project tab is shown when a project is open
-        self.left_tabs = ttk.Notebook(left)
+        # Tasks and the project's recordings share the left side: a Project | Tasks switch (not tabs) above them, and ◂
+        # beside it hides the side panel. The project is shown when one is open.
+        head = tk.Frame(left, bg=THEME["bg_panel"])
+        head.pack(fill=tk.X, pady=(0, 6))
+        switch = tk.Frame(head, bg=THEME["bg_panel"])
+        switch.pack(side=tk.LEFT)
+        self.btn_side_project = ttk.Button(switch, text="Project", style=rounded.style_for(switch, "Seg"),
+                                           command=lambda: self.left_tabs.select(self.tab_project))
+        self.btn_side_tasks = ttk.Button(switch, text="Tasks", style=rounded.style_for(switch, "Seg"),
+                                         command=lambda: self.left_tabs.select(self.tab_tasks))
+        for b in (self.btn_side_project, self.btn_side_tasks):
+            self._no_focus(b)
+            b.pack(side=tk.LEFT)
+        hide = self._tool(head, "◂", self._toggle_side_panel, tip="Hide the side panel (the transcript gets the room)")
+        hide.pack(side=tk.RIGHT)
+        self.left_tabs = ttk.Notebook(left, style="Bare.TNotebook")
         self.left_tabs.pack(fill=tk.BOTH, expand=True)
-        self.tab_tasks = tk.Frame(self.left_tabs, bg=THEME["bg_panel"], padx=8, pady=8)
-        self.tab_project = tk.Frame(self.left_tabs, bg=THEME["bg_panel"], padx=8, pady=8)
+        self.left_tabs.bind("<<NotebookTabChanged>>", lambda e: self._side_switch_shown(), add="+")
+        self.tab_tasks = tk.Frame(self.left_tabs, bg=THEME["bg_panel"], padx=2, pady=2)
+        self.tab_project = tk.Frame(self.left_tabs, bg=THEME["bg_panel"], padx=2, pady=2)
         self.left_tabs.add(self.tab_tasks, text="Tasks")
         self.left_tabs.add(self.tab_project, text="Project")
         self._build_queue_panel(self.tab_tasks)
         self._build_project_panel(self.tab_project)
         if self._project_dir() is not None:
             self.left_tabs.select(self.tab_project)
-        hide = self._tool(left, "◂", self._toggle_side_panel)
-        hide.place(relx=1.0, x=0, y=-4, anchor="ne")  # top right, beside the Tasks / Project tabs
+        self._side_switch_shown()
         if self.settings.get("side_collapsed"):
             self.after(120, lambda: self._toggle_side_panel(False))
 
@@ -762,6 +804,17 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         self.settings["side_collapsed"] = self.side_collapsed
         self.after(150, lambda: self._video_resized(self._video_screen()))  # more room: fit the picture again
         return not self.side_collapsed
+
+    def _side_switch_shown(self):
+        """The Project | Tasks switch follows what is shown; Tasks says how many are waiting."""
+        try:
+            on_tasks = str(self.left_tabs.select()) == str(self.tab_tasks)
+        except Exception:  # noqa: BLE001
+            return
+        waiting = sum(1 for t in self.__dict__.get("jobs", []) if t.get("status") in ("Pending", "Running"))
+        self.btn_side_tasks.configure(text=f"Tasks · {waiting}" if waiting else "Tasks",
+                                      style=rounded.style_for(self.btn_side_tasks.master, "SegOn" if on_tasks else "Seg"))
+        self.btn_side_project.configure(style=rounded.style_for(self.btn_side_project.master, "Seg" if on_tasks else "SegOn"))
 
     def _restore_sash(self):
         if self.side_collapsed:

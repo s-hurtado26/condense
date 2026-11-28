@@ -155,6 +155,7 @@ uses a linked video if it is on the transcript's own timeline; otherwise it cuts
 | **S** / **M** / **I** | split before the selected word / merge with the next segment / insert a segment |
 | **Delete** (⌫ on the Mac) | delete the open segment (asks first) |
 | **1 – 9** | assign speaker 1–9 |
+| **N** | a note on the segment |
 | ⌘[ ⌘] / Ctrl+[ Ctrl+] | back / forward one step (5–30 s, *Step ▾* or *Player ▸ Step*) |
 | ⇧⌘[ ⇧⌘] / Ctrl+Shift+[ Ctrl+Shift+] | back / forward three steps |
 | ⌘⇧. ⌘⇧, / Ctrl+Shift+. Ctrl+Shift+, | faster / slower |
@@ -163,7 +164,7 @@ uses a linked video if it is on the transcript's own timeline; otherwise it cuts
 
 The line above the transcript shows how much is **checked**. Checked segments get a thin green bar in the margin beside
 their lines, and the queue shows the
-percentage for each task. Condense remembers where you stopped in each transcript. If you reviewed a transcript elsewhere, right-click it in the Project tab or the task list and choose *Mark All Checked (100 %)* (or use the Edit menu); ⌘Z / Ctrl+Z undoes it.
+percentage for each task. Condense remembers where you stopped in each transcript. If you reviewed a transcript elsewhere, right-click it in the Project panel or the task list and choose *Mark All Checked (100 %)* (or use the Edit menu); ⌘Z / Ctrl+Z undoes it.
 
 **Markers** for things Whisper can't write: *⋯ ▸ Insert marker* in the editor, or while typing ⌃L ⌃I ⌃U ⌃C ⌃P ⌃G ⌃N on the Mac
 and Ctrl+Shift+L, I, U, C, P, G, N on Linux and Windows. They insert `[laughs]`, `[inaudible 0:12:31]`, `[unclear: ]`,
@@ -215,8 +216,9 @@ Use pseudonyms here, not children's real names: the names end up in every export
 
 ![A note and a cut segment](images/notes-and-cuts.png)
 
-- **✎ Note** (under the segment text): a remark on a segment, such as context or something seen on video. Notes
-  appear in the transcript and as `[Note: …]` in the TXT and paragraph exports.
+- **✎ Note** (press **N** in the transcript, or *⋯ ▸ Note…*): a remark on a segment, such as context or something seen
+  on video. The note line opens under the segment text; it is shown again for segments that have a note, and Esc goes
+  back to the transcript. Notes appear in the transcript and as `[Note: …]` in the TXT and paragraph exports.
 - **Find & replace** (⌘F / Ctrl+F, or *Find*): highlights every match. Return / ⇧Return step through them.
   *Replace* and *Replace all* are each one undo step, with options for case and whole words. Word timings stay.
 
@@ -360,7 +362,7 @@ the line above the timeline to give it more height.
   transcript is checked, so it follows the words from then on) — or the other way round, *keep by time only*.
 - **Watching closely:** **L** loops the marked range or the selected coding, **.** and **,** step one frame, **>** and
   **<** one second, **X** clears the mark. *⇔ Video size* gives the video more than half of the tab, and **⌘B** /
-  **Ctrl+B** (or **◂** next to the Tasks tab) hides the Tasks / Project panel to a strip at the left.
+  **Ctrl+B** (or **◂** beside *Project | Tasks*) hides the Project / Tasks panel to a strip at the left.
 - **Which lanes:** at first the codes used in view. To work with a few codes, right-click them in the codebook ▸
   *Show on the timeline* (marked ◉): only those get lanes, like activated codes in MAXQDA; a code you use on the
   timeline gets its lane. *⋯ ▸ Timeline: back to the codes used* undoes it.
@@ -483,13 +485,22 @@ are, so a file makes sense without its folders: `final video.mp4` in *Day 3 2026
   keep your videos in the study folder (results are saved next to them). You can also move finished session folders
   into it.
 
-**The Project tab** (next to *Tasks*, on the left) keeps the study in view while you work: every recording by day
-and group — **transcribed or not** — sorted into *Sessions*, *Interviews* and *Other recordings*, with each transcript's
-progress and episodes. Double-click a transcript to open it (or an episode to go to it); double-click a recording without
-a transcript to add it to Tasks. Right-click for more: transcribe several at once, find interview clips in a session,
-show in folder.
+**The Project panel** (*Project | Tasks* at the top left) keeps the study in view while you work: every recording —
+**transcribed or not** — as cards. **By day** (the default) each day has a card per group; **by group** (the switch
+under the study's name) each group has a card per day, to follow one group through the workshop. In a card the
+session comes first (**S**), then its interviews (**I**), each with its length and how far it is checked, and its
+episodes under it. The bar under the study's name shows how much is transcribed (dim) and checked (green); a blue strip
+marks the transcript that is open. Click a day's (or group's) heading to fold its cards into one line.
 
-![The Project tab](images/project-panel.png)
+- **Open:** double-click a transcript (or an episode to go to it). Click selects, ⌘-click (Ctrl+click) and ⇧-click
+  several.
+- **Transcribe:** a recording without a transcript has a **Transcribe** button: it goes into Tasks with the current
+  Settings (▶ Run Pending Tasks starts it).
+- **Right-click** for more: transcribe several at once, **compress a video** (a smaller copy with the current Settings,
+  next to its transcript, which then plays it; nothing is transcribed again), mark checked, subtitles, MAXQDA copies,
+  find interview clips in a session, show in folder.
+
+![The Project panel by day](images/project-panel.png)
 
 **Project overview** (click the project's name, or *Project ▸ Project Overview…*) is a table with one row per
 transcript: Day, Group, Type (session or interview) and Date (taken from the folder and file names), its length, how
@@ -526,7 +537,7 @@ name as it is said.
 
 ![Project overview](images/project-overview.png)
 
-**Speakers** (*Project ▸ Speakers (Project and Groups)…*, or right-click a group in the Project tab): each group is its
+**Speakers** (*Project ▸ Speakers (Project and Groups)…*, or right-click a recording of the group in the Project panel): each group is its
 own case, so there is a list for the **whole project** — people in every group, such as facilitators — and one **per
 group** for its children. A transcript gets the project's speakers first, then its group's, with the same number keys
 and colours in every session of that group, on every day: in Group 1, **Facilitator is always 1, Robin always 2**.
@@ -548,7 +559,7 @@ Condense's paragraph exports.
 2. Choose `<name>_paragraphs.rtf` (or `.txt`).
 3. When MAXQDA asks for the media file, choose **the video that matches the transcript**:
    - **Copy for MAXQDA**, if the working copy is AV1 (the default *Small* goal): MAXQDA recommends H.264 and may not play
-     AV1. *Transcript ▾ ▸ Copy for MAXQDA (H.264 MP4)…* (or right-click transcripts in the Project tab) makes
+     AV1. *Transcript ▾ ▸ Copy for MAXQDA (H.264 MP4)…* (or right-click transcripts in the Project panel) makes
      `<name>_MAXQDA.mp4` next to the transcript, timed like it — 720p (what MAXQDA advises, about 1 GB per hour) or
      1080p. It can be deleted after the analysis and made again at any time. Interview and phase clips exported with
      *Exact* are H.264 MP4 already;
