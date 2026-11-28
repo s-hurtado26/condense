@@ -20,8 +20,17 @@ class EpisodesMixin:
     def _episode_types(self) -> List[str]:
         doc = self.active_doc
         types: List[str] = []
-        f = proj.find_project_file(Path(doc.path).parent) if doc is not None else None
-        types += proj.project_settings(f.parent)["episode_types"] if f else list(eplib.DEFAULT_TYPES)
+        # the project's types: looked up at most every few seconds (it walks up the folders and reads the project
+        # file — on an external drive, for every episode of every redraw, that was slow)
+        key = str(doc.path) if doc is not None else ""
+        cache = self.__dict__.get("_ep_types_cache")
+        if cache is not None and cache[0] == key and time.monotonic() - cache[1] < 5.0:
+            base = cache[2]
+        else:
+            f = proj.find_project_file(Path(doc.path).parent) if doc is not None else None
+            base = list(proj.project_settings(f.parent)["episode_types"]) if f else list(eplib.DEFAULT_TYPES)
+            self._ep_types_cache = (key, time.monotonic(), base)
+        types += base
         for ep in (doc.episodes if doc is not None else []):
             if ep["type"] not in types:
                 types.append(ep["type"])

@@ -79,7 +79,7 @@ class CodingTimelineMixin:
                        cursor="crosshair", takefocus=1)
         cv.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
         self.cd_timeline = cv
-        cv.bind("<Configure>", lambda e: self._cdt_draw(request_frames=True))
+        cv.bind("<Configure>", self._cdt_resized)
         cv.bind("<Button-1>", self._cdt_press)
         cv.bind("<B1-Motion>", self._cdt_motion)
         cv.bind("<ButtonRelease-1>", self._cdt_release)
@@ -362,6 +362,8 @@ class CodingTimelineMixin:
         T = THEME
         cv.delete("all")
         items = self._cdt_items()
+        self.cdt["frame_slots"] = {}  # t -> the placeholder drawn for its frame (a frame that arrives replaces only that)
+        self.cdt["frame_want"] = [it[3] for it in items if it[0] == "frame"]
         rows = self.cdt.get("rows") or self._cdt_rows(0)
         height = rows["bottom"][1]
         try:
@@ -394,7 +396,8 @@ class CodingTimelineMixin:
                 if isinstance(img, tk.PhotoImage):
                     cv.create_image((it[1] + it[2]) / 2, (y0 + y1) / 2, image=img)
                 else:
-                    cv.create_rectangle(it[1] + 1, y0, it[2] - 1, y1, fill="#0b0d13", outline=T["border"])
+                    ph = cv.create_rectangle(it[1] + 1, y0, it[2] - 1, y1, fill="#0b0d13", outline=T["border"])
+                    self.cdt["frame_slots"][it[3]] = (ph, (it[1] + it[2]) / 2, (y0 + y1) / 2)
             elif kind == "speaker":
                 y0, y1 = rows["speakers"]
                 cv.create_rectangle(it[1], y0, it[2], y1, fill=self._dim(it[3]), outline="")
@@ -494,6 +497,26 @@ class CodingTimelineMixin:
         else:
             self._cdt_playhead(pos)
 
+    def _cdt_resized(self, event):
+        """A new size: drawn again once the resize rests (a 2-hour session is thousands of shapes; not for every
+        pixel of a drag). The first time at once."""
+        size = (int(event.width), int(event.height))
+        last = self.__dict__.get("_cdt_size")
+        if size == last:
+            return
+        self._cdt_size = size
+        job = self.__dict__.get("_cdt_resize_job")
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+
+        def settle():
+            self._cdt_resize_job = None
+            self._cdt_draw(request_frames=True)
+        self._cdt_resize_job = self.after(160 if last else 1, settle)
+
     # ================================================================== frames
     def _cdt_request_frames(self):
         """Small frames for the visible part, grabbed one by one in the background (a quick seek each)."""
@@ -547,8 +570,19 @@ class CodingTimelineMixin:
         while len(thumbs) > 240:  # oldest first
             thumbs.pop(next(iter(thumbs)))
         if got:
-            self._cdt_draw()
-        want = [it[3] for it in self._cdt_items() if it[0] == "frame"]
+            # only the frames that arrived are drawn, where their placeholder was (the whole timeline — thousands
+            # of shapes and the codings worked out again — was drawn for every one of them)
+            cv = self.__dict__.get("cd_timeline")
+            slots = self.cdt.get("frame_slots") or {}
+            for t in [t for t in slots if isinstance(thumbs.get(t), tk.PhotoImage)]:
+                ph, x, y = slots.pop(t)
+                try:
+                    img = cv.create_image(x, y, image=thumbs[t])
+                    cv.tag_raise(img, ph)  # where the placeholder was in the drawing order (the playhead stays above)
+                    cv.delete(ph)
+                except Exception:
+                    pass
+        want = self.cdt.get("frame_want") or []
         if any(t not in thumbs for t in want):
             self.after(200, self._cdt_frames_drain)
 

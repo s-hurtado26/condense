@@ -462,12 +462,26 @@ def main():
     fv_iid = next(i for i, it in app.pp_items.items() if it.get("media") and it["media"].name == "final_video.mp4" and not it.get("episode"))
     for _ in range(100):  # lengths are measured in the background
         pump(app, 0.1)
-        if app._pp_rows[fv_iid]["length"].cget("text") not in ("…", ""):
+        if app._pp_row_text(fv_iid, "length") not in ("…", ""):
             break
-    assert app._pp_rows[fv_iid]["length"].cget("text") == "0:02:00", app._pp_rows[fv_iid]["length"].cget("text")
+    assert app._pp_row_text(fv_iid, "length") == "0:02:00", app._pp_row_text(fv_iid, "length")
     # a recording without a transcript has a Transcribe button; the switch shows the project
-    assert isinstance(app._pp_rows[fv_iid]["chip"], ttk.Button) and app._pp_rows[fv_iid]["chip"].cget("text") == "Transcribe"
+    assert app._pp_row_is_button(fv_iid) and app._pp_row_text(fv_iid, "chip") == "Transcribe"
     assert "SegOn" in str(app.btn_side_project.cget("style"))
+    # clicks on the canvas: a row selects it, a heading folds its day and opens it again
+    cv = app.pp_canvas
+    def click_item(item):
+        x0, y0, x1, y1 = cv.bbox(item)
+        cv.event_generate("<Button-1>", x=int((x0 + x1) / 2 - cv.canvasx(0)), y=int((y0 + y1) / 2 - cv.canvasy(0)))
+        pump(app, 0.2)
+    click_item(app._pp_rows[fv_iid]["length"])
+    assert app._pp_sel == [fv_iid], app._pp_sel
+    head_tag = next(t for t, (kind, _k) in app._pp_hit.items() if kind == "head")
+    fold_key = app._pp_hit[head_tag][1]
+    click_item(cv.find_withtag(head_tag)[-1])
+    assert fold_key in app._pp_folded(), "clicking a day's heading did not fold it"
+    click_item(cv.find_withtag(next(t for t, (kind, k) in app._pp_hit.items() if kind == "head" and k == fold_key))[-1])
+    assert fold_key not in app._pp_folded()
     # right-click: Compress is offered for any video
     from condense.gui.popup import PopupMenu as _PM
     _popup, _PM.tk_popup = _PM.tk_popup, lambda self, x, y, entry=None: None  # (built, not opened: the Mac's would wait)
@@ -484,6 +498,17 @@ def main():
     app._pp_set_arrange(0)
     pump(app, 0.3)
     shot(app, "project-panel")
+    # moving the side panel's divider settles (on macOS a wrapping label once kept the layout going for ever)
+    for tab in (app.tab_tasks, app.tab_project):
+        app.left_tabs.select(tab)
+        for k in range(6):
+            t0 = time.perf_counter()
+            app.paned.sash_place(0, 380 + (k % 3) * 70, 0)
+            app.update_idletasks()
+            app.update()
+            assert time.perf_counter() - t0 < 10, "moving the divider did not settle"
+    app._restore_sash()
+    pump(app, 0.3)
     app.left_tabs.select(app.tab_tasks)
     w_tidy, td = app._tidy_dialog()
     pump(app, 0.3)

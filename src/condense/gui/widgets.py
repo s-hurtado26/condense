@@ -2,7 +2,7 @@
 import sys
 import tkinter as tk
 from tkinter import ttk
-from typing import List
+from typing import Dict, List
 
 IS_MAC = sys.platform == "darwin"
 MOD = "Command" if IS_MAC else "Control"
@@ -124,6 +124,8 @@ class FlowFrame(tk.Frame):
         self.one_line = one_line
         self._more = None
         self.hidden: List = []  # (one_line) the buttons in the ⋯ menu now
+        self._placed: Dict = {}  # where each child is: only what moves is placed again (each place redraws)
+        self._relayout_job = None
         self.bind("<Configure>", self._on_configure)
 
     def add(self, widget):
@@ -137,6 +139,7 @@ class FlowFrame(tk.Frame):
             self._items.remove(widget)
         if widget in self.hidden:
             self.hidden.remove(widget)
+        self._placed.pop(widget, None)
         widget.destroy()
         self.after_idle(self.relayout)
 
@@ -146,12 +149,28 @@ class FlowFrame(tk.Frame):
         for w in self._items:
             w.destroy()
         self._items = []
+        self._placed = {}
         self.after_idle(self.relayout)
 
     def _on_configure(self, event):
+        """A new width: laid out once when Tk is idle (a drag sends many widths; only the last one counts)."""
         if event.width != self._last_width:
             self._last_width = event.width
-            self.relayout()
+            if self._relayout_job is None:
+                self._relayout_job = self.after_idle(self._relayout_now)
+
+    def _relayout_now(self):
+        self._relayout_job = None
+        self.relayout()
+
+    def _put(self, w, x: int, y: int):
+        if self._placed.get(w) != (x, y):
+            w.place(in_=self, x=x, y=y)
+            self._placed[w] = (x, y)
+
+    def _unput(self, w):
+        if self._placed.pop(w, None) is not None:
+            w.place_forget()
 
     @staticmethod
     def _is_separator(w) -> bool:
@@ -174,7 +193,7 @@ class FlowFrame(tk.Frame):
             ww, wh = w.winfo_reqwidth(), w.winfo_reqheight()
             if x > 0 and x + ww > width:
                 x, y, row_h = 0, y + row_h + self._pady, 0
-            w.place(in_=self, x=x, y=y)
+            self._put(w, x, y)
             x += ww + self._padx
             row_h = max(row_h, wh)
         total_h = max(1, y + row_h)
@@ -247,7 +266,7 @@ class FlowFrame(tk.Frame):
         order = []
         for i, w in enumerate(items):
             if i in hide:
-                w.place_forget()
+                self._unput(w)
                 continue
             order.append(w)
         if self.hidden or self.extra_menu is not None:
@@ -257,7 +276,7 @@ class FlowFrame(tk.Frame):
             else:
                 order.append(more)
         elif self._more is not None:
-            self._more.place_forget()
+            self._unput(self._more)
         places = []
         for w in order:
             places.append((w, x))
@@ -265,7 +284,7 @@ class FlowFrame(tk.Frame):
             row_h = max(row_h, w.winfo_reqheight())
         shift = max(0, width - (x - self._padx)) if self.align == "right" and width < 10_000 else 0
         for w, wx in places:
-            w.place(in_=self, x=wx + shift, y=0)
+            self._put(w, wx + shift, 0)
         total_h = max(1, row_h)
         if int(self.cget("height")) != total_h:
             self.configure(height=total_h)

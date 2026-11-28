@@ -265,6 +265,7 @@ class EditorMixin:
         self.preview_text.grid(row=0, column=1, sticky="nsew")
         sb.grid(row=0, column=2, sticky="ns")
         self.preview_text.bind("<Configure>", lambda e: self._schedule_check_bar(), add="+")
+        frame.bind("<Configure>", self._tx_frame_resized, add="+")
         pt = self.preview_text
         # the line above a paragraph — speaker and times — is small and quiet: the spoken text leads
         pt.tag_config("SEG_HDR", foreground=T["fg_dim"], font=self.f["small"], spacing1=12)
@@ -400,6 +401,55 @@ class EditorMixin:
         return min(cands, key=lambda j: abs(self.span_starts[j] - t)) if cands else None
 
     CHECK_BAR_W = 8
+    TX_RESIZE_REST_MS = 160
+
+    def _tx_frame_resized(self, event):
+        """While the window (or a divider) is dragged, the transcript keeps its width: Tk would wrap a long session
+        anew for every pixel of the drag. It wraps once, at the new width, when the drag rests."""
+        size = (int(event.width), int(event.height))
+        last = self.__dict__.get("_txf_size")
+        self._txf_size = size
+        pt = self.preview_text
+        if not last or last[0] < 50 or size[0] == last[0]:
+            if self.__dict__.get("_tx_frozen"):
+                self._tx_freeze_height(size)
+            return  # the first time, or only taller / shorter: nothing to wrap again
+        if not self.__dict__.get("_tx_frozen"):
+            try:
+                self._tx_frozen = (pt.winfo_x(), pt.winfo_y(), pt.winfo_width(), last[1] - pt.winfo_height())
+                pt.grid_remove()
+            except tk.TclError:
+                self._tx_frozen = None
+                return
+        self._tx_freeze_height(size)
+        job = self.__dict__.get("_tx_unfreeze_job")
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+        self._tx_unfreeze_job = self.after(self.TX_RESIZE_REST_MS, self._tx_unfreeze)
+
+    def _tx_freeze_height(self, size):
+        x, y, w, margin = self._tx_frozen
+        try:
+            self.preview_text.place(in_=self.tx_text_frame, x=x, y=y, width=w, height=max(40, size[1] - margin))
+        except tk.TclError:
+            pass
+
+    def _tx_unfreeze(self):
+        self._tx_unfreeze_job = None
+        if not self.__dict__.get("_tx_frozen"):
+            return
+        self._tx_frozen = None
+        anchor = self._view_anchor() if self.__dict__.get("word_spans") else None
+        try:
+            self.preview_text.place_forget()
+            self.preview_text.grid()
+        except tk.TclError:
+            return
+        if anchor:  # the same words at the top after wrapping anew
+            self.after_idle(lambda: self._restore_view_anchor(anchor))
 
     def _show_note_row(self, show: bool):
         row = self.__dict__.get("note_row")

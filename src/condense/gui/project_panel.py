@@ -10,6 +10,23 @@ from condense.gui._common import *  # noqa: F401,F403
 ROLE_TITLES = (("session", "Sessions"), ("interview", "Interviews"), ("other", "Other recordings"))
 
 
+class _CanvasScroll:
+    """The mouse wheel over the project's canvas (as ScrollFrame offers for the Settings cards)."""
+
+    def __init__(self, canvas):
+        self.canvas = canvas
+
+    def contains(self, widget) -> bool:
+        return str(widget).startswith(str(self.canvas))
+
+    def scroll(self, units: int) -> None:
+        try:
+            if self.canvas.yview() != (0.0, 1.0):
+                self.canvas.yview_scroll(units, "units")
+        except Exception:
+            pass
+
+
 class ProjectPanelMixin:
     """The study as cards: under each day (or, switched, each group) a card per group (or day), its session first, then
     its interviews — each with its length and how far it is checked, or a Transcribe button. Click selects (⌘/Ctrl and ⇧
@@ -51,10 +68,30 @@ class ProjectPanelMixin:
         row.pack(fill=tk.X, pady=6)
         self._tool(row, "New Project…", self._new_project_dialog, primary=True).pack(side=tk.LEFT)
         self._tool(row, "Open Project…", self._open_project_dialog).pack(side=tk.LEFT, padx=(6, 0))
-        frame = ScrollFrame(panel, bg=T["bg_panel"])
+        # one canvas draws all the cards: a big study is a few thousand drawn items, not thousands of widgets (those
+        # were laid out again on every pixel of a resize). It is drawn again only once a resize rests.
+        frame = tk.Frame(panel, bg=T["bg_panel"])
+        cv = tk.Canvas(frame, bg=T["bg_panel"], highlightthickness=0, bd=0)
+        sb = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=cv.yview)
+        cv.configure(yscrollcommand=sb.set)
+        sb.pack(side=tk.RIGHT, fill=tk.Y)
+        cv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.pp_frame = frame
-        self.pp_scroll = frame
+        self.pp_canvas = cv
+        self.pp_scroll = _CanvasScroll(cv)  # (the mouse wheel)
         self.pp_tree = frame  # (the panel is built: other parts check for it)
+        cv.bind("<Configure>", lambda e: self._pp_resized(e.width))
+        cv.bind("<Button-1>", lambda e: self._pp_canvas_event(e, "click"))
+        cv.bind("<Double-Button-1>", lambda e: self._pp_canvas_event(e, "double"))
+        for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
+            cv.bind(seq, lambda e: self._pp_canvas_event(e, "menu"))
+        cv.bind("<Motion>", lambda e: self._pp_hover(e))
+        cv.bind("<Leave>", lambda e: self._pp_hover(None))
+        self._pp_model: List = []
+        self._pp_drawn_w = 0
+        self._pp_redraw_job = None
+        self._pp_hit: Dict[str, Tuple[str, str]] = {}
+        self._pp_hover_btn: Optional[str] = None
         self.pp_items: Dict[str, Dict] = {}
         self._pp_rows: Dict[str, Dict] = {}
         self._pp_sel: List[str] = []
@@ -132,16 +169,13 @@ class ProjectPanelMixin:
         return folded
 
     def _pp_show(self, project: Path, items: List[Dict]):
-        T = THEME
+        """The cards' contents (as data); then drawn."""
         self._pp_last_items = items
-        inner = self.pp_frame.inner
-        for w in inner.winfo_children():
-            w.destroy()
-        self.pp_items, self._pp_rows, self._pp_bodies = {}, {}, {}
+        self.pp_items, self._pp_bodies = {}, {}
         self._pp_sel = []
         order = {"session": 0, "interview": 1, "other": 2}
         # the folder levels, and which two can be swapped (Day ▸ Group  or  Group ▸ Day)
-        names = next((([n for n, _ in it["levels"]]) for it in items if len(it["levels"]) >= 2), None)
+        names = next(([n for n, _ in it["levels"]] for it in items if len(it["levels"]) >= 2), None)
         arrange = self._pp_arrangement() if names else 0
         if names:
             for k, b in enumerate(self.pp_arrange_btns):
@@ -164,50 +198,28 @@ class ProjectPanelMixin:
             head = lv[0][1] if lv else proj.project_name(project)
             card = " · ".join(self._pp_pretty(n) for _, n in lv[1:])
             headings.setdefault(head, {}).setdefault(card, []).append((k, it))
-        folded = self._pp_folded()
+        model = []
         for head, cards in headings.items():
             below = [it for c in cards.values() for _, it in c]
             n_rec = sum(1 for it in below if it.get("media"))
             n_tr = sum(1 for it in below if it.get("row"))
             fold_key = f"{arrange}:{head}"
-            hrow = tk.Frame(inner, bg=T["bg_panel"], cursor="hand2")
-            hrow.pack(fill=tk.X, pady=(8, 4))
-            arrow = self._label(hrow, "▸" if fold_key in folded else "▾", font="small", fg=T["fg_dim"], bg=T["bg_panel"], width=2)
-            arrow.pack(side=tk.LEFT)
-            title = self._label(hrow, self._pp_pretty(head), font="body_bold", bg=T["bg_panel"], anchor="w")
-            title.pack(side=tk.LEFT)
-            count = self._label(hrow, f"{n_tr} of {n_rec} transcribed" if n_rec else f"{n_tr} transcript(s)", font="small",
-                                fg=T["fg_dim"], bg=T["bg_panel"])
-            count.pack(side=tk.RIGHT)
-            body = tk.Frame(inner, bg=T["bg_panel"])
-            self._pp_bodies[fold_key] = body
-            # folded: one line saying what is inside
-            summary = self._label(inner, "   " + " · ".join(c or "Recordings" for c in cards), font="small", fg=T["fg_dim"],
-                                  bg=T["bg_panel"], anchor="w")
-            body.condense_summary = summary
-            body.condense_arrow = arrow
-            body.condense_head = hrow
-            for w in (hrow, arrow, title, count):
-                w.bind("<Button-1>", lambda e, fk=fold_key: self._pp_toggle_fold(fk))
-            if fold_key in folded:
-                summary.pack(fill=tk.X)
-            else:
-                body.pack(fill=tk.X)
+            self._pp_bodies[fold_key] = True
+            card_list = []
             for card_name, rows in cards.items():
-                card = tk.Frame(body, bg=T["bg_card"], padx=8, pady=6)
-                card.pack(fill=tk.X, pady=(0, 6))
-                if card_name:
-                    ct = tk.Frame(card, bg=T["bg_card"])
-                    ct.pack(fill=tk.X, pady=(0, 2))
-                    self._label(ct, card_name, font="small_bold", fg=T["fg_secondary"], anchor="w").pack(side=tk.LEFT)
-                    c_rec = sum(1 for _, it in rows if it.get("media"))
-                    c_tr = sum(1 for _, it in rows if it.get("row"))
-                    if c_rec:
-                        self._label(ct, f"{c_tr}/{c_rec}", font="small", fg=T["fg_dim"]).pack(side=tk.RIGHT)
+                c_rec = sum(1 for _, it in rows if it.get("media"))
+                c_tr = sum(1 for _, it in rows if it.get("row"))
+                row_list = []
                 for k, it in rows:
-                    self._pp_add_row(card, f"I:{k}", it)
+                    self.pp_items[f"I:{k}"] = it
+                    row_list.append(f"I:{k}")
                     for j, ep in enumerate((it.get("row") or {}).get("episodes") or []):
-                        self._pp_add_row(card, f"E:{k}:{j}", dict(it, episode=ep))
+                        self.pp_items[f"E:{k}:{j}"] = dict(it, episode=ep)
+                        row_list.append(f"E:{k}:{j}")
+                card_list.append((card_name, f"{c_tr}/{c_rec}" if c_rec else "", row_list))
+            model.append((fold_key, self._pp_pretty(head), f"{n_tr} of {n_rec} transcribed" if n_rec else f"{n_tr} transcript(s)",
+                          " · ".join(c or "Recordings" for c in cards), card_list))
+        self._pp_model = model
         n_rec = sum(1 for it in items if it.get("media"))
         rows = [it["row"] for it in items if it.get("row") and "error" not in it["row"]]
         n_tr = len(rows)
@@ -215,7 +227,7 @@ class ProjectPanelMixin:
         self._pp_progress = (n_tr / n_rec if n_rec else 0.0, checked / 100.0 * (n_tr / n_rec if n_rec else 0.0))
         self.lbl_pp_info.config(text=f"{n_tr} of {n_rec} transcribed" + (f" · {checked:.0f}% checked" if n_tr else ""))
         self._pp_draw_bar()
-        self._pp_mark_open()
+        self._pp_draw()
         self._pp_measure_lengths()
 
     def _pp_draw_bar(self):
@@ -233,80 +245,253 @@ class ProjectPanelMixin:
         cv.create_rectangle(0, 0, int(w * tr), 3, fill="#1f5d47", width=0)
         cv.create_rectangle(0, 0, int(w * ck), 3, fill=THEME["ok"], width=0)
 
-    def _pp_toggle_fold(self, fold_key: str):
-        """A heading folds its cards into one line (or opens them again); remembered."""
-        folded = self._pp_folded()
-        body = self._pp_bodies.get(fold_key)
-        if body is None:
+    # ----- drawing (one canvas) -----
+    def _pp_resized(self, width: int):
+        """A new width: drawn again once the resize rests (not for every pixel of a drag)."""
+        if abs(int(width) - self._pp_drawn_w) < 2:
             return
-        if fold_key in folded:
-            folded.remove(fold_key)
-            body.condense_summary.pack_forget()
-            body.pack(fill=tk.X, after=body.condense_head)
-            body.condense_arrow.configure(text="▾")
-        else:
-            folded.append(fold_key)
-            body.pack_forget()
-            body.condense_summary.pack(fill=tk.X, after=body.condense_head)
-            body.condense_arrow.configure(text="▸")
+        if self._pp_redraw_job is not None:
+            try:
+                self.after_cancel(self._pp_redraw_job)
+            except Exception:
+                pass
+        self._pp_redraw_job = self.after(160 if self._pp_drawn_w else 1, self._pp_draw)
 
-    def _pp_add_row(self, card, iid: str, it: Dict):
-        """One recording (or, under it, one of its episodes) in a card."""
-        T = THEME
-        ep = it.get("episode")
-        row = tk.Frame(card, bg=T["bg_card"], cursor="hand2")
-        row.pack(fill=tk.X)
-        strip = tk.Frame(row, bg=T["bg_card"], width=3)
-        strip.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 6))
-        widgets = [row]
-        if ep is not None:
-            name = self._label(row, f"    ▸ {ep['type']} {ep.get('label') or ''}".rstrip(), font="small", fg=T["fg_secondary"], anchor="w")
-            name.pack(side=tk.LEFT, fill=tk.X, expand=True)
-            length = self._label(row, f"{short_ts(ep['end'] - ep['start'])[:-2]}  at {short_ts(ep['start'])[:-2]}", font="small", fg=T["fg_dim"])
-            length.pack(side=tk.RIGHT, pady=1)
-            widgets += [name, length]
-            chip = None
-        else:
-            kind = {"session": "S", "interview": "I"}.get(it["role"], "·")
-            k = self._label(row, kind, font="small", fg=T["fg_dim"], width=2, anchor="w")
-            k.pack(side=tk.LEFT)
-            label = it["media"].name if it.get("media") else f"{it['row'].get('name', it['transcript'].name)} (recording not found)"
-            status, tag = self._pp_status(it)
-            name = self._label(row, label, font="body", fg=T["fg_primary"] if it.get("row") else T["fg_secondary"], anchor="w")
-            name.pack(side=tk.LEFT, fill=tk.X, expand=True)
-            chip = self._pp_chip(row, iid, it)
-            chip.pack(side=tk.RIGHT, pady=2)
-            dur = self._pp_durations.get(it["media"]) if it.get("media") else None
-            length = self._label(row, short_ts(dur)[:-2] if dur else ("…" if it.get("media") else ""), font="small", fg=T["fg_dim"])
-            length.pack(side=tk.RIGHT, padx=(0, 8))
-            widgets += [k, name, length]
-            if not isinstance(chip, ttk.Button):
-                widgets.append(chip)
-        self.pp_items[iid] = it
-        self._pp_rows[iid] = {"row": row, "strip": strip, "widgets": widgets, "length": length, "chip": chip, "card": card}
-        for w in widgets:
-            w.bind("<Button-1>", lambda e, i=iid: self._pp_click(i, e))
-            w.bind("<Double-Button-1>", lambda e, i=iid: (self._pp_select([i]), self._pp_activate()))
-            for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
-                w.bind(seq, lambda e, i=iid: self._pp_menu(e, i))
+    def _pp_fit(self, text: str, font, width: int) -> str:
+        """text, shortened with … to fit width pixels."""
+        measure = getattr(font, "measure", None)
+        if measure is None or width <= 0:
+            return text
+        if measure(text) <= width:
+            return text
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if measure(text[:mid] + "…") <= width:
+                lo = mid
+            else:
+                hi = mid - 1
+        return text[:lo].rstrip() + "…"
 
-    def _pp_chip(self, row, iid: str, it: Dict):
-        """How far a recording is: "27% checked", "✓ checked", "in Tasks" — or, not transcribed yet, a Transcribe button."""
+    @staticmethod
+    def _pp_rrect(cv, x1, y1, x2, y2, r, **kw):
+        pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+        return cv.create_polygon(pts, smooth=True, **kw)
+
+    def _pp_chip_look(self, it: Dict) -> Tuple[str, str, str, bool]:
+        """(text, background, foreground, is_button) for a recording's status on the right of its row."""
         T = THEME
         status, tag = self._pp_status(it)
         if tag == "todo" and it.get("media") and it.get("row") is None:
-            return self._tool(row, "Transcribe", lambda i=iid: self._pp_quick_transcribe(i), tip="Add it to Tasks with the current Settings")
+            return ("Transcribe", T["bg_soft"], T["fg_primary"], True)
         if tag == "queued":
-            bg, fg = "#3d2f12", T["warn"]
-        elif tag == "done":
-            bg, fg, status = "#0f3b2e", "#34d399", "✓ checked"
-        elif it.get("row") and "error" not in it["row"] and it["row"].get("checked_pct", 0) > 0:
-            bg, fg = "#0f3b2e", "#34d399"
-        elif status.startswith("⚠"):
-            bg, fg = "#3b1717", T["err"]
+            return (status, "#3d2f12", T["warn"], False)
+        if tag == "done":
+            return ("✓ checked", "#0f3b2e", "#34d399", False)
+        if it.get("row") and "error" not in it["row"] and it["row"].get("checked_pct", 0) > 0:
+            return (status, "#0f3b2e", "#34d399", False)
+        if status.startswith("⚠"):
+            return (status, "#3b1717", T["err"], False)
+        return (status, T["bg_soft"], T["fg_secondary"], False)
+
+    def _pp_draw(self):
+        self._pp_redraw_job = None
+        cv = self.__dict__.get("pp_canvas")
+        if cv is None:
+            return
+        T, f = THEME, self.f
+        try:
+            W = int(cv.winfo_width())
+            top = cv.yview()[0]
+        except Exception:
+            return
+        if W <= 1:
+            W = 360
+        self._pp_drawn_w = W
+        cv.delete("all")
+        self._pp_hit, self._pp_rows = {}, {}
+        lh = int(f["body"].metrics("linespace"))
+        lhs = int(f["small"].metrics("linespace"))
+        folded = self._pp_folded()
+        x0, x1 = 2, W - 4
+        y = 0
+        n = 0
+        for fold_key, title, count, summary, cards in self._pp_model:
+            y += 8
+            tag = f"h{n}"
+            n += 1
+            self._pp_hit[tag] = ("head", fold_key)
+            cv.create_rectangle(x0, y, x1, y + lh + 4, fill=T["bg_panel"], width=0, tags=("head", tag))
+            cv.create_text(x0 + 4, y + (lh + 4) // 2, text="▸" if fold_key in folded else "▾", fill=T["fg_dim"], font=f["small"],
+                           anchor="w", tags=("head", tag))
+            cv.create_text(x0 + 20, y + (lh + 4) // 2, text=title, fill=T["fg_primary"], font=f["body_bold"], anchor="w", tags=("head", tag))
+            cv.create_text(x1, y + (lh + 4) // 2, text=count, fill=T["fg_dim"], font=f["small"], anchor="e", tags=("head", tag))
+            y += lh + 8
+            if fold_key in folded:
+                cv.create_text(x0 + 20, y + lhs // 2, text=self._pp_fit(summary, f["small"], x1 - x0 - 24), fill=T["fg_dim"],
+                               font=f["small"], anchor="w", tags=("head", tag))
+                y += lhs + 4
+                continue
+            for card_name, card_count, rows in cards:
+                cy0 = y
+                card = self._pp_rrect(cv, x0, y, x1, y + 10, 7, fill=T["bg_card"], outline="")
+                y += 6
+                if card_name:
+                    cv.create_text(x0 + 10, y + lhs // 2, text=card_name, fill=T["fg_secondary"], font=f["small_bold"], anchor="w")
+                    if card_count:
+                        cv.create_text(x1 - 10, y + lhs // 2, text=card_count, fill=T["fg_dim"], font=f["small"], anchor="e")
+                    y += lhs + 4
+                for iid in rows:
+                    y = self._pp_draw_row(cv, iid, x0 + 4, x1 - 4, y, lh, lhs)
+                y += 6
+                cv.coords(card, *self._pp_rrect_points(x0, cy0, x1, y, 7))
+                y += 6
+        cv.configure(scrollregion=(0, 0, W, max(y, 1)))
+        try:
+            cv.yview_moveto(top)
+        except Exception:
+            pass
+        for iid in self._pp_rows:
+            self._pp_paint_row(iid)
+
+    @staticmethod
+    def _pp_rrect_points(x1, y1, x2, y2, r):
+        return [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+
+    def _pp_draw_row(self, cv, iid: str, x0: int, x1: int, y: int, lh: int, lhs: int) -> int:
+        """One recording (or, under it, one of its episodes); returns where the next row starts."""
+        T, f = THEME, self.f
+        it = self.pp_items[iid]
+        ep = it.get("episode")
+        tag = f"r{len(self._pp_hit)}"
+        self._pp_hit[tag] = ("row", iid)
+        h = (lhs + 6) if ep is not None else (lh + 8)
+        mid = y + h // 2
+        bg = self._pp_rrect(cv, x0, y, x1, y + h, 4, fill=T["bg_card"], outline="", tags=("row", tag))
+        strip = cv.create_rectangle(x0 + 2, y + 3, x0 + 5, y + h - 3, fill=T["bg_card"], width=0, tags=("row", tag))
+        info = {"bg": bg, "strip": strip, "length": None, "chip": None, "chip_bg": None, "button": False, "tag": tag}
+        if ep is not None:
+            right = f"{short_ts(ep['end'] - ep['start'])[:-2]}  at {short_ts(ep['start'])[:-2]}"
+            r_id = cv.create_text(x1 - 6, mid, text=right, fill=T["fg_dim"], font=f["small"], anchor="e", tags=("row", tag))
+            avail = (cv.bbox(r_id) or (x1 - 120, 0, 0, 0))[0] - (x0 + 36) - 10
+            cv.create_text(x0 + 36, mid, text=self._pp_fit(f"▸ {ep['type']} {ep.get('label') or ''}".rstrip(), f["small"], avail),
+                           fill=T["fg_secondary"], font=f["small"], anchor="w", tags=("row", tag))
+            info["length"] = r_id
         else:
-            bg, fg = T["bg_soft"], T["fg_secondary"]
-        return tk.Label(row, text=status, font=self.f["small"], bg=bg, fg=fg, padx=7, pady=1)
+            text, cbg, cfg, is_btn = self._pp_chip_look(it)
+            font = f["small_bold"] if is_btn else f["small"]
+            measure = getattr(font, "measure", None)
+            tw = measure(text) if measure else len(text) * 7
+            cx1 = x1 - 6
+            cx0 = cx1 - tw - 16
+            ctag = f"b{len(self._pp_hit)}" if is_btn else tag
+            if is_btn:
+                self._pp_hit[ctag] = ("button", iid)
+            chip_bg = self._pp_rrect(cv, cx0, mid - lhs // 2 - 3, cx1, mid + lhs // 2 + 3, 5, fill=cbg, outline="",
+                                     tags=(("button", ctag) if is_btn else ("row", tag)))
+            chip = cv.create_text((cx0 + cx1) // 2, mid, text=text, fill=cfg, font=font, tags=(("button", ctag) if is_btn else ("row", tag)))
+            dur = self._pp_length(it)
+            length = cv.create_text(cx0 - 10, mid, text=short_ts(dur)[:-2] if dur else ("…" if it.get("media") else ""),
+                                    fill=T["fg_dim"], font=f["small"], anchor="e", tags=("row", tag))
+            kind = {"session": "S", "interview": "I"}.get(it["role"], "·")
+            cv.create_text(x0 + 12, mid, text=kind, fill=T["fg_dim"], font=f["small"], anchor="w", tags=("row", tag))
+            label = it["media"].name if it.get("media") else f"{it['row'].get('name', it['transcript'].name)} (recording not found)"
+            lw = (getattr(f["small"], "measure", None) or (lambda s: len(s) * 7))("0:00:00")
+            avail = cx0 - 10 - lw - 10 - (x0 + 28)
+            cv.create_text(x0 + 28, mid, text=self._pp_fit(label, f["body"], avail), anchor="w", font=f["body"],
+                           fill=T["fg_primary"] if it.get("row") else T["fg_secondary"], tags=("row", tag))
+            info.update(length=length, chip=chip, chip_bg=chip_bg, button=is_btn, chip_tag=ctag)
+        self._pp_rows[iid] = info
+        return y + h
+
+    # ----- clicks on the canvas -----
+    def _pp_target(self, event) -> Optional[Tuple[str, str]]:
+        cv = self.pp_canvas
+        try:
+            items = cv.find_overlapping(cv.canvasx(event.x), cv.canvasy(event.y), cv.canvasx(event.x), cv.canvasy(event.y))
+        except Exception:
+            return None
+        best = None
+        for item in reversed(items or ()):
+            for t in cv.gettags(item):
+                hit = self._pp_hit.get(t)
+                if hit is not None and (best is None or hit[0] == "button"):
+                    best = hit
+            if best is not None and best[0] == "button":
+                break
+        return best
+
+    def _pp_canvas_event(self, event, what: str):
+        hit = self._pp_target(event)
+        if hit is None:
+            return None
+        kind, key = hit
+        if kind == "head":
+            if what == "click":
+                self._pp_toggle_fold(key)
+            return "break"
+        if kind == "button":
+            if what == "click":
+                self._pp_quick_transcribe(key)
+            return "break"
+        if what == "click":
+            return self._pp_click(key, event)
+        if what == "double":
+            self._pp_select([key])
+            self._pp_activate()
+            return "break"
+        if what == "menu":
+            self._pp_menu(event, key)
+            return "break"
+        return None
+
+    def _pp_hover(self, event):
+        """A hand over what can be clicked; the Transcribe button lights up under the mouse."""
+        cv = self.pp_canvas
+        hit = self._pp_target(event) if event is not None else None
+        btn = hit[1] if hit and hit[0] == "button" else None
+        if btn != self._pp_hover_btn:
+            for iid, light in ((self._pp_hover_btn, False), (btn, True)):
+                r = self._pp_rows.get(iid) if iid else None
+                if r and r.get("chip_bg") is not None:
+                    try:
+                        cv.itemconfigure(r["chip_bg"], fill=THEME["bg_soft_hover"] if light else THEME["bg_soft"])
+                    except Exception:
+                        pass
+            self._pp_hover_btn = btn
+        try:
+            cv.configure(cursor="hand2" if hit else "")
+        except Exception:
+            pass
+
+    def _pp_row_text(self, iid: str, which: str) -> str:
+        """What a row shows: its "length" or its "chip" (status or button) — for tests."""
+        r = self._pp_rows.get(iid)
+        item = r.get(which) if r else None
+        return str(self.pp_canvas.itemcget(item, "text")) if item is not None else ""
+
+    def _pp_row_is_button(self, iid: str) -> bool:
+        r = self._pp_rows.get(iid)
+        return bool(r and r.get("button"))
+
+    def _pp_toggle_fold(self, fold_key: str):
+        """A heading folds its cards into one line (or opens them again); remembered."""
+        folded = self._pp_folded()
+        if fold_key not in self.__dict__.get("_pp_bodies", {}):
+            return
+        if fold_key in folded:
+            folded.remove(fold_key)
+        else:
+            folded.append(fold_key)
+        self._pp_draw()
+
+    def _pp_length(self, it: Dict) -> Optional[float]:
+        """A recording's length, looked up once per refresh (the look-up checks the file on disk)."""
+        if not it.get("media"):
+            return None
+        if "_length" not in it:
+            it["_length"] = self._pp_durations.get(it["media"])
+        return it["_length"]
 
     @property
     def _pp_durations(self) -> "proj.DurationCache":
@@ -318,7 +503,7 @@ class ProjectPanelMixin:
     def _pp_measure_lengths(self):
         """Lengths not measured yet are filled in afterwards, in the background (ffprobe, once per file)."""
         todo = [(iid, it["media"]) for iid, it in self.pp_items.items()
-                if iid.startswith("I:") and it.get("media") and self._pp_durations.get(it["media"]) is None]
+                if iid.startswith("I:") and it.get("media") and self._pp_length(it) is None]
         if not todo:
             return
         stop = self._pp_state["stop"]
@@ -343,23 +528,52 @@ class ProjectPanelMixin:
                 if item is None:
                     return
                 iid, dur = item
+                it = self.pp_items.get(iid)
+                if it is not None:
+                    it["_length"] = dur
                 r = self._pp_rows.get(iid)
-                if not stop.is_set() and r is not None:
+                if not stop.is_set() and r is not None and r.get("length") is not None:
                     try:
-                        r["length"].configure(text=short_ts(dur)[:-2] if dur else "?")
+                        self.pp_canvas.itemconfigure(r["length"], text=short_ts(dur)[:-2] if dur else "?")
                     except tk.TclError:
                         pass
         threading.Thread(target=work, daemon=True).start()
         self.after(200, poll)
 
-    def _pp_is_open(self, it: Dict) -> bool:
+    def _pp_open_path(self) -> Optional[str]:
+        """The open transcript's path, resolved once per document (on an external drive every resolve is a disk look-up)."""
         doc = self.active_doc
-        return (doc is not None and it.get("transcript") is not None and not it.get("episode")
-                and Path(it["transcript"]).resolve() == Path(doc.path).resolve())
+        if doc is None:
+            return None
+        cache = self.__dict__.get("_pp_open_cache")
+        if cache is None or cache[0] != str(doc.path):
+            try:
+                cache = (str(doc.path), str(Path(doc.path).resolve()))
+            except Exception:
+                cache = (str(doc.path), str(doc.path))
+            self._pp_open_cache = cache
+        return cache[1]
+
+    @staticmethod
+    def _pp_resolved(it: Dict) -> Optional[str]:
+        if it.get("transcript") is None:
+            return None
+        r = it.get("_resolved")
+        if r is None:
+            try:
+                r = str(Path(it["transcript"]).resolve())
+            except Exception:
+                r = str(it["transcript"])
+            it["_resolved"] = r
+        return r
+
+    def _pp_is_open(self, it: Dict) -> bool:
+        target = self._pp_open_path()
+        return target is not None and not it.get("episode") and self._pp_resolved(it) == target
 
     def _pp_mark_open(self):
         """The open transcript: a blue strip beside its row."""
-        for iid, r in self.__dict__.get("_pp_rows", {}).items():
+        for iid in self.__dict__.get("_pp_rows", {}):
             self._pp_paint_row(iid)
 
     def _pp_paint_row(self, iid: str):
@@ -370,38 +584,32 @@ class ProjectPanelMixin:
         T = THEME
         bg = self.PP_SELECTED if iid in self._pp_sel else T["bg_card"]
         try:
-            for w in r["widgets"]:
-                if w is not r["chip"]:
-                    w.configure(bg=bg)
-            r["strip"].configure(bg=self.PP_OPEN if self._pp_is_open(it) else bg)
+            self.pp_canvas.itemconfigure(r["bg"], fill=bg)
+            self.pp_canvas.itemconfigure(r["strip"], fill=self.PP_OPEN if self._pp_is_open(it) else bg)
         except tk.TclError:
             pass
 
     def _pp_update_doc(self, doc):
         """After an edit: the open transcript's progress, without searching the folders again."""
+        try:
+            target = str(Path(doc.path).resolve())
+        except Exception:
+            return
         for iid, it in self.pp_items.items():
-            if iid.startswith("I:") and it.get("transcript") is not None and Path(it["transcript"]).resolve() == Path(doc.path).resolve():
+            if iid.startswith("I:") and it.get("row") and self._pp_resolved(it) == target:
                 pct = round(doc.checked_fraction() * 100)
-                if it.get("row"):
-                    if it["row"].get("checked_pct") == pct:
-                        continue
-                    it["row"]["checked_pct"] = pct
+                if it["row"].get("checked_pct") == pct:
+                    continue
+                it["row"]["checked_pct"] = pct
                 r = self._pp_rows.get(iid)
-                if r is None:
+                if r is None or r.get("chip") is None:
                     continue
-                old = r["chip"]
-                chip = self._pp_chip(r["row"], iid, it)
+                text, cbg, cfg, _btn = self._pp_chip_look(it)
                 try:
-                    chip.pack(side=tk.RIGHT, pady=2, before=old)
-                    old.destroy()
+                    self.pp_canvas.itemconfigure(r["chip"], text=text, fill=cfg)
+                    self.pp_canvas.itemconfigure(r["chip_bg"], fill=cbg)
                 except tk.TclError:
-                    continue
-                r["widgets"] = [w for w in r["widgets"] if w is not old] + ([chip] if not isinstance(chip, ttk.Button) else [])
-                r["chip"] = chip
-                for seq, fn in (("<Button-1>", lambda e, i=iid: self._pp_click(i, e)),
-                                ("<Double-Button-1>", lambda e, i=iid: (self._pp_select([i]), self._pp_activate()))):
-                    chip.bind(seq, fn)
-                self._pp_paint_row(iid)
+                    pass
 
     # ----- selecting -----
     def _pp_click(self, iid: str, event=None):
