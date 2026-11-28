@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.0 — 2026-11-28
+
+### The Project panel as cards
+- **By day or by group:** each day has a card per group (or, with the switch, each group a card per day — to follow
+  one group through the workshop). In a card the session (**S**), then its interviews (**I**), with their length, how
+  far they are checked ("27% checked", "✓ checked", "in Tasks") and their episodes. Headings fold to one line
+  (remembered); a bar under the study's name shows transcribed and checked; a blue strip marks the open transcript.
+- **Transcribe** right there: a recording without a transcript has a button that puts it into Tasks.
+- **Compress a video** from its right-click menu: a smaller copy with the current Settings, next to its transcript
+  (which then plays it); nothing is transcribed again.
+- **A Project | Tasks switch** (Tasks says how many are waiting) instead of the small tabs; ◂ beside it hides the panel.
+
 ## 0.30.2 — 2026-11-28
 
 - **↑ / ↓ through segments is smooth again:** the speaker chips are no longer built anew for every segment (they
