@@ -69,8 +69,11 @@ def lag_while(app, label, step, seconds=3.0):
         if not st["stop"]:
             app.after(20, tick)
 
+    end = time.perf_counter() + seconds
+
     def drag():
-        if st["stop"]:
+        if st["stop"] or time.perf_counter() > end:  # (a slow window must not keep the drag going for ever)
+            st["stop"] = True
             return
         step(st["k"])
         st["k"] += 1
@@ -78,7 +81,9 @@ def lag_while(app, label, step, seconds=3.0):
 
     app.after(20, tick)
     app.after(15, drag)
-    pump(app, seconds)
+    while not st["stop"] and time.perf_counter() < end + 5:
+        app.update()
+        time.sleep(0.005)
     st["stop"] = True
     pump(app, 0.2)
     lags.sort()
