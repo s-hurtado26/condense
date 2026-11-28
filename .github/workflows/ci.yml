@@ -62,6 +62,21 @@ jobs:
           PYTHONPATH: src:tests/realtk
         run: xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/perf_long.py
 
+      - name: Time resizing, folding and menus in a big study (timings, informational)
+        if: runner.os != 'Linux'
+        continue-on-error: true
+        env:
+          PYTHONPATH: src${{ runner.os == 'Windows' && ';' || ':' }}tests/realtk
+          PYTHONUTF8: "1"
+        run: python tests/realtk/perf_ui.py
+
+      - name: Time resizing, folding and menus in a big study (Linux, timings, informational)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        env:
+          PYTHONPATH: src:tests/realtk
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/perf_ui.py
+
       - name: Check the PowerShell scripts (Windows PowerShell 5.1 syntax)
         if: runner.os == 'Windows'
         shell: powershell
