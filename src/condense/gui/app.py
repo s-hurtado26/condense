@@ -365,7 +365,25 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         kw.setdefault("justify", tk.LEFT)
         kw.setdefault("anchor", "w")
         lbl = self._label(parent, text, **kw)
-        lbl.bind("<Configure>", lambda e: lbl.configure(wraplength=max(120, e.width - 4)))
+        seen: List[int] = []
+
+        def rewrap(e):
+            # Its text wraps at its width. On macOS a new wrap width could change its height, the layout its width,
+            # and so on for ever (a divider drag hung the window): small changes are ignored, and a width that only
+            # bounces between two values is left alone.
+            want = max(120, int(e.width) - 4)
+            try:
+                have = int(lbl.cget("wraplength"))
+            except (tk.TclError, ValueError):
+                have = 0
+            if abs(want - have) < 6 or (len(seen) >= 2 and seen[-2] == want):
+                seen.append(want)
+                del seen[:-4]
+                return
+            seen.append(want)
+            del seen[:-4]
+            lbl.configure(wraplength=want)
+        lbl.bind("<Configure>", rewrap)
         return lbl
 
     def _check(self, parent, text: str, var, bg: Optional[str] = None, fg: Optional[str] = None, font: str = "body"):

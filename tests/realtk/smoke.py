@@ -498,6 +498,17 @@ def main():
     app._pp_set_arrange(0)
     pump(app, 0.3)
     shot(app, "project-panel")
+    # moving the side panel's divider settles (on macOS a wrapping label once kept the layout going for ever)
+    for tab in (app.tab_tasks, app.tab_project):
+        app.left_tabs.select(tab)
+        for k in range(6):
+            t0 = time.perf_counter()
+            app.paned.sash_place(0, 380 + (k % 3) * 70, 0)
+            app.update_idletasks()
+            app.update()
+            assert time.perf_counter() - t0 < 10, "moving the divider did not settle"
+    app._restore_sash()
+    pump(app, 0.3)
     app.left_tabs.select(app.tab_tasks)
     w_tidy, td = app._tidy_dialog()
     pump(app, 0.3)
