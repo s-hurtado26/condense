@@ -5,6 +5,7 @@ wider and narrower — what feels like lag. All data is invented.
 
 Run: PYTHONPATH=src:tests/realtk python tests/realtk/perf_ui.py   (Linux: under xvfb-run)
 """
+import faulthandler
 import os
 import shutil
 import statistics
@@ -143,7 +144,12 @@ def make_study(study: Path):
     return n
 
 
+def step_note(text):
+    print(f"  · {text}", flush=True)
+
+
 def main():
+    faulthandler.dump_traceback_later(180, repeat=True)  # where it is, if something hangs (printed every 3 min)
     study = WORK / "Study"
     study.mkdir(parents=True)
     proj.create_project(study)
@@ -154,14 +160,18 @@ def main():
     doc = make_session(sess_dir, hours=2.0)
     print(f"study: {n} recordings, a 2-hour session open (made in {time.perf_counter() - t0:.1f} s)", flush=True)
 
+    step_note("starting the app")
     app = CondenseApp()
     app.geometry("1500x950+20+20")
     pump(app, 1.0)
+    step_note("opening the session")
     app._render_doc(TD.load(doc.path))
     pump(app, 1.0)
+    step_note("opening the project")
     app._set_project(study, announce=False)
     app.left_tabs.select(app.tab_project)
     pump(app, 0.5)
+    step_note("timing")
     timed(app, "project panel: build all cards", lambda k: app._refresh_project_panel(background=False))
     rows = len(getattr(app, "pp_items", {}))
     print(f"  ({rows} rows in the project panel)", flush=True)
