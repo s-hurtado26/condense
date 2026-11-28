@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.31.1 — 2026-11-28
+
+### A much faster window in big studies
+- **The Project panel is drawn in one go** (one canvas instead of thousands of small widgets): in a study with 210
+  recordings resizing the window took 1.7 s, now about 0.2 s; showing the cards, by day or by group, from 1.9 s to
+  under 0.1 s.
+- **While you drag the window or a divider**, the transcript keeps its width and wraps once when you let go; the
+  project's cards and the timeline are drawn again then too, not for every pixel.
+- **On macOS, moving the side panel's divider could keep the window busy for ever** (a text that wraps to its width
+  and the layout kept changing each other). Fixed.
+- **The timeline no longer draws itself again for every video frame that arrives**; toolbars place only what moves;
+  recording lengths and the project's episode types are looked up once instead of on every redraw (slow on an
+  external drive).
+
 ## 0.31.0 — 2026-11-28
 
 ### The Project panel as cards
