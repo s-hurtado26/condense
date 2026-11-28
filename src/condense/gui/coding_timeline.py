@@ -79,7 +79,7 @@ class CodingTimelineMixin:
                        cursor="crosshair", takefocus=1)
         cv.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
         self.cd_timeline = cv
-        cv.bind("<Configure>", lambda e: self._cdt_draw(request_frames=True))
+        cv.bind("<Configure>", self._cdt_resized)
         cv.bind("<Button-1>", self._cdt_press)
         cv.bind("<B1-Motion>", self._cdt_motion)
         cv.bind("<ButtonRelease-1>", self._cdt_release)
@@ -493,6 +493,26 @@ class CodingTimelineMixin:
             self._cdt_draw()
         else:
             self._cdt_playhead(pos)
+
+    def _cdt_resized(self, event):
+        """A new size: drawn again once the resize rests (a 2-hour session is thousands of shapes; not for every
+        pixel of a drag). The first time at once."""
+        size = (int(event.width), int(event.height))
+        last = self.__dict__.get("_cdt_size")
+        if size == last:
+            return
+        self._cdt_size = size
+        job = self.__dict__.get("_cdt_resize_job")
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+
+        def settle():
+            self._cdt_resize_job = None
+            self._cdt_draw(request_frames=True)
+        self._cdt_resize_job = self.after(80 if last else 1, settle)
 
     # ================================================================== frames
     def _cdt_request_frames(self):

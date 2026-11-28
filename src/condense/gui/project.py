@@ -74,6 +74,7 @@ class ProjectMixin:
 
     def _forget_project_cache(self):
         self.__dict__["_project_cache"] = {}
+        self.__dict__["_ep_types_cache"] = None  # (episode types: read again)
 
     # ================================================================== menu and header
     def _build_project_menu(self, mb):

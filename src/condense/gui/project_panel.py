@@ -390,7 +390,7 @@ class ProjectPanelMixin:
             chip_bg = self._pp_rrect(cv, cx0, mid - lhs // 2 - 3, cx1, mid + lhs // 2 + 3, 5, fill=cbg, outline="",
                                      tags=(("button", ctag) if is_btn else ("row", tag)))
             chip = cv.create_text((cx0 + cx1) // 2, mid, text=text, fill=cfg, font=font, tags=(("button", ctag) if is_btn else ("row", tag)))
-            dur = self._pp_durations.get(it["media"]) if it.get("media") else None
+            dur = self._pp_length(it)
             length = cv.create_text(cx0 - 10, mid, text=short_ts(dur)[:-2] if dur else ("…" if it.get("media") else ""),
                                     fill=T["fg_dim"], font=f["small"], anchor="e", tags=("row", tag))
             kind = {"session": "S", "interview": "I"}.get(it["role"], "·")
@@ -485,6 +485,14 @@ class ProjectPanelMixin:
             folded.append(fold_key)
         self._pp_draw()
 
+    def _pp_length(self, it: Dict) -> Optional[float]:
+        """A recording's length, looked up once per refresh (the look-up checks the file on disk)."""
+        if not it.get("media"):
+            return None
+        if "_length" not in it:
+            it["_length"] = self._pp_durations.get(it["media"])
+        return it["_length"]
+
     @property
     def _pp_durations(self) -> "proj.DurationCache":
         cache = self.__dict__.get("_pp_duration_cache")
@@ -495,7 +503,7 @@ class ProjectPanelMixin:
     def _pp_measure_lengths(self):
         """Lengths not measured yet are filled in afterwards, in the background (ffprobe, once per file)."""
         todo = [(iid, it["media"]) for iid, it in self.pp_items.items()
-                if iid.startswith("I:") and it.get("media") and self._pp_durations.get(it["media"]) is None]
+                if iid.startswith("I:") and it.get("media") and self._pp_length(it) is None]
         if not todo:
             return
         stop = self._pp_state["stop"]
@@ -520,6 +528,9 @@ class ProjectPanelMixin:
                 if item is None:
                     return
                 iid, dur = item
+                it = self.pp_items.get(iid)
+                if it is not None:
+                    it["_length"] = dur
                 r = self._pp_rows.get(iid)
                 if not stop.is_set() and r is not None and r.get("length") is not None:
                     try:
