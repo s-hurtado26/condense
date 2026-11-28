@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox, simpledialog, ttk
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -462,9 +462,27 @@ def main():
     fv_iid = next(i for i, it in app.pp_items.items() if it.get("media") and it["media"].name == "final_video.mp4" and not it.get("episode"))
     for _ in range(100):  # lengths are measured in the background
         pump(app, 0.1)
-        if app.pp_tree.set(fv_iid, "length") not in ("…", ""):
+        if app._pp_rows[fv_iid]["length"].cget("text") not in ("…", ""):
             break
-    assert app.pp_tree.set(fv_iid, "length") == "0:02:00", app.pp_tree.set(fv_iid, "length")
+    assert app._pp_rows[fv_iid]["length"].cget("text") == "0:02:00", app._pp_rows[fv_iid]["length"].cget("text")
+    # a recording without a transcript has a Transcribe button; the switch shows the project
+    assert isinstance(app._pp_rows[fv_iid]["chip"], ttk.Button) and app._pp_rows[fv_iid]["chip"].cget("text") == "Transcribe"
+    assert "SegOn" in str(app.btn_side_project.cget("style"))
+    # right-click: Compress is offered for any video
+    from condense.gui.popup import PopupMenu as _PM
+    _popup, _PM.tk_popup = _PM.tk_popup, lambda self, x, y, entry=None: None  # (built, not opened: the Mac's would wait)
+    try:
+        app._pp_select([fv_iid])
+        m = app._pp_menu(type("E", (), {"x_root": 300, "y_root": 300})())
+        assert "Compress Video…" in m.labels() and "Transcribe 1 Recording(s)…" in m.labels(), m.labels()
+    finally:
+        _PM.tk_popup = _popup
+    # by group: the cards the other way round, and back
+    app._pp_set_arrange(1)
+    pump(app, 0.2)
+    shot(app, "project-panel-by-group")
+    app._pp_set_arrange(0)
+    pump(app, 0.3)
     shot(app, "project-panel")
     app.left_tabs.select(app.tab_tasks)
     w_tidy, td = app._tidy_dialog()

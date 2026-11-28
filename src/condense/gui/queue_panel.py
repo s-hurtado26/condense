@@ -421,6 +421,8 @@ class QueueMixin:
         self._update_queue_counts()
 
     def _update_queue_counts(self):
+        if self.__dict__.get("btn_side_tasks") is not None:
+            self._side_switch_shown()
         if not self.jobs:
             self.lbl_queue_counts.config(text="empty")
             return

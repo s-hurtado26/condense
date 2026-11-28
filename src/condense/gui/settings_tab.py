@@ -217,14 +217,16 @@ class SettingsTabMixin:
             widget = self.winfo_containing(event.x_root, event.y_root)
         except Exception:
             widget = None
-        if widget is not None and self.settings_scroll.contains(widget):
+        for frame in (self.settings_scroll, self.__dict__.get("pp_scroll")):  # the Settings cards, the project's cards
+            if frame is None or widget is None or not frame.contains(widget):
+                continue
             d = getattr(event, "delta", 0) or 0
             if units_override:
                 units = units_override
             else:
                 units = (-d if abs(d) < 120 else -int(d / 120)) if IS_MAC else (-int(d / 120) if d else 0)
             if units:
-                self.settings_scroll.scroll(units)
+                frame.scroll(units)
             return "break"
         if "combobox" in str(event.widget) and "popdown" not in str(event.widget):
             return "break"
