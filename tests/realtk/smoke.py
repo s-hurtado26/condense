@@ -832,6 +832,17 @@ def main():
     res_x = xst["go"](target=out_x, wait=True, open_after=False)
     assert out_x.exists() and res_x["rows"] >= 2 and res_x["frames"] >= 1, res_x
     w_x.destroy()
+    # the comment report: each comment as an entry of a Word document, with frames; a spreadsheet beside it
+    w_cr, crst = app._comment_report_dialog()
+    crst["include"]["memo"].set(True)
+    pump(app, 0.4)
+    shot(app, "comment-report", w_cr)
+    out_cr = WORK / "comments.docx"
+    res_cr = crst["go"](target=out_cr, wait=True, open_after=False)
+    assert out_cr.exists() and res_cr["entries"] >= 1 and res_cr["frames"] >= 1, res_cr
+    assert out_cr.with_suffix(".xlsx").exists()
+    w_cr.destroy()
+    ok(f"comment report: {res_cr['entries']} entries with {res_cr['frames']} frames in Word, and a spreadsheet")
     # naming recordings by a pattern: the preview, and (if the demo study has recordings to rename) rename + undo
     w_r, rst = app._rename_dialog()
     n_r = rst["preview"](wait=True)

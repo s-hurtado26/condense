@@ -49,6 +49,7 @@ class EditorMixin:
             ("Copy for MAXQDA (H.264 MP4)…", self._maxqda_copy_dialog),
             ("-",),
             ("✎ Comment on the selection…  (⌘K)" if IS_MAC else "✎ Comment on the selection…  (Ctrl+Shift+K)", self._comment_dialog),
+            ("Comment report (Word, with video frames)…", self._comment_report_dialog),
             ("Commentary over time (spreadsheet)…", self._commentary_dialog),
             ("-",),
             ("Mark whole transcript checked (100 %)", lambda: self.active_doc is not None and self._mark_transcripts_checked([self.active_doc.path], True)),

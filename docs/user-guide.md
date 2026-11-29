@@ -394,6 +394,23 @@ this way, and to read the descriptions side by side later.
 
 ![A comment on a range of the timeline](images/comment.png)
 
+**Comment report** (*Transcript ▾ ▸ Comment report* or *Project ▸ Comment Report*) writes a **Word document** with
+one entry per comment, however long it is — a few seconds or half an hour:
+- its **time range** and length, the episode it falls in and who speaks;
+- **video frames:** none, 1 (the middle), 2 (start and end, the default) or 3 (start, middle and end); a comment
+  shorter than 20 s gets one frame;
+- **what you wrote**, with its paragraphs, the **codes** used in that stretch, and the **transcript** of it: none, the
+  first three turns, or all of it;
+- if you like, **coding memos** and **segment notes** as entries too.
+
+For the project, tick the **Days, Groups and Types** to include; the entries come under headings by Day, then Group
+(or Group first), each transcript in time order. **With pseudonyms** (on when you have set some in *Project ▸ Names*)
+replaces the names in speakers, the transcript and your own texts. *Also a spreadsheet* writes the same entries as
+`.xlsx` beside the Word file — one row each, numbered like the entries, to sort and filter. The document opens in
+Word, Pages, LibreOffice and Google Docs.
+
+![A page of a comment report](images/comment-report-page.png)
+
 **Commentary over time** (*Transcript ▾* or *Project ▸ Commentary over Time*) writes a **spreadsheet** of everything
 you wrote — comments, coding memos and segment notes — along the recording's time:
 - in **blocks** of 1, 2, **5**, 10, 15 or 30 minutes; every block gets a row, also the ones without a comment (to fill in
