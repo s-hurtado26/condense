@@ -72,6 +72,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         self.deps: Dict[str, Optional[str]] = {}
 
         self._configure_styles()
+        self._keep_buttons_from_keys()
         self._init_updates()
         self._build_menubar()
         self._build_header()
@@ -254,6 +255,12 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             if not isinstance(w, tk.Toplevel) or str(w) in self._front["seen"]:
                 return
             self._front["seen"].add(str(w))
+            try:  # a tooltip or a pop-up menu is no window to type in: it must not take the keys (that left the
+                # transcript without them — on the Mac until a dialog was opened and closed)
+                if getattr(w, "condense_tooltip", False) or self.tk.getboolean(w.wm_overrideredirect() or 0):
+                    return
+            except Exception:
+                pass
             opener = self._front.get("last")
             try:
                 # stays above the window it was opened from — except windows of their own (the video): on macOS a
@@ -419,6 +426,71 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             pass
         return widget
 
+    TYPING_CLASSES = ("Entry", "TEntry", "TCombobox", "Spinbox", "TSpinbox", "Text")
+
+    def _typing_in(self, widget) -> bool:
+        """Is widget a box being typed in (not the transcript, which only takes keys as commands)?"""
+        if widget is None or widget in (self.__dict__.get("preview_text"), self.__dict__.get("cd_text")):
+            return False
+        try:
+            return widget.winfo_class() in self.TYPING_CLASSES
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _in_main_window(self, widget) -> bool:
+        try:
+            return widget is not None and widget.winfo_toplevel() is self
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _key_space(self, event):
+        """Space: play / pause — wherever the keys are in the main window, unless typing (then it is a space)."""
+        w = getattr(event, "widget", None)
+        if isinstance(w, str) or not self._in_main_window(w) or self._typing_in(w):
+            return None
+        self._toggle_play(event)
+        return "break"
+
+    def _key_escape(self, event):
+        """Esc: done typing → back to the transcript; otherwise play / pause (the transcriber's pedal)."""
+        w = getattr(event, "widget", None)
+        if isinstance(w, str) or not self._in_main_window(w):
+            return None
+        if self._typing_in(w):
+            self._back_to_transcript()
+            return "break"
+        return self._toggle_play(event)
+
+    def _keep_buttons_from_keys(self):
+        """No button, check box or slider in the main window takes the keys when clicked (ttk would give them one):
+        Space and Return always go to the transcript, never press the button clicked last. (Dialogs keep theirs.)"""
+        try:
+            self.tk.eval("""
+                if {[info procs ::ttk::condense_takefocus] eq ""} {
+                    rename ::ttk::takefocus ::ttk::condense_takefocus
+                    proc ::ttk::takefocus {w} {
+                        if {[winfo toplevel $w] eq "." && [winfo class $w] in {TButton TCheckbutton TRadiobutton TScale TMenubutton}} {
+                            return 0
+                        }
+                        return [::ttk::condense_takefocus $w]
+                    }
+                }
+            """)
+        except Exception:  # noqa: BLE001 — (Tk without ttk's procedure: buttons are kept from the keys one by one)
+            pass
+
+    def _take_keys(self, widget):
+        """Give widget the keys. When no window of Condense has them (another app took them, or a window that
+        closed did), focus_set alone does nothing on the Mac: then take them back — this is only done when the
+        person clicked into Condense, so it never takes the keys from another app on its own."""
+        try:
+            if self.focus_get() is None:
+                widget.focus_force()
+            else:
+                widget.focus_set()
+        except Exception:  # noqa: BLE001
+            pass
+
     def _back_to_transcript(self, _event=None):
         """After a choice in a list (Paragraphs, Show) or a typed speed: the keys go to the transcript again."""
         pt = self.__dict__.get("preview_text")
@@ -431,7 +503,9 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
 
     def _tip(self, widget, text):
         """A tooltip in the app's style; shortcuts written with Mac symbols read Ctrl+… on Linux and Windows."""
-        return Tooltip(widget, (lambda: kbd(text())) if callable(text) else kbd(text), font=self.f["small"])
+        tip = Tooltip(widget, (lambda: kbd(text())) if callable(text) else kbd(text), font=self.f["small"])
+        widget.condense_tooltip = tip
+        return tip
 
     def _entry(self, parent, var, show: str = "", width: int = 20, font: str = "mono_small"):
         return tk.Entry(parent, textvariable=var, bg=THEME["bg_input"], fg=THEME["fg_primary"], insertbackground=THEME["fg_primary"], relief=tk.FLAT,
@@ -615,7 +689,10 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         alt = "Option" if IS_MAC else "Alt"
         for key, d in (("equal", +1), ("plus", +1), ("minus", -1)):
             self.bind_all(f"<{MOD}-{alt}-Key-{key}>", lambda e, d=d: (self._transcript_size_step(d), "break")[-1])
-        self.bind_all("<Escape>", self._toggle_play)  # works while typing in the segment editor
+        # Space and Esc mean the same everywhere in the main window: Space plays / pauses unless you are typing; Esc
+        # plays / pauses too, and while typing it means "done" (back to the transcript, nothing else)
+        self.bind_all("<Escape>", self._key_escape)
+        self.bind_all("<space>", self._key_space)
         if not IS_MAC:
             # On macOS the menu's ⌘↩ works wherever the focus is (Tk hands accelerators to the system menu). On Linux and
             # Windows menu accelerators are only labels, so Ctrl+Enter is bound for the whole window here — also

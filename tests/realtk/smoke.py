@@ -261,6 +261,31 @@ def main():
     assert app.focus_get() is pt, f"a choice in Show kept the keys: {app.focus_get()}"
     app.var_autoplay.set(True)
     ok("after ⟲ / ⟳, Step ▾, the Code | Edit switch, ✓ and a Show choice the arrows still go to the transcript")
+    # a tooltip does not take the keys (every new window was given them: the tooltip's too, and when it closed the
+    # keys went nowhere — on the Mac until a dialog was opened and closed)
+    tip = app.btn_fwd.condense_tooltip
+    tip._show()
+    pump(app, 0.4)
+    assert tip.win is not None and app.focus_get() is pt, f"a tooltip took the keys: {app.focus_get()}"
+    tip._hide()
+    pump(app, 0.3)
+    assert app.focus_get() is pt, f"after a tooltip the keys are elsewhere: {app.focus_get()}"
+    # Space after clicking ⟳: play / pause, not ⟳ again; Esc in the speed box: back to the transcript, nothing else
+    click(app.btn_fwd)
+    pos = app.play_pos
+    key(app, pt, "<space>")
+    pump(app, 0.3)
+    assert app.playing, "Space after clicking ⟳ did not play"
+    key(app, pt, "<space>")
+    pump(app, 0.3)
+    assert not app.playing and abs(app.play_pos - pos) < 3, (app.play_pos, pos)
+    key(app, app.speed_entry, "<Escape>")
+    pump(app, 0.3)
+    assert app.focus_get() is pt and not app.playing, (app.focus_get(), app.playing)
+    # no button or check box in the main window can take the keys (Space would press it again)
+    for w in (app.btn_fwd, app.btn_play, app.speed_scale):
+        assert not app.tk.call("ttk::takefocus", str(w)), f"{w} can take the keys"
+    ok("tooltips leave the keys with the transcript; Space after ⟳ plays; Esc in the speed box only goes back")
 
     print("[1c] Esc while editing")
 

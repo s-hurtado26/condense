@@ -365,6 +365,7 @@ class Tooltip:
                 y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
             win = tk.Toplevel(self.widget)
             win.condense_free = True  # (not tied to a window: Condense makes other new windows transient)
+            win.condense_tooltip = True  # (and gives them the keys: not this one)
             win.wm_overrideredirect(True)
             try:  # macOS: a help window, which never becomes the active window (it took the keys from the app)
                 if str(win.tk.call("tk", "windowingsystem")) == "aqua":
