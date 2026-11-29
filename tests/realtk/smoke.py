@@ -272,6 +272,7 @@ def main():
     pump(app, 0.4)
     assert cards.selection() == (iid,), cards.selection()
     assert app.task_details_card.winfo_ismapped(), "the details did not open under the card"
+    y1 = next(b for a, b, i in cards._spans if i == iid)  # (the cards moved: the details now open under this one)
     dy = app.task_details_card.winfo_rooty() - cards.cv.winfo_rooty() + cards.cv.canvasy(0)
     assert y1 <= dy <= y1 + 20, ("the details are not under the selected card", y1, dy)
     ok("a click on a task's card selects it; its details open right under it")

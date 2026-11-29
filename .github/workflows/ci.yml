@@ -94,3 +94,28 @@ jobs:
           bash -n scripts/install-mac.sh
           bash -n scripts/install-linux.sh
           ./scripts/install-linux.sh --help > /dev/null
+
+  # The Mac as install-mac.sh sets it up: Homebrew's Python with python-tk (Tk 9), not python.org's (Tk 8.6) as the
+  # job above. Informational: prints what Tk made of the styles and keeps a screenshot as an artifact.
+  mac-homebrew-tk:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Homebrew Python and Tk (as install-mac.sh)
+        run: brew install python@3.12 python-tk@3.12
+      - name: Install Condense
+        run: |
+          PY="$(brew --prefix python@3.12)/bin/python3.12"
+          "$PY" -m venv venv
+          venv/bin/python -m pip install -e .
+      - name: Check the window with this Tk
+        env:
+          CONDENSE_SHOT: ${{ github.workspace }}/mac-homebrew-tk.png
+        run: venv/bin/python tests/realtk/mac_tk_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-homebrew-tk
+          path: mac-homebrew-tk.png
+          if-no-files-found: ignore
