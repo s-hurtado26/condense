@@ -575,8 +575,10 @@ class QueueMixin:
                     self.lbl_task_note.config(text="+ adds another video and turns this into a merge task.", fg=THEME["fg_dim"])
             name_editable = editable and len(task["inputs"]) > 1
             self.ent_task_name.configure(state=tk.NORMAL if name_editable else tk.DISABLED, highlightthickness=1 if name_editable else 0)
+            n_in = len(task["inputs"]) if task else 0
             self.lst_inputs.configure(state=tk.NORMAL, highlightthickness=1 if editable else 0,
-                                      bg=THEME["bg_input"] if editable else THEME["bg_card"])  # a list to edit, or plain text
+                                      bg=THEME["bg_input"] if editable else THEME["bg_card"],  # a list to edit, or plain text
+                                      height=3 if editable else max(1, min(3, n_in)))  # (as many lines as it has videos)
             for w in (*self._task_buttons, *self._task_checks, self.btn_task_settings, self.btn_task_output, self.btn_task_trim):
                 w.configure(state=state)
             # what can't be used isn't shown: a task that ran (or none selected) reads as plain text

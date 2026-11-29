@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.33.0 — 2026-11-29
+
+- **Tasks as cards:** each task with its name, a status dot and how far it is, and a bar per step — merge,
+  compress, audio, transcribe — that fills as the step runs (green done, blue running, red where it failed). The
+  selected task's details open right under its card; a task that ran shows only the lines it has.
+- **The thin scrollbars really are thin now — on the Mac too.** Tk's own scrollbar settings were applied after the
+  thin ones and replaced them; with the Tk that Homebrew installs (Tk 9) they were 25 px wide. A new test runs on a
+  Mac set up as `install-mac.sh` does, so this is checked there from now on.
+
 ## 0.32.0 — 2026-11-29
 
 - **Thin scrollbars everywhere**, the same on every system: a 6 px thumb in a faint track (they were massive on the

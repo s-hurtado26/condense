@@ -42,8 +42,9 @@ The install guides cover one-line installation for [macOS](install-mac.md), [Lin
 1. **Add videos** (⌘O / Ctrl+O, or *+ Videos*): each video becomes one task. A session that was recorded as several
    clips (a camera that splits files) becomes one task with *+ Merge Task*: the clips are joined and you get a single
    transcript.
-2. **Check the settings** (right). New tasks copy them, and each task keeps its own copy. *Task Details* (below the
-   queue) shows a task's settings; *Use current Settings* updates a pending task. The settings that matter most:
+2. **Check the settings** (right). New tasks copy them, and each task keeps its own copy. Each task is a card in
+   *Tasks* with a bar per step that fills as it runs; click one and its *Task Details* open under it, with its
+   settings (*Use current Settings* updates a pending task). The settings that matter most:
    - **Steps:** *Compress* makes a smaller copy of the video to work with and to keep. *Extract audio* keeps a separate
      audio file. *Transcribe* runs Whisper.
    - **Video ▸ Goal:** *Small: AV1, up to 1080p* (the default) makes the copy several times smaller than a camera file
