@@ -42,8 +42,9 @@ The install guides cover one-line installation for [macOS](install-mac.md), [Lin
 1. **Add videos** (⌘O / Ctrl+O, or *+ Videos*): each video becomes one task. A session that was recorded as several
    clips (a camera that splits files) becomes one task with *+ Merge Task*: the clips are joined and you get a single
    transcript.
-2. **Check the settings** (right). New tasks copy them, and each task keeps its own copy. *Task Details* (below the
-   queue) shows a task's settings; *Use current Settings* updates a pending task. The settings that matter most:
+2. **Check the settings** (right). New tasks copy them, and each task keeps its own copy. Each task is a card in
+   *Tasks* with a bar per step that fills as it runs; click one and its *Task Details* open under it, with its
+   settings (*Use current Settings* updates a pending task). The settings that matter most:
    - **Steps:** *Compress* makes a smaller copy of the video to work with and to keep. *Extract audio* keeps a separate
      audio file. *Transcribe* runs Whisper.
    - **Video ▸ Goal:** *Small: AV1, up to 1080p* (the default) makes the copy several times smaller than a camera file
@@ -338,8 +339,11 @@ selected words' segments (or the clicked word's) that speaker.
 The video plays next to the text while you code (the player is the tab's own; **⤢** for a window of its own), so you
 see what happens while you code what is said.
 
-Each coding shows as a coloured **stripe** next to the text and as a bar on the timeline. Click a stripe or coded words
-to select a coding; the list below shows all codings of the transcript (or *only the selected code*) with their speaker
+Each coding shows as a thin coloured **line** in the margin next to its text (side by side where codings overlap) and
+as a bar on the timeline. Each **episode** tints its text faintly in its colour, with its own line in the margin right
+beside the text; each **comment** is a ✎ at the end of its line (rest the mouse on it to read it, click it to select
+it). **Show ▾** on the Code bar switches episodes, codes and comments on and off; Condense remembers the choice. Edit
+mode stays as it is. Click a line or coded words to select a coding; the list below shows all codings of the transcript (or *only the selected code*) with their speaker
 and text. **Memo…**, **Change code…** and **Delete** (or Del) work on the selected one; double-click plays it.
 
 ### Coding video on the timeline
@@ -383,8 +387,8 @@ this way, and to read the descriptions side by side later.
   I / O), then press **M** (Code mode and timeline), **⌘K** / **Ctrl+Shift+K** (anywhere), *✎ Comment* in the Code
   toolbar, or right-click ▸ *✎ Comment on this…*. With nothing selected, it is about the open (or clicked) segment.
   Right-click the timeline ▸ *Comment on this 5-minute block* describes a whole block. A comment can have paragraphs.
-- **Where they show:** a *✎ Comments* lane on the timeline (both modes; drag its edges like a coding's), a stripe in
-  Code mode, and the codings list. Click to select, double-click to play, right-click ▸ *Edit comment…*. A comment can
+- **Where they show:** a *✎ Comments* lane on the timeline (both modes; drag its edges like a coding's), a ✎ at the end
+  of its line in Code mode, and the codings list. Click to select, double-click to play, right-click ▸ *Edit comment…*. A comment can
   be turned into a coding later (*Code it…*). Like codings, comments stay on their words when you edit the text, and
   every change can be undone.
 

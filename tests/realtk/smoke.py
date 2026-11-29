@@ -197,6 +197,8 @@ def check_editing_loop(app, pt):
 def check_scrollbars(app, pt):
     """Option D: the scrollbars are thin (they were massive on the Mac) and the wheel over one scrolls its list."""
     sb = next(w for w in app.tx_text_frame.winfo_children() if w.winfo_class() == "TScrollbar")
+    # the drawn ones are in use (Tk's own were 9 px on Linux by chance, 25 px with Tk 9 on the Mac: they replaced them)
+    assert "Thin.Vertical.Scrollbar" in str(app.style.layout("Vertical.TScrollbar")), app.style.layout("Vertical.TScrollbar")
     assert sb.winfo_width() <= 12, f"the scrollbar is {sb.winfo_width()} px wide"
     assert str(sb.cget("style")).startswith("On"), sb.cget("style")
     pt.yview_moveto(0.0)
@@ -263,6 +265,22 @@ def main():
     for d in docs[:2]:
         app._update_task_progress(TD.load(d.path))  # "Done ✓ · 27% checked", as after reviewing
     pump(app, 1.0)
+    # the tasks as cards: a click selects one, and its details open right under its card
+    app.left_tabs.select(app.tab_tasks)
+    pump(app, 0.3)
+    cards = app.queue_tree
+    y0, y1, iid = cards._spans[1]
+    cards.cv.event_generate("<Button-1>", x=40, y=int((y0 + y1) / 2 - cards.cv.canvasy(0)))
+    pump(app, 0.4)
+    assert cards.selection() == (iid,), cards.selection()
+    assert app.task_details_card.winfo_ismapped(), "the details did not open under the card"
+    y1 = next(b for a, b, i in cards._spans if i == iid)  # (the cards moved: the details now open under this one)
+    dy = app.task_details_card.winfo_rooty() - cards.cv.winfo_rooty() + cards.cv.canvasy(0)
+    assert y1 <= dy <= y1 + 20, ("the details are not under the selected card", y1, dy)
+    ok("a click on a task's card selects it; its details open right under it")
+    app.queue_tree.selection_set(tasks[0]["id"])
+    pump(app, 0.3)
+    shot(app, "task-cards")
     app.notebook.select(app.tab_settings)
     shot(app, "main-window")
     app.notebook.select(app.tab_console)
@@ -405,6 +423,19 @@ def main():
         ok("↑/↓ still move between segments with the Mac's fn bit / Num Lock set")
         check_editing_loop(app, pt)
     check_scrollbars(app, pt)
+    # the footer: one slim row; a small progress bar beside the memory meter only while something runs
+    foot_h = app.btn_run.master.master.winfo_height()
+    assert foot_h <= 44, ("the footer is tall", foot_h)
+    assert not app.progress_bar.winfo_ismapped()
+    app._progress(0.43)
+    pump(app, 0.2)
+    assert app.progress_bar.winfo_ismapped() and app.progress_bar.winfo_width() <= 130
+    assert app.progress_bar.winfo_rootx() < app.lbl_memory.winfo_rootx(), "the bar is not beside the memory meter"
+    shot(app, "footer-progress")
+    app._progress(None)
+    pump(app, 0.2)
+    assert not app.progress_bar.winfo_ismapped()
+    ok(f"footer {foot_h} px high; the small progress bar shows beside Memory while something runs")
 
     print("[2] transcript editor with real key events")
     app._render_doc(TD.load(docs[0].path))
@@ -697,6 +728,38 @@ def main():
     ct.see(f"{words[first][0]}.0")
     pump(app, 0.5)
     assert app._cd.get("stripe_hits"), "no coding stripes drawn"
+    # episodes, codes and comments in Code mode: the episode's text tinted with its line in the margin, codes as
+    # lines, a comment as ✎ at the end of its line; each can be switched off (Show ▾) and back on
+    w9_index = f"{words[first][0]}.{words[first][1]}"
+    assert app._cd.get("ep_spans"), "no episodes in Code mode"
+    assert any(str(n).startswith("EPB") for n in ct.tag_names(w9_index)), ("segment 9 not tinted", ct.tag_names(w9_index))
+    lines = [i for i in app.cd_stripes.find_all() if app.cd_stripes.type(i) == "line"]
+    assert len(lines) >= 2, ("no episode and code lines in the margin", len(lines))
+    ct.tag_add("sel", f"{words[first][0]}.{words[first][1]}", f"{words[last][0]}.{words[last][2]}")
+    w_c9, c9 = app._comment_dialog()
+    c9["text"].insert("1.0", "Green like the river.")
+    k_c9 = c9["save"]()
+    pump(app, 0.4)
+    ct.tag_remove("sel", "1.0", "end")
+    ct.see(f"{words[first][0]}.0")
+    pump(app, 0.3)
+    assert app._cd.get("pens_shown", 0) >= 1, "no ✎ for the comment"
+    pen = app._cd_pens[0]
+    assert pen.winfo_ismapped() and pen.winfo_x() > 20, (pen.winfo_ismapped(), pen.winfo_x())
+    shot(app, "coding-margin")
+    for k in ("episodes", "codes", "comments"):
+        app.var_cd_show[k].set(False)
+    pump(app, 0.3)
+    assert not app._cd.get("ep_spans") and not app._cd.get("stripe_hits") and not app._cd.get("pens_shown"), "Show ▾ did not hide"
+    assert not any(str(n).startswith("EPB") for n in ct.tag_names(w9_index))
+    for k in ("episodes", "codes", "comments"):
+        app.var_cd_show[k].set(True)
+    pump(app, 0.3)
+    assert app._cd.get("ep_spans") and app._cd.get("stripe_hits") and app._cd.get("pens_shown"), "Show ▾ did not show again"
+    assert app.settings.get("cd_show_codes") is True
+    assert app._cd_remove(k_c9)
+    pump(app, 0.3)
+    ok("Code mode: an episode tinted with its line, codes as lines, a comment's ✎; Show ▾ hides and shows them")
     shot(app, "coding")
     # speakers in Code mode: the selected words' segments (a real key press)
     roster = app._roster()

@@ -154,6 +154,8 @@ def scrollbar_style(parent, orient: str) -> str:
     key = f"On{bg[1:]}.{name}"
     if key not in _sb_made:
         _style.configure(key, background=bg, troughcolor=bg)
+        # the margins beside the thumb stay the surface's colour when the mouse is on it (only the thumb lightens)
+        _style.map(key, background=[("pressed", bg), ("active", bg), ("!active", bg)])
         _sb_made.add(key)
     return key
 

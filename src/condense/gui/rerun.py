@@ -90,9 +90,12 @@ class RerunMixin:
             text = msg["text"]
             m = re.search(r"(\d+)%\|", text)
             self.lbl_status.config(text=f"{label}… {m.group(1)}%" if m else f"{label}… {text[:120]}")
+            if m:
+                self._progress(int(m.group(1)) / 100.0)
             if not m:
                 self._append_log(f"[{label}] {text}", "INFO")
             return
+        self._progress(None)  # done or failed
         if msg["type"] == "rerun_failed":
             self.lbl_status.config(text=f"{label} failed — see the console.")
             self._append_log(f"{label} failed: {msg['error']}", "ERROR")

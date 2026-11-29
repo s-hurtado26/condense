@@ -1,5 +1,6 @@
 """Task queue: adding, merging, details panel, running."""
 from condense.gui._common import *  # noqa: F401,F403
+from condense.gui.task_cards import TaskCards
 from condense.gui.trim_dialog import describe_trim
 
 
@@ -22,40 +23,17 @@ class QueueMixin:
         bar.add(self._tool(bar, "↑", self._move_up))
         bar.add(self._tool(bar, "↓", self._move_down))
         bar.add(self._tool(bar, "Remove", self._remove_selected))
-        self._wrapping_label(panel, "+ Videos: one task per video  ·  + Merge Task: several videos → one merged video and transcript",
-                             font="small", fg=T["fg_dim"], bg=T["bg_panel"]).pack(fill=tk.X, pady=(0, 6))
-
-        self._build_task_details(panel)
-
-        tree_frame = tk.Frame(panel, bg=T["bg_input"])
-        tree_frame.pack(fill=tk.BOTH, expand=True)
-        tree_frame.rowconfigure(0, weight=1)
-        tree_frame.columnconfigure(0, weight=1)
-        # the name with a status dot, and how far it is; resolution, steps and stage on hover
-        self.queue_tree = ttk.Treeview(tree_frame, columns=("state",), show="tree headings", style="Queue.Treeview", selectmode="extended")
-        self.queue_tree.heading("#0", text="Task", anchor="w")
-        self.queue_tree.column("#0", width=190, minwidth=110, stretch=True, anchor="w")
-        self.queue_tree.heading("state", text="Status", anchor="w")
-        self.queue_tree.column("state", width=150, minwidth=80, stretch=True, anchor="w")
-        self._task_dots = {}
-        for status, color in (("Pending", T["fg_dim"]), ("Running", "#38bdf8"), ("Completed", T["ok"]), ("Failed", T["err"])):
-            try:
-                self._task_dots[status] = rounded.photo(self, color, side=17, height=9, box=(1, 0, 10, 9), radius=4.5)  # a gap before the name
-            except Exception:  # noqa: BLE001 — no dots (the status words still say it)
-                pass
-        self.queue_tree.tag_configure("Pending", foreground=T["fg_primary"])
-        self.queue_tree.tag_configure("Running", foreground=T["fg_primary"])
-        self.queue_tree.tag_configure("Completed", foreground=T["fg_primary"])
-        self.queue_tree.tag_configure("Failed", foreground=T["err"])
-        self._tip(self.queue_tree, self._task_tip)
+        # the tasks as cards: a bar per step that fills as it runs; the selected task's details open under its card
+        # (the details are a child of the cards' canvas: drawn, and scrolled, with them)
+        self.queue_tree = TaskCards(panel, self)
+        self._build_task_details(self.queue_tree.cv)
+        self.queue_tree.set_details(self.task_details_card)
+        self.queue_tree.pack(fill=tk.BOTH, expand=True)
+        self._tip(self.queue_tree.cv, self._task_tip)
         self.queue_tree.bind("<<TreeviewSelect>>", self._on_job_selected)
         self.queue_tree.bind("<Double-Button-1>", self._on_task_double_click)
-        for seq in ("<Button-2>", "<Button-3>", "<Control-Button-1>"):
+        for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
             self.queue_tree.bind(seq, self._show_queue_context_menu)
-        vsb = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL, command=self.queue_tree.yview)
-        self.queue_tree.configure(yscrollcommand=vsb.set)
-        self.queue_tree.grid(row=0, column=0, sticky="nsew")
-        vsb.grid(row=0, column=1, sticky="ns")
 
         self.ctx_menu = PopupMenu(self)
         self.ctx_menu.add_command(label="Open Transcript", command=self._open_selected_transcript)
@@ -74,8 +52,8 @@ class QueueMixin:
     def _build_task_details(self, panel):
         """Shows (and, while Pending, edits) exactly what the selected task will do."""
         T = THEME
-        card = tk.Frame(panel, bg=T["bg_card"], padx=10, pady=8)
-        card.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
+        card = tk.Frame(panel, bg=T["bg_card"], padx=10, pady=8)  # (shown under the selected task's card)
+        self.task_details_card = card
         self.lbl_task_title = self._heading(card, "Task details — select a task")
         self.lbl_task_title.pack(anchor="w", pady=(0, 4))
         form = tk.Frame(card, bg=T["bg_card"])
@@ -597,8 +575,10 @@ class QueueMixin:
                     self.lbl_task_note.config(text="+ adds another video and turns this into a merge task.", fg=THEME["fg_dim"])
             name_editable = editable and len(task["inputs"]) > 1
             self.ent_task_name.configure(state=tk.NORMAL if name_editable else tk.DISABLED, highlightthickness=1 if name_editable else 0)
+            n_in = len(task["inputs"]) if task else 0
             self.lst_inputs.configure(state=tk.NORMAL, highlightthickness=1 if editable else 0,
-                                      bg=THEME["bg_input"] if editable else THEME["bg_card"])  # a list to edit, or plain text
+                                      bg=THEME["bg_input"] if editable else THEME["bg_card"],  # a list to edit, or plain text
+                                      height=3 if editable else max(1, min(3, n_in)))  # (as many lines as it has videos)
             for w in (*self._task_buttons, *self._task_checks, self.btn_task_settings, self.btn_task_output, self.btn_task_trim):
                 w.configure(state=state)
             # what can't be used isn't shown: a task that ran (or none selected) reads as plain text
@@ -889,6 +869,7 @@ class QueueMixin:
                     if missing:
                         self._append_log(f"Missing: {', '.join(missing)}. See Setup & Status.", "WARN")
                 elif mtype == "done":
+                    self._progress(1.0 if msg.get("success") else None)  # full for a moment, then gone
                     self.btn_stop.config(state=tk.DISABLED)
                     self.btn_run.config(state=tk.NORMAL)
                     self._save_queue()
