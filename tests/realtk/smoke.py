@@ -455,7 +455,7 @@ def main():
     assert app.btn_export.winfo_ismapped() and app.btn_export.winfo_rootx() < app.btn_project.winfo_rootx()
     if app.tk.call("tk", "windowingsystem") != "aqua":  # (a native menu would wait for a click)
         app.btn_export.menu.tk_popup(app.btn_export.winfo_rootx(), app.btn_export.winfo_rooty() + app.btn_export.winfo_height())
-        assert app.btn_export.menu.is_open()
+        assert app.btn_export.menu.is_open
         shot_screen(app, "export-menu")
         app.btn_export.menu.unpost()
         pump(app, 0.2)
