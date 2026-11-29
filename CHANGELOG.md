@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.31.2 — 2026-11-29
+
+### The keys stay where you work
+- **No more lockout:** a tooltip (resting the mouse on a button, or on the segment box) took the keyboard: when it
+  went away the keys went nowhere — ↑/↓, Return and typing did nothing until a dialog (such as Insert) was opened
+  and closed. Tooltips and pop-up menus no longer take the keys, and on the Mac a click into Condense takes them
+  back if no part of it has them.
+- **Space and Esc mean the same everywhere:** Space plays / pauses wherever you are in the window unless you are
+  typing (it pressed the button clicked last, such as ⟳, again); Esc plays / pauses, and while typing it means
+  done — back to the transcript, without starting or stopping playback. No button, check box or slider in the main
+  window takes the keys when clicked.
+- The segment box has no tooltip any more (its timing hint is on the segment's title).
+- A new test works the way you do — ↓ · Return · type · Esc · rest on ⟳ · click the box · type · Esc · click a word ·
+  Space, three times over, with nothing forced — on macOS and Linux.
+
 ## 0.31.1 — 2026-11-28
 
 ### A much faster window in big studies

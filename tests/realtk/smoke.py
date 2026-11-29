@@ -124,6 +124,76 @@ def _direct(app, sequence):
     pump(app, 0.1)
 
 
+def check_editing_loop(app, pt):
+    """The way of working, with real keys and clicks, three times over: ↓/↑ move, Return edits, typing types, Esc goes
+    back; resting the mouse on a button (its tooltip shows) and on the segment box leaves the keys where they are;
+    clicking the segment box lets you type, clicking a word goes back to the transcript. Unlike key(), keys go to
+    whatever has them — nothing is forced, so a "lockout" (the keys nowhere, or somewhere else) fails here."""
+    def press(sequence, expect=None):
+        w = app.focus_get()
+        assert w is not None, f"nobody has the keys (before {sequence})"
+        if expect is not None:
+            assert w is expect, f"the keys are on {w}, not {expect} (before {sequence})"
+        w.event_generate(sequence)
+        pump(app, 0.15)
+
+    def mouse(w, x, y):
+        w.event_generate("<Enter>", x=x, y=y)
+        w.event_generate("<Motion>", x=x, y=y)
+        w.event_generate("<ButtonPress-1>", x=x, y=y)
+        w.event_generate("<ButtonRelease-1>", x=x, y=y)
+        pump(app, 0.25)
+
+    def hover(w, seconds=0.9):  # long enough for a tooltip (and for a window that wanted the keys to take them)
+        w.event_generate("<Enter>", x=4, y=4)
+        pump(app, seconds)
+        w.event_generate("<Leave>")
+        pump(app, 0.2)
+
+    et = app.edit_text
+    starts = []
+    app._player_start = lambda p_, duration=None: starts.append(p_)
+    try:
+        key(app, pt, "<Up>")  # (once: the transcript has the keys to start with)
+        for round_ in range(3):
+            i = app.edit_seg_idx
+            press("<Down>", expect=pt)
+            assert app.edit_seg_idx == i + 1, (round_, i, app.edit_seg_idx)
+            press("<Return>", expect=pt)
+            assert app.focus_get() is et, f"Return did not open the segment for editing: {app.focus_get()}"
+            before = et.get("1.0", "end-1c")
+            press("<KeyPress-x>", expect=et)
+            assert et.get("1.0", "end-1c") != before, "typing in the segment box did nothing"
+            press("<BackSpace>", expect=et)
+            assert et.get("1.0", "end-1c") == before
+            hover(et)
+            press("<Escape>", expect=et)
+            assert app.focus_get() is pt, f"Esc did not go back to the transcript: {app.focus_get()}"
+            hover(app.btn_fwd)
+            assert app.focus_get() is pt, f"resting on ⟳ (its tooltip) took the keys: {app.focus_get()}"
+            press("<Up>", expect=pt)
+            assert app.edit_seg_idx == i, (round_, i, app.edit_seg_idx)
+            mouse(et, 30, 10)  # click into the segment box: type at once
+            assert app.focus_get() is et, f"clicking the segment box did not let you type: {app.focus_get()}"
+            press("<KeyPress-x>", expect=et)
+            press("<BackSpace>", expect=et)
+            press("<Escape>", expect=et)
+            sp = app.word_spans[app.current_span]
+            bb = pt.bbox(f"{sp['line']}.{sp['c0']}")
+            assert bb, "the open segment is not in view"
+            mouse(pt, bb[0] + 2, bb[1] + 2)  # click a word: the transcript has the keys
+            assert app.focus_get() is pt, f"clicking a word did not give the transcript the keys: {app.focus_get()}"
+            n_starts = len(starts)
+            press("<space>", expect=pt)
+            assert len(starts) == n_starts + 1, "Space in the transcript did not play"
+            app._player_pause()
+    finally:
+        del app._player_start
+        app._player_pause()
+    ok("three rounds of ↓ · Return · type · Esc · hover ⟳ · ↑ · click the box · type · Esc · click a word · Space — "
+       "the keys always where you are")
+
+
 def key(app, widget, sequence, state=None):
     """A real key press. Key events go to the focused widget, so wait until it really has the focus. state: the
     modifier bits the system adds to the key (the Mac's fn bit on arrows, Num Lock)."""
@@ -261,6 +331,35 @@ def main():
     assert app.focus_get() is pt, f"a choice in Show kept the keys: {app.focus_get()}"
     app.var_autoplay.set(True)
     ok("after ⟲ / ⟳, Step ▾, the Code | Edit switch, ✓ and a Show choice the arrows still go to the transcript")
+    # a tooltip does not take the keys (every new window was given them: the tooltip's too, and when it closed the
+    # keys went nowhere — on the Mac until a dialog was opened and closed)
+    tip = app.btn_fwd.condense_tooltip
+    tip._show()
+    pump(app, 0.4)
+    assert tip.win is not None and app.focus_get() is pt, f"a tooltip took the keys: {app.focus_get()}"
+    tip._hide()
+    pump(app, 0.3)
+    assert app.focus_get() is pt, f"after a tooltip the keys are elsewhere: {app.focus_get()}"
+    # Space after clicking ⟳: play / pause, not ⟳ again; Esc in the speed box: back to the transcript, nothing else
+    starts = []
+    app._player_start = lambda p_, duration=None: starts.append(p_)  # (no sound on CI: count what Space asks for)
+    try:
+        click(app.btn_fwd)
+        pos = app.play_pos
+        key(app, app.focus_get() or pt, "<space>")
+        pump(app, 0.3)
+        assert starts and abs(app.play_pos - pos) < 0.5, ("Space after ⟳ did not play (or pressed ⟳ again)", starts, app.play_pos, pos)
+        n_starts = len(starts)
+        key(app, app.speed_entry, "<Escape>")
+        pump(app, 0.3)
+        assert app.focus_get() is pt and len(starts) == n_starts, ("Esc in the speed box should only go back", app.focus_get(), starts)
+    finally:
+        del app._player_start
+        app._player_pause()
+    # no button or check box in the main window can take the keys (Space would press it again)
+    for w in (app.btn_fwd, app.btn_play, app.speed_scale):
+        assert not app.tk.getboolean(app.tk.call("ttk::takefocus", str(w))), f"{w} can take the keys"
+    ok("tooltips leave the keys with the transcript; Space after ⟳ plays; Esc in the speed box only goes back")
 
     print("[1c] Esc while editing")
 
@@ -288,6 +387,7 @@ def main():
         key(app, pt, "<Up>", state=extra)
         assert app.edit_seg_idx == before, (before, app.edit_seg_idx)
         ok("↑/↓ still move between segments with the Mac's fn bit / Num Lock set")
+        check_editing_loop(app, pt)
 
     print("[2] transcript editor with real key events")
     app._render_doc(TD.load(docs[0].path))

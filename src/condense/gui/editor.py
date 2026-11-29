@@ -113,7 +113,7 @@ class EditorMixin:
         self.speed_entry.pack(side=tk.LEFT)
         for seq in ("<Return>", "<KP_Enter>", "<FocusOut>"):
             self.speed_entry.bind(seq, lambda e: self._speed_typed())
-        for seq in ("<Return>", "<KP_Enter>", "<Escape>"):  # done typing: back to the transcript
+        for seq in ("<Return>", "<KP_Enter>"):  # done typing: back to the transcript (Esc does that for every box)
             self.speed_entry.bind(seq, self._back_to_transcript, add="+")
         self.var_speed.trace_add("write", lambda *a: self._speed_sync_slider())
         player.add(speed)
@@ -248,7 +248,9 @@ class EditorMixin:
         # only what is worth knowing about this segment (re-transcribed, Whisper wrote something else); the usual
         # hint about timing is a tooltip on the text box
         self.lbl_edit_hint = self._label(extras, "", font="small", fg=T["fg_dim"], height=1, anchor="w", justify=tk.LEFT)
-        self._tip(self.edit_text, self.EDIT_HINT)
+        # (the timing hint is on the segment's title: a tooltip over the box being typed in was in the way — and
+        # took the keys from it)
+        self._tip(self.lbl_edit_title, self.EDIT_HINT)
         self.edit_seg_idx: Optional[int] = None
         self.edit_original = ("", "")
 
@@ -839,7 +841,7 @@ class EditorMixin:
         return None
 
     def _on_text_click(self, event):
-        self.preview_text.focus_set()
+        self._take_keys(self.preview_text)  # (also when no window of Condense had the keys)
         dragged = self._segments_in_sel()  # read before a save re-renders the text (which drops the selection)
         doc = self.active_doc
         n_before = len(doc.segments) if doc is not None else 0
