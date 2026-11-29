@@ -151,22 +151,34 @@ class EditorMixin:
         # Fixed heights for the lines that change on every ↑/↓: if they grew or shrank, the transcript would jump.
         top = tk.Frame(info, bg=T["bg_panel"])
         top.pack(fill=tk.X)
-        # the transcript's text size: a small "Aa 100%" — click for larger / smaller (also View ▸, ⌘⌥+ / ⌘⌥−)
-        size = tk.Frame(top, bg=T["bg_panel"], cursor="hand2")
+        # the transcript's text size: "Aa", a thin slider like the speed's (60–250 %), the size; double-click the size
+        # for 100 %, right-click for the steps (also View ▸, ⌘⌥+ / ⌘⌥−)
+        size = tk.Frame(top, bg=T["bg_panel"])
         size.pack(side=tk.RIGHT)
         aa = self._label(size, "Aa", font="small_bold", fg=T["fg_dim"], bg=T["bg_panel"])
-        aa.pack(side=tk.LEFT, padx=(8, 3))
+        aa.pack(side=tk.LEFT, padx=(8, 4))
         self.var_text_size = tk.DoubleVar(value=self.transcript_scale * 100)
-        self.lbl_text_size = self._label(size, f"{self.transcript_scale * 100:.0f}%", font="small", fg=T["fg_dim"], bg=T["bg_panel"], width=5)
+        self.text_size_scale = ttk.Scale(size, from_=self.TRANSCRIPT_SIZES[0] * 100, to=self.TRANSCRIPT_SIZES[-1] * 100,
+                                         orient=tk.HORIZONTAL, length=90, variable=self.var_text_size,
+                                         style=rounded.surface_style(size, "Horizontal.TScale"),
+                                         command=lambda v: self._set_transcript_size(float(v) / 100, save=False))
+        self.text_size_scale.pack(side=tk.LEFT)
+        self.text_size_scale.bind("<ButtonRelease-1>", lambda e: self._set_transcript_size(self.var_text_size.get() / 100))
+        self._no_focus(self.text_size_scale)
+        self._tip(self.text_size_scale, "Text size of the transcript  ⌘⌥+ / ⌘⌥−")
+        self.lbl_text_size = self._label(size, f"{self.transcript_scale * 100:.0f}%", font="small", fg=T["fg_dim"], bg=T["bg_panel"], width=5,
+                                         cursor="hand2")
         self.lbl_text_size.pack(side=tk.LEFT)
+        self.lbl_text_size.bind("<Double-Button-1>", lambda e: self._set_transcript_size(1.0))
         size_menu = PopupMenu(self)
         size_menu.add_command(label="Larger transcript text", command=lambda: self._transcript_size_step(+1),
                               accelerator="⌘⌥+" if IS_MAC else "Ctrl+Alt++")
         size_menu.add_command(label="Smaller transcript text", command=lambda: self._transcript_size_step(-1),
                               accelerator="⌘⌥−" if IS_MAC else "Ctrl+Alt+−")
         size_menu.add_command(label="Default size", command=lambda: self._set_transcript_size(1.0))
-        for w in (size, aa, self.lbl_text_size):
-            w.bind("<Button-1>", lambda e: size_menu.tk_popup(e.x_root, e.y_root))
+        for w in (aa, self.lbl_text_size):
+            for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
+                w.bind(seq, lambda e: size_menu.tk_popup(e.x_root, e.y_root))
         self.lbl_ci_summary = self._label(top, kbd("No transcript open. Select a finished job or use Open… (⇧⌘O)."), font="small",
                                           fg=T["fg_secondary"], bg=T["bg_panel"], height=1, anchor="w", justify=tk.LEFT)
         self.lbl_ci_summary.pack(side=tk.LEFT, fill=tk.X, expand=True)

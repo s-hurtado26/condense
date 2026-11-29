@@ -228,6 +228,25 @@ class SettingsTabMixin:
             if units:
                 frame.scroll(units)
             return "break"
+        # the wheel over a scrollbar scrolls what it belongs to (it did nothing: you had to drag it), and over the
+        # transcript's margin or Code mode's stripes it scrolls the text beside them
+        if widget is not None:
+            d = getattr(event, "delta", 0) or 0
+            units = units_override or ((-d if abs(d) < 120 else -int(d / 120)) if IS_MAC else (-int(d / 120) if d else 0))
+            target = {str(self.__dict__.get("check_bar")): self.__dict__.get("preview_text"),
+                      str(self.__dict__.get("cd_stripes")): self.__dict__.get("cd_text")}.get(str(widget))
+            try:
+                if target is not None:
+                    if units:
+                        target.yview_scroll(units, "units")
+                    return "break"
+                if widget.winfo_class() == "TScrollbar":
+                    cmd = str(widget.cget("command"))
+                    if units and cmd:
+                        self.tk.eval(f"{cmd} scroll {units} units")
+                    return "break"
+            except Exception:  # noqa: BLE001
+                pass
         if "combobox" in str(event.widget) and "popdown" not in str(event.widget):
             return "break"
         return None

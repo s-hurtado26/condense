@@ -1,10 +1,18 @@
 # Changelog
 
-## 0.31.3 — 2026-11-29
+## 0.32.0 — 2026-11-29
 
+- **Thin scrollbars everywhere**, the same on every system: a 6 px thumb in a faint track (they were massive on the
+  Mac). **The mouse wheel over a scrollbar scrolls** its list (it did nothing: you had to drag it), and over the
+  transcript's margin too.
+- **The video in its own window takes its box with it:** while it plays in a window of its own, the Transcript tab
+  has no empty dark column; *Back into the window* brings the column back, as wide as it was.
+- **The text-size slider is back** beside "Aa", thin like the speed slider, from **60 %** (was 80 %) to 250 %;
+  double-click the size for 100 %. *View ▸ Smaller Text* (the whole window) goes down to 60 % too.
 - **Re-transcribing uses the model you chose in Settings** (such as large-v3-turbo): the Re-transcribe dialog always
   started with large-v3, and *Find untranscribed stretches* used the model the transcript was first made with. The
   dialog can still pick another model for one passage; an English version (translate) still uses large-v3.
+
 
 ## 0.31.2 — 2026-11-29
 

@@ -194,6 +194,22 @@ def check_editing_loop(app, pt):
        "the keys always where you are")
 
 
+def check_scrollbars(app, pt):
+    """Option D: the scrollbars are thin (they were massive on the Mac) and the wheel over one scrolls its list."""
+    sb = next(w for w in app.tx_text_frame.winfo_children() if w.winfo_class() == "TScrollbar")
+    assert sb.winfo_width() <= 12, f"the scrollbar is {sb.winfo_width()} px wide"
+    assert str(sb.cget("style")).startswith("On"), sb.cget("style")
+    pt.yview_moveto(0.0)
+    pump(app, 0.2)
+    before = pt.yview()[0]
+    for _ in range(3):
+        sb.event_generate("<MouseWheel>", delta=-120, x=4, y=40, rootx=sb.winfo_rootx() + 4, rooty=sb.winfo_rooty() + 40)
+        pump(app, 0.1)
+    assert pt.yview()[0] > before, "the wheel over the scrollbar did not scroll the transcript"
+    assert app.text_size_scale.winfo_ismapped() and str(app.text_size_scale.cget("from")) in ("60", "60.0")
+    ok(f"scrollbars {sb.winfo_width()} px wide; the wheel over one scrolls; the text size slider (60–250 %) is back")
+
+
 def key(app, widget, sequence, state=None):
     """A real key press. Key events go to the focused widget, so wait until it really has the focus. state: the
     modifier bits the system adds to the key (the Mac's fn bit on arrows, Num Lock)."""
@@ -388,6 +404,7 @@ def main():
         assert app.edit_seg_idx == before, (before, app.edit_seg_idx)
         ok("↑/↓ still move between segments with the Mac's fn bit / Num Lock set")
         check_editing_loop(app, pt)
+    check_scrollbars(app, pt)
 
     print("[2] transcript editor with real key events")
     app._render_doc(TD.load(docs[0].path))

@@ -160,7 +160,7 @@ uses a linked video if it is on the transcript's own timeline; otherwise it cuts
 | ⇧⌘[ ⇧⌘] / Ctrl+Shift+[ Ctrl+Shift+] | back / forward three steps |
 | ⌘⇧. ⌘⇧, / Ctrl+Shift+. Ctrl+Shift+, | faster / slower |
 
-**Text size:** click **Aa 100 %** to the right, above the transcript, for larger, smaller or the default size of the transcript and the segment box (80–250 %), as do Ctrl/⌘ + scroll wheel over the transcript and *View ▸ Larger / Smaller Transcript Text*. It is remembered. *View ▸ Larger / Smaller Text* (⌘+ / Ctrl++) sizes the whole window.
+**Text size:** the **Aa** slider to the right, above the transcript, makes the transcript and the segment box larger or smaller (60–250 %; double-click the size for 100 %, right-click for the steps), as do Ctrl/⌘ + scroll wheel over the transcript and *View ▸ Larger / Smaller Transcript Text*. It is remembered. *View ▸ Larger / Smaller Text* (⌘+ / Ctrl++) sizes the whole window.
 
 The line above the transcript shows how much is **checked**. Checked segments get a thin green bar in the margin beside
 their lines, and the queue shows the

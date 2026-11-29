@@ -155,6 +155,18 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         self._round_images = rounded.install(style, self, T)
         self._scale_images = rounded.install_scale(style, self, T)  # sliders: a thin line, a small round knob
         style.configure("Horizontal.TScale", background=T["bg_card"])  # (the player row's colour, behind the knob)
+        # scrollbars: option D — a 6 px thumb in a faint track, drawn, so the Mac's are as thin as the others
+        self._scrollbar_images = rounded.install_scrollbars(style, self, T)
+        if self._scrollbar_images:
+            def on_surface(event):
+                w = event.widget
+                try:
+                    if not str(w.cget("style")).startswith("On"):
+                        w.configure(style=rounded.scrollbar_style(w.master, "Vertical" if str(w.cget("orient")) == "vertical"
+                                                                  else "Horizontal"))
+                except Exception:  # noqa: BLE001
+                    pass
+            self.bind_class("TScrollbar", "<Map>", on_surface, add="+")
 
         # tabs: text, and a thin red line under the open one (an image element: clam can't draw only one edge)
         style.configure("TNotebook", background=T["bg_root"], borderwidth=0, tabmargins=(0, 0, 0, 2), bordercolor=T["bg_root"],
@@ -226,10 +238,10 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             return None
 
     def _set_zoom(self, scale: float, save: bool = True):
-        self.ui_scale = min(1.8, max(0.7, round(scale, 2)))
+        self.ui_scale = min(1.8, max(0.6, round(scale, 2)))
         for name, (_fam, base, _w) in FONT_SPECS.items():
             extra = self.transcript_scale if name == "transcript" else 1.0
-            self.f[name].configure(size=max(7, int(round(base * self.ui_scale * extra))))
+            self.f[name].configure(size=max(6, int(round(base * self.ui_scale * extra))))
         self.style.configure("Queue.Treeview", rowheight=int(self.f["body"].metrics("linespace") * 1.45) + 4)
         for flow in self._flows:
             self.after_idle(flow.relayout)
@@ -329,7 +341,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         build(menu, items)
         return menu
 
-    TRANSCRIPT_SIZES = [0.8, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0, 2.5]
+    TRANSCRIPT_SIZES = [0.6, 0.7, 0.8, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0, 2.5]  # (60 %: for small screens)
 
     @property
     def transcript_scale(self) -> float:
@@ -339,7 +351,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         """The transcript and the segment box only, on top of View ▸ Larger/Smaller Text (which sizes everything)."""
         self._transcript_scale = min(self.TRANSCRIPT_SIZES[-1], max(self.TRANSCRIPT_SIZES[0], round(float(scale), 2)))
         _fam, base, _w = FONT_SPECS["transcript"]
-        self.f["transcript"].configure(size=max(7, int(round(base * self.ui_scale * self._transcript_scale))))
+        self.f["transcript"].configure(size=max(6, int(round(base * self.ui_scale * self._transcript_scale))))
         lbl = self.__dict__.get("lbl_text_size")
         if lbl is not None:
             lbl.config(text=f"{self._transcript_scale * 100:.0f}%")
