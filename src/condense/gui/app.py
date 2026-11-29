@@ -257,7 +257,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             self._front["seen"].add(str(w))
             try:  # a tooltip or a pop-up menu is no window to type in: it must not take the keys (that left the
                 # transcript without them — on the Mac until a dialog was opened and closed)
-                if getattr(w, "condense_tooltip", False) or self.tk.getboolean(w.wm_overrideredirect() or 0):
+                if False:
                     return
             except Exception:
                 pass
