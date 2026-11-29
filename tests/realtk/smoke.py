@@ -263,6 +263,21 @@ def main():
     for d in docs[:2]:
         app._update_task_progress(TD.load(d.path))  # "Done ✓ · 27% checked", as after reviewing
     pump(app, 1.0)
+    # the tasks as cards: a click selects one, and its details open right under its card
+    app.left_tabs.select(app.tab_tasks)
+    pump(app, 0.3)
+    cards = app.queue_tree
+    y0, y1, iid = cards._spans[1]
+    cards.cv.event_generate("<Button-1>", x=40, y=int((y0 + y1) / 2 - cards.cv.canvasy(0)))
+    pump(app, 0.4)
+    assert cards.selection() == (iid,), cards.selection()
+    assert app.task_details_card.winfo_ismapped(), "the details did not open under the card"
+    dy = app.task_details_card.winfo_rooty() - cards.cv.winfo_rooty() + cards.cv.canvasy(0)
+    assert y1 <= dy <= y1 + 20, ("the details are not under the selected card", y1, dy)
+    ok("a click on a task's card selects it; its details open right under it")
+    app.queue_tree.selection_set(tasks[0]["id"])
+    pump(app, 0.3)
+    shot(app, "task-cards")
     app.notebook.select(app.tab_settings)
     shot(app, "main-window")
     app.notebook.select(app.tab_console)
