@@ -63,6 +63,37 @@ try:  # what the scrollbar command itself is on this Tk
           "| alias:", app.tk.call("interp", "alias", "", "::ttk::scrollbar"))
 except tk.TclError as exc:
     print("alias check:", exc)
+
+
+def scrolls(canvas, **event):
+    """Does the canvas move down for a wheel or trackpad event over it (sent where the pointer would be)?"""
+    canvas.yview_moveto(0)
+    pump(app, 0.2)
+    before = canvas.yview()[0]
+    x, y = max(10, canvas.winfo_width() // 2), 40
+    name = event.pop("name")
+    canvas.event_generate(name, x=x, y=y, rootx=canvas.winfo_rootx() + x, rooty=canvas.winfo_rooty() + y, **event)
+    pump(app, 0.4)
+    return canvas.yview()[0] > before, (before, canvas.yview()[0])
+
+
+DOWN_WHEEL = dict(name="<MouseWheel>", delta=-120)
+DOWN_PAD = dict(name="<TouchpadScroll>", delta=(-40) & 0xFFFF)  # dx 0, dy −40 px (packed as Tk 9 does)
+results = {}
+sc = app.settings_scroll.canvas
+results["settings, wheel"] = scrolls(sc, **DOWN_WHEEL)
+app.btn_side_tasks.invoke()
+app._add_tasks([app._new_task([f"/tmp/clip{i:02d}.mp4"], name=f"clip {i:02d}") for i in range(30)])
+pump(app, 1.0)
+cv = app.queue_tree.cv
+results["task cards, wheel"] = scrolls(cv, **DOWN_WHEEL)
+has_pad = app.tk.call("info", "patchlevel").startswith("9")
+if has_pad:
+    results["settings, trackpad"] = scrolls(sc, **DOWN_PAD)
+    results["task cards, trackpad"] = scrolls(cv, **DOWN_PAD)
+for k, (moved, ys) in results.items():
+    print(f"  scroll {k:<22} {'moved' if moved else 'DID NOT MOVE'} {ys}", flush=True)
+failed = [k for k, (moved, _ys) in results.items() if not moved]
 shot = os.environ.get("CONDENSE_SHOT")
 if shot and sys.platform == "darwin":
     app.lift()
@@ -72,3 +103,5 @@ if shot and sys.platform == "darwin":
     print("screenshot:", shot, Path(shot).exists())
 app._on_close() if hasattr(app, "_on_close") else app.destroy()
 print("MAC TK CHECK DONE")
+if failed:
+    sys.exit(f"the wheel or trackpad did not scroll: {failed}")

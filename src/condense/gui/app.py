@@ -87,6 +87,11 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
 
         self.bind_all("<MouseWheel>", self._on_mousewheel, add="+")
         self.bind_class("TCombobox", "<MouseWheel>", self._on_mousewheel)  # scrolling must not change values
+        try:  # Tk 9 (Homebrew's, on the Mac): two fingers on the trackpad are their own event, not the wheel
+            self.bind_all("<TouchpadScroll>", self._on_touchpad, add="+")
+            self.bind_class("TCombobox", "<TouchpadScroll>", self._on_touchpad)
+        except tk.TclError:
+            pass  # Tk 8.6 has no such event (it sends the trackpad as the wheel)
         if not IS_MAC:  # X11: the wheel arrives as buttons 4 (up) and 5 (down)
             for button, units in (("<Button-4>", -3), ("<Button-5>", 3)):
                 self.bind_all(button, lambda e, u=units: self._on_mousewheel(e, u), add="+")

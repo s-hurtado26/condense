@@ -210,40 +210,58 @@ class SettingsTabMixin:
             padx = ((0, 5) if c == 0 else (5, 0)) if cols == 2 else (0, 0)
             card.grid(row=r, column=c, sticky="nsew", padx=padx, pady=(0, 10))
 
-    def _on_mousewheel(self, event, units_override: int = 0):
-        """Mouse wheel: scroll the Settings cards, and never change a combobox value by scrolling over it.
-        X11 (Linux) reports the wheel as Button-4/5 instead of <MouseWheel>; app.py passes those as ±1."""
+    def _on_touchpad(self, event):
+        """Two fingers on the Mac's trackpad: Tk 9 reports them as <TouchpadScroll> in pixels (dx and dy packed in
+        one number), not as the wheel — so the cards did not move. Text widgets scroll themselves; ours go here."""
+        try:
+            _dx, dy = (int(v) for v in self.tk.splitlist(self.tk.call("tk::PreciseScrollDeltas", event.delta)))
+        except Exception:  # noqa: BLE001
+            return None
+        return self._on_mousewheel(event, pixels=-dy)
+
+    def _wheel_units(self, event, units_override: int = 0) -> int:
+        if units_override:
+            return units_override
+        d = getattr(event, "delta", 0) or 0
+        return (-d if abs(d) < 120 else -int(d / 120)) if IS_MAC else (-int(d / 120) if d else 0)
+
+    def _on_mousewheel(self, event, units_override: int = 0, pixels: Optional[int] = None):
+        """Mouse wheel (and the trackpad, in pixels): scroll the card lists — the Settings cards, the project's, the
+        tasks' — and never change a combobox value by scrolling over it. X11 (Linux) reports the wheel as
+        Button-4/5 instead of <MouseWheel>; app.py passes those as ±3."""
         try:
             widget = self.winfo_containing(event.x_root, event.y_root)
         except Exception:
             widget = None
-        for frame in (self.settings_scroll, self.__dict__.get("pp_scroll")):  # the Settings cards, the project's cards
+        tasks = self.__dict__.get("queue_tree")
+        frames = (self.__dict__.get("settings_scroll"), self.__dict__.get("pp_scroll"), getattr(tasks, "scroller", None))
+        for frame in frames:
             if frame is None or widget is None or not frame.contains(widget):
                 continue
-            d = getattr(event, "delta", 0) or 0
-            if units_override:
-                units = units_override
+            if pixels is not None:
+                if pixels:
+                    frame.scroll_pixels(pixels)
             else:
-                units = (-d if abs(d) < 120 else -int(d / 120)) if IS_MAC else (-int(d / 120) if d else 0)
-            if units:
-                frame.scroll(units)
+                units = self._wheel_units(event, units_override)
+                if units:
+                    frame.scroll(units)
             return "break"
         # the wheel over a scrollbar scrolls what it belongs to (it did nothing: you had to drag it), and over the
         # transcript's margin or Code mode's stripes it scrolls the text beside them
         if widget is not None:
-            d = getattr(event, "delta", 0) or 0
-            units = units_override or ((-d if abs(d) < 120 else -int(d / 120)) if IS_MAC else (-int(d / 120) if d else 0))
+            units = self._wheel_units(event, units_override) if pixels is None else 0
+            amount, what = (pixels, "pixels") if pixels is not None else (units, "units")
             target = {str(self.__dict__.get("check_bar")): self.__dict__.get("preview_text"),
                       str(self.__dict__.get("cd_stripes")): self.__dict__.get("cd_text")}.get(str(widget))
             try:
                 if target is not None:
-                    if units:
-                        target.yview_scroll(units, "units")
+                    if amount:
+                        target.yview_scroll(amount, what)
                     return "break"
                 if widget.winfo_class() == "TScrollbar":
                     cmd = str(widget.cget("command"))
-                    if units and cmd:
-                        self.tk.eval(f"{cmd} scroll {units} units")
+                    if amount and cmd:
+                        self.tk.eval(f"{cmd} scroll {amount} {what}")
                     return "break"
             except Exception:  # noqa: BLE001
                 pass

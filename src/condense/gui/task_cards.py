@@ -8,7 +8,7 @@ from tkinter import ttk
 from typing import Callable, Dict, List, Optional, Tuple
 
 from condense.gui.theme import THEME
-from condense.gui.widgets import IS_MAC
+from condense.gui.widgets import IS_MAC, CanvasScroll
 
 STEP_NAMES = {"merge": "Merge", "compress": "Compress", "audio": "Audio", "whisper": "Transcribe"}
 DOTS = {"Pending": "#6b7280", "Running": "#38bdf8", "Completed": "#10b981", "Failed": "#f87171"}
@@ -70,6 +70,7 @@ class TaskCards(tk.Frame):
         self.cv.configure(yscrollcommand=self.sb.set)
         self.sb.pack(side=tk.RIGHT, fill=tk.Y)
         self.cv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.scroller = CanvasScroll(self.cv)  # the mouse wheel and the trackpad, over the cards and the details
         self.order: List[str] = []
         self.rows: Dict[str, Dict] = {}
         self._sel: List[str] = []
