@@ -127,10 +127,14 @@ for _ in range(20):
 assert app.transcript_scale == 2.5
 app._set_zoom(1.2, save=False)  # the window zoom keeps the transcript's own factor
 app._set_transcript_size(0.5)
-assert app.transcript_scale == 0.8
-assert pipe.SettingsStore.load()["transcript_scale"] == 0.8
+assert app.transcript_scale == 0.6  # (down to 60 %: small screens)
+assert pipe.SettingsStore.load()["transcript_scale"] == 0.6
+app._set_transcript_size(1.0)
+for _ in range(20):
+    app._transcript_size_step(-1)
+assert app.transcript_scale == 0.6
 app._set_zoom(1.0, save=False); app._set_transcript_size(1.0)
-ok("A−/A+ steps 80–250 %, saved in the settings, combined with the window zoom")
+ok("A−/A+ steps 60–250 %, saved in the settings, combined with the window zoom")
 
 print("[4] audio cleanup for Whisper (real ffmpeg filters)")
 for cleanup in ("Level quiet voices", "Reduce noise + level voices"):

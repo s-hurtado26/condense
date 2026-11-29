@@ -160,7 +160,7 @@ uses a linked video if it is on the transcript's own timeline; otherwise it cuts
 | ⇧⌘[ ⇧⌘] / Ctrl+Shift+[ Ctrl+Shift+] | back / forward three steps |
 | ⌘⇧. ⌘⇧, / Ctrl+Shift+. Ctrl+Shift+, | faster / slower |
 
-**Text size:** click **Aa 100 %** to the right, above the transcript, for larger, smaller or the default size of the transcript and the segment box (80–250 %), as do Ctrl/⌘ + scroll wheel over the transcript and *View ▸ Larger / Smaller Transcript Text*. It is remembered. *View ▸ Larger / Smaller Text* (⌘+ / Ctrl++) sizes the whole window.
+**Text size:** the **Aa** slider to the right, above the transcript, makes the transcript and the segment box larger or smaller (60–250 %; double-click the size for 100 %, right-click for the steps), as do Ctrl/⌘ + scroll wheel over the transcript and *View ▸ Larger / Smaller Transcript Text*. It is remembered. *View ▸ Larger / Smaller Text* (⌘+ / Ctrl++) sizes the whole window.
 
 The line above the transcript shows how much is **checked**. Checked segments get a thin green bar in the margin beside
 their lines, and the queue shows the
@@ -172,12 +172,13 @@ and Ctrl+Shift+L, I, U, C, P, G, N on Linux and Windows. They insert `[laughs]`,
 
 **When Whisper got a passage badly wrong** (mumbling, a switch of language): highlight it and right-click ▸
 *Re-transcribe this passage…* (the times of what you highlighted are filled in), or use *Edit ▸ Re-transcribe
-Passage…* (⌘⇧R / Ctrl+Shift+R), with a bigger model or a forced language.
+Passage…* (⌘⇧R / Ctrl+Shift+R). It starts with the model chosen in Settings; pick another there for this passage
+(a bigger one for mumbling), or force a language.
 
 **When Whisper skipped something:** *Transcript ▾ ▸ Find untranscribed stretches…* lists the stretches where the
 recording has voices as loud as the transcribed talk but the transcript has nothing. Listen to them, then
-*Re-transcribe selected (or all)*: they are transcribed one after another with the transcript's model, language and
-vocabulary, each one undo step. *Split* (S), *Merge* (M), *Insert* (I) and *Delete* in the editor fix
+*Re-transcribe selected (or all)*: they are transcribed one after another with the model chosen in Settings and the
+transcript's language and vocabulary, each one undo step. *Split* (S), *Merge* (M), *Insert* (I) and *Delete* in the editor fix
 the segmentation; *⋯ ▸ Revert my changes* undoes yours.
 
 ![All keyboard shortcuts](images/shortcuts.png)

@@ -97,6 +97,67 @@ def base_style(style: str) -> str:
     return style.split(".", 1)[1] if style.startswith("On") and style.count(".") >= 2 else style
 
 
+# Scrollbars: a 6 px thumb in a faint 6 px track (the same on every system — the Mac's own were thick), 2 px of
+# room on each side. Like the buttons, each surface gets its own variant with its background behind the margins.
+SB_W, SB_LEN, SB_R = 10, 16, 3
+_sb_made = set()
+
+
+def install_scrollbars(style, master, theme: Dict[str, str]) -> Optional[Dict]:
+    try:
+        imgs = {}
+        for orient in ("Vertical", "Horizontal"):
+            if orient == "Vertical":
+                shape = dict(side=SB_W, height=SB_LEN, box=(2, 0, SB_W - 2, SB_LEN), radius=SB_R)
+                border = (0, SB_R + 1)
+            else:
+                shape = dict(side=SB_LEN, height=SB_W, box=(0, 2, SB_LEN, SB_W - 2), radius=SB_R)
+                border = (SB_R + 1, 0)
+            track = photo(master, "#1a1e29", **shape)
+            thumb = photo(master, "#3a4157", **shape)
+            hover = photo(master, "#5a6380", **shape)
+            pressed = photo(master, "#6b7491", **shape)
+            style.element_create(f"Thin.{orient}.Scrollbar.trough", "image", track, border=border,
+                                 sticky="ns" if orient == "Vertical" else "ew")
+            style.element_create(f"Thin.{orient}.Scrollbar.thumb", "image", thumb, ("pressed", pressed), ("active", hover),
+                                 border=border, sticky="nswe")
+            style.layout(f"{orient}.TScrollbar", [(f"Thin.{orient}.Scrollbar.trough", {"sticky": "nswe", "children": [
+                (f"Thin.{orient}.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
+            imgs[orient] = (track, thumb, hover, pressed)
+        return imgs
+    except Exception:  # noqa: BLE001 — Tk's own scrollbars then
+        return None
+
+
+def surface_style(parent, base: str) -> str:
+    """Any style that draws on what is behind it (the thin slider: "Horizontal.TScale"), on parent's colour."""
+    if _style is None:
+        return base
+    bg = _bg_of(parent)
+    if bg is None:
+        return base
+    key = f"On{bg[1:]}.{base}"
+    if key not in _sb_made:
+        _style.configure(key, background=bg)
+        _sb_made.add(key)
+    return key
+
+
+def scrollbar_style(parent, orient: str) -> str:
+    """The scrollbar style for parent's surface ("Vertical" / "Horizontal")."""
+    name = f"{orient}.TScrollbar"
+    if _style is None:
+        return name
+    bg = _bg_of(parent)
+    if bg is None:
+        return name
+    key = f"On{bg[1:]}.{name}"
+    if key not in _sb_made:
+        _style.configure(key, background=bg, troughcolor=bg)
+        _sb_made.add(key)
+    return key
+
+
 KNOB = 12  # the slider's round knob; its line is 3 px
 
 

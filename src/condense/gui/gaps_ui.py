@@ -203,7 +203,7 @@ class GapsMixin:
         q["current"] = i
         st["status"][i] = "re-transcribing…"
         show()
-        model = self._doc_setting("model", self.var_whisper_model.get())
+        model = self._retranscribe_model()  # the model chosen in Settings (as the Re-transcribe dialog)
         lang = self._doc_setting("language_setting", "auto")
         if lang == "auto" and doc is not None and doc.result.get("language"):
             lang = str(doc.result.get("language"))

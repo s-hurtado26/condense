@@ -74,18 +74,22 @@ assert app._video_screen() is screens["tx"]
 ok("in Code mode the frame goes to the tab's one video column (640×360); switching modes keeps it")
 
 print("[3] a window of its own")
+assert app._video_panel_shown
 pop = app._video_pop_out()
 assert pop.win.condense_free  # not made transient: it can go to another screen (macOS)
+assert not app._video_panel_shown  # no empty dark column in the tab while the video has a window of its own
 size(pop, 1600, 900)
 app._video_retarget()
 img = frame_now()
 assert pop.label.cget("image") is img and (img.w, img.h) == (1600, 900)
 assert app._video_pop_out() is pop  # a second ⤢ brings the same window forward
+app._set_tx_mode("code")  # (switching modes without the column works)
+app._set_tx_mode("edit")
 app._video_pop_in()
-assert "pop" not in app._video_screens and app._video_popout is None
+assert "pop" not in app._video_screens and app._video_popout is None and app._video_panel_shown  # the column is back
 img = frame_now()
 assert screens["tx"].label.cget("image") is img
-ok("⤢ opens the video in its own window (1600×900 there), closing it puts the video back into the tab")
+ok("⤢ opens the video in its own window (1600×900 there) and the tab's column goes; closing it puts the column back")
 
 print("[4] sharper: from the original recording")
 calls = []

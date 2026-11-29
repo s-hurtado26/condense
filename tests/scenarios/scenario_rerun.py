@@ -38,6 +38,13 @@ assert "vocabulary 3 terms" in app._settings_summary(t)
 ok("vocabulary stored per task and shown in Task Details")
 
 print("[2] re-transcribe a passage (real ffmpeg cut + runner + fake MLX)")
+# the dialog starts with the model chosen in Settings (it always started with large-v3)
+app.var_whisper_model.set("large-v3-turbo")
+assert app._retranscribe_model() == "large-v3-turbo"
+app.var_whisper_model.set("medium")
+assert app._retranscribe_model() == "medium"
+app.var_whisper_model.set("large-v3-turbo")
+ok("Re-transcribe uses the model chosen in Settings")
 logs = []
 orig_log = app._append_log; app._append_log = lambda m, l="INFO": (logs.append(m), orig_log(m, l))
 app._select_span(app.span_lookup[(1, 0)])

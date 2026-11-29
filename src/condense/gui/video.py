@@ -60,12 +60,19 @@ class VideoMixin:
         self.after_idle(self._toggle_video_panel)
 
     def _toggle_video_panel(self):
-        want = bool(self.var_show_video.get())
+        # while the video plays in a window of its own there is no column for it in the Transcript tab: the empty
+        # dark box took room from the transcript
+        want = bool(self.var_show_video.get()) and self.__dict__.get("_video_popout") is None
         if want and not self._video_panel_shown:
-            self.tx_paned.add(self.video_frame, minsize=200, width=max(480, self.winfo_width() * 2 // 5), stretch="never")
+            width = int(self.__dict__.get("_video_col_width") or max(480, self.winfo_width() * 2 // 5))
+            self.tx_paned.add(self.video_frame, minsize=200, width=width, stretch="never")
             self._video_panel_shown = True
         elif not want and self._video_panel_shown:
             self._video_stop()
+            try:
+                self._video_col_width = int(self.video_frame.winfo_width()) if self.video_frame.winfo_width() > 50 else None
+            except Exception:
+                self._video_col_width = None
             self.tx_paned.forget(self.video_frame)
             self._video_panel_shown = False
         self._video_retarget(force=True)
@@ -142,6 +149,7 @@ class VideoMixin:
         scr.label.bind("<Double-Button-1>", lambda e: self._video_fullscreen())
         win.bind("<space>", lambda e: (self._toggle_play(), "break")[-1])
         self._video_popout = scr
+        self._toggle_video_panel()  # (the column in the Transcript tab goes; it comes back with "Back into the window")
         self._video_retarget()
         return scr
 
@@ -169,6 +177,7 @@ class VideoMixin:
             pop.win.destroy()
         except Exception:
             pass
+        self._toggle_video_panel()  # the column again, as wide as it was
         self._video_retarget()
 
     def _preview_media(self) -> Optional[Path]:
