@@ -155,8 +155,20 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         self._round_images = rounded.install(style, self, T)
         self._scale_images = rounded.install_scale(style, self, T)  # sliders: a thin line, a small round knob
         style.configure("Horizontal.TScale", background=T["bg_card"])  # (the player row's colour, behind the knob)
-        # scrollbars: option D — a 6 px thumb in a faint track, drawn, so the Mac's are as thin as the others
-        self._scrollbar_images = rounded.install_scrollbars(style, self, T)
+        # scrollbars: option D — a 6 px thumb in a faint track, drawn, so the Mac's are as thin as the others (the
+        # clam settings below are only the fallback: they ran after these and replaced them — Tk 9 drew them 25 px)
+        # thin scrollbars without arrows: a soft thumb in a trough the colour of the panel
+        for orient, sticky in (("Vertical", "ns"), ("Horizontal", "ew")):
+            style.configure(f"{orient}.TScrollbar", background=T["bg_soft"], troughcolor=T["bg_panel"], arrowcolor=T["fg_dim"],
+                            bordercolor=T["bg_panel"], lightcolor=T["bg_soft"], darkcolor=T["bg_soft"], gripcount=0, arrowsize=9,
+                            borderwidth=0, relief="flat")
+            style.map(f"{orient}.TScrollbar", background=[("active", T["bg_soft_hover"]), ("pressed", T["bg_selected"])])
+            try:
+                style.layout(f"{orient}.TScrollbar", [(f"{orient}.Scrollbar.trough", {"sticky": sticky, "children": [
+                    (f"{orient}.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
+            except tk.TclError:
+                pass
+        self._scrollbar_images = rounded.install_scrollbars(style, self, T)  # option D (after the fallback above)
         if self._scrollbar_images:
             def on_surface(event):
                 w = event.widget
@@ -211,17 +223,6 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         # a 2 px line under the status bar: invisible while nothing runs (its trough is the footer's colour)
         style.configure("Horizontal.TProgressbar", troughcolor=T["bg_panel"], background=T["accent"], thickness=2, borderwidth=0,
                         bordercolor=T["bg_panel"], lightcolor=T["accent"], darkcolor=T["accent"])
-        # thin scrollbars without arrows: a soft thumb in a trough the colour of the panel
-        for orient, sticky in (("Vertical", "ns"), ("Horizontal", "ew")):
-            style.configure(f"{orient}.TScrollbar", background=T["bg_soft"], troughcolor=T["bg_panel"], arrowcolor=T["fg_dim"],
-                            bordercolor=T["bg_panel"], lightcolor=T["bg_soft"], darkcolor=T["bg_soft"], gripcount=0, arrowsize=9,
-                            borderwidth=0, relief="flat")
-            style.map(f"{orient}.TScrollbar", background=[("active", T["bg_soft_hover"]), ("pressed", T["bg_selected"])])
-            try:
-                style.layout(f"{orient}.TScrollbar", [(f"{orient}.Scrollbar.trough", {"sticky": sticky, "children": [
-                    (f"{orient}.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
-            except tk.TclError:
-                pass
 
     def _make_tab_images(self):
         """(normal, hover, open) images for a tab: the tab's colour, with a 2 px line at the bottom when open."""

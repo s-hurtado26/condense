@@ -197,6 +197,8 @@ def check_editing_loop(app, pt):
 def check_scrollbars(app, pt):
     """Option D: the scrollbars are thin (they were massive on the Mac) and the wheel over one scrolls its list."""
     sb = next(w for w in app.tx_text_frame.winfo_children() if w.winfo_class() == "TScrollbar")
+    # the drawn ones are in use (Tk's own were 9 px on Linux by chance, 25 px with Tk 9 on the Mac: they replaced them)
+    assert "Thin.Vertical.Scrollbar" in str(app.style.layout("Vertical.TScrollbar")), app.style.layout("Vertical.TScrollbar")
     assert sb.winfo_width() <= 12, f"the scrollbar is {sb.winfo_width()} px wide"
     assert str(sb.cget("style")).startswith("On"), sb.cget("style")
     pt.yview_moveto(0.0)
