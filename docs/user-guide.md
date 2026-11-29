@@ -145,11 +145,11 @@ uses a linked video if it is on the transcript's own timeline; otherwise it cuts
 
 | Key | |
 |---|---|
-| **Space** / **Esc** | play / pause |
+| **Space** / **Esc** | play / pause — wherever you are in the window, unless you are typing in a box (then Space is a space and Esc means done: back to the transcript) |
 | **R** | replay the segment |
 | **↑ / ↓** | previous / next segment |
 | **← / →** | previous / next uncertain word |
-| **Return** | edit the segment's text; **Esc** (or Tab) saves and takes you back to the transcript |
+| **Return** | edit the segment's text (or click into its box); **Esc** (or Tab) saves and takes you back to the transcript |
 | **⌘↩ / Ctrl+Enter** | save, mark checked, go to the next segment (also while typing) |
 | **C** | mark checked / not checked |
 | **S** / **M** / **I** | split before the selected word / merge with the next segment / insert a segment |
