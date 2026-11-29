@@ -552,14 +552,13 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         file_menu.add_separator()
         file_menu.add_command(label="Open Transcript…", accelerator=f"{acc}Shift-O" if IS_MAC else "Ctrl+Shift+O", command=self._open_transcript)
         file_menu.add_command(label="Show Output Folder", command=self._open_selected_job_folder)
-        file_menu.add_command(label="Re-export Open Transcript", command=self._reexport_open_transcript)
-        file_menu.add_command(label="Export Trimmed Video & Transcript…", command=self._export_trimmed_dialog)
         if not IS_MAC:
             file_menu.add_separator()
             file_menu.add_command(label="Setup & Status…", command=self._show_setup_modal)
             file_menu.add_command(label=self._install_label(), command=self._install_desktop_shortcut)
         mb.add_cascade(label="File", menu=file_menu)
         self._build_project_menu(mb)
+        self._build_export_menu(mb)
 
         em = tk.Menu(mb, tearoff=0)
         em.add_command(label="Undo Transcript Change", accelerator=f"{acc}Z", command=self._undo)
@@ -730,11 +729,42 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             self.bind_all(seq, lambda e, d=d: (self._speed_step(d), "break")[-1])
 
     # ================================================================== header & footer
+    def _export_items(self) -> List[Tuple]:
+        """Every export, in one place (Export ▾ in the top bar and the Export menu): (label, menu-bar label, command);
+        a None command is a separator."""
+        names = lambda: self._names_dialog(self._project_dir()) if self._project_dir() else self._project_start_dialog()
+        return [
+            ("Comment report (Word, with video frames)…", "Comment Report (Word, with Video Frames)…", self._comment_report_dialog),
+            ("Commentary over time (spreadsheet)…", "Commentary over Time (Spreadsheet)…", self._commentary_dialog),
+            ("-", "-", None),
+            ("Trimmed video & transcript…", "Trimmed Video & Transcript…", self._export_trimmed_dialog),
+            ("Video with subtitles…", "Video with Subtitles…", self._subtitles_dialog),
+            ("Copy for MAXQDA (H.264 MP4)…", "Copy for MAXQDA (H.264 MP4)…", self._maxqda_copy_dialog),
+            ("Interview and phase clips (Episodes)…", "Interview and Phase Clips (Episodes)…", self._episodes_dialog),
+            ("-", "-", None),
+            ("Transcripts with pseudonyms…", "Transcripts with Pseudonyms…", names),
+            ("The open transcript's files again (TXT, RTF, SRT…)", "Re-export Open Transcript (TXT, RTF, SRT…)", self._reexport_open_transcript),
+        ]
+
+    def _build_export_menu(self, mb):
+        em = tk.Menu(mb, tearoff=0)
+        for _label, native, cmd in self._export_items():
+            if cmd is None:
+                em.add_separator()
+            else:
+                em.add_command(label=native, command=cmd)
+        mb.add_cascade(label="Export", menu=em)
+        self.export_menu = em
+
     def _build_header(self):
         header = tk.Frame(self, bg=THEME["bg_panel"], padx=14, pady=7)
         header.pack(fill=tk.X, side=tk.TOP)
         self._tool(header, "Setup & Status", self._show_setup_modal).pack(side=tk.RIGHT)
         self._build_project_button(header)
+        self.btn_export = self._dropdown(header, "Export ▾", [(label, cmd) if cmd else ("-",) for label, _n, cmd in self._export_items()])
+        self.btn_export.pack(side=tk.RIGHT, padx=(0, 8))
+        self._tip(self.btn_export, "Everything Condense can write for analysis and sharing: comments in Word, commentary "
+                                   "over time, clips, subtitles, copies for MAXQDA, transcripts with pseudonyms")
         self._label(header, "Condense", font="title", bg=THEME["bg_panel"]).pack(side=tk.LEFT)
         # the computer in a few words — a dot and "GPU ready"; the details on hover and in Setup & Status
         hw = tk.Frame(header, bg=THEME["bg_panel"], cursor="hand2")

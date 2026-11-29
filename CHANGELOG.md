@@ -2,7 +2,10 @@
 
 ## 0.33.0 — 2026-11-30
 
-- **Comment report (Word, with video frames):** *Transcript ▾ ▸ Comment report* or *Project ▸ Comment Report* writes
+- **Export ▾ in the top bar** (and an *Export* menu): every export in one place — the comment report, commentary over
+  time, trimmed video & transcript, video with subtitles, Copy for MAXQDA, interview and phase clips, transcripts with
+  pseudonyms, the open transcript's files again. They are no longer spread over *Transcript ▾*, *Project* and *File*.
+- **Comment report (Word, with video frames):** *Export ▾ ▸ Comment report* writes
   every comment as an entry of a Word document — its time range and length, the episode, who speaks, one to three
   video frames (start and end by default; one for a comment under 20 s), what you wrote, the codes in that stretch and
   its transcript (none, the first turns, or all of it). For comments of any length, not only 5-minute blocks. Coding

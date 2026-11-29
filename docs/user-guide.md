@@ -82,6 +82,12 @@ you chose:
 
 The exports are rewritten every time you save a change in the editor.
 
+Everything else Condense can write — the comment report in Word, commentary over time, a trimmed video, a video with
+subtitles, a copy for MAXQDA, interview and phase clips, transcripts with pseudonyms — is under **Export ▾** in the top
+bar (and the *Export* menu).
+
+![Export ▾ in the top bar](images/export-menu.png)
+
 ## 3. Trim before transcribing
 
 Setup time, breaks and the minutes after the session usually don't belong in the transcript. Select the task, then
@@ -115,7 +121,7 @@ reviewing (below) and *Code* for coding ([Coding](#9-coding)). Switching keeps y
 - **Bottom:** the segment editor. It shows exactly the highlighted segment. Correct the text while listening.
   Unchanged words keep their exact timing. Every change is saved, logged and can be undone (⌘Z / Ctrl+Z).
 
-**The controls, from top to bottom:** *Transcript ▾* (open, speakers, episodes, exports, mark all checked), the view
+**The controls, from top to bottom:** *Transcript ▾* (open, speakers, episodes, mark all checked), the view
 (*Paragraphs*/*Segments*), the *Show* filter, *Find*, ◀ *Uncertain* ▶, *✂ Cut* and *Episodes…* — on one row: what doesn't
 fit in a narrow window is in the **⋯** menu at its end; then the player: ⟲ back, ▶ play, forward ⟳ by a **step** you choose
 once under *Step ▾* (5, 10, 15 or 30 s; remembered), with *Playback ▾* for its options (follow the text, play a snippet when jumping, skip cuts, show the video, open in a video
@@ -240,7 +246,7 @@ it, and *Edit ▸ Restore All Cuts…* restores everything. Nothing is deleted: 
 *Playback ▾ ▸ Skip cut parts* on, the player jumps over them.
 
 The exports keep the **original timeline**: their timestamps match the original video. To get a **shortened video**
-with a transcript timed to it, use *Transcript ▾ ▸ Export trimmed video & transcript…* (or the File menu):
+with a transcript timed to it, use *Export ▾ ▸ Trimmed video & transcript…* (in the top bar, or the Export menu):
 
 - **Exact:** cuts exactly where you cut. Re-encodes the video, which takes a while for long sessions.
 - **Lossless:** fast and without quality loss, but each kept part starts at the nearest keyframe before it. Condense
@@ -249,7 +255,7 @@ with a transcript timed to it, use *Transcript ▾ ▸ Export trimmed video & tr
 
 Use the trimmed video and the trimmed transcript **together** in MAXQDA (see below).
 
-**A video with subtitles:** *Transcript ▾ ▸ Video with subtitles…* (or right-click checked transcripts in the Project
+**A video with subtitles:** *Export ▾ ▸ Video with subtitles…* (or right-click checked transcripts in the Project
 tab, several at once) saves `<name>_subtitled.mp4` next to the transcript. The subtitles are made from the words — two
 lines at most, a few seconds each, with the speaker's name when the speaker changes — and leave out what is cut. Choose:
 
@@ -394,7 +400,7 @@ this way, and to read the descriptions side by side later.
 
 ![A comment on a range of the timeline](images/comment.png)
 
-**Comment report** (*Transcript ▾ ▸ Comment report* or *Project ▸ Comment Report*) writes a **Word document** with
+**Comment report** (*Export ▾ ▸ Comment report*, in the top bar) writes a **Word document** with
 one entry per comment, however long it is — a few seconds or half an hour:
 - its **time range** and length, the episode it falls in and who speaks;
 - **video frames:** none, 1 (the middle), 2 (start and end, the default) or 3 (start, middle and end); a comment
@@ -411,7 +417,7 @@ Word, Pages, LibreOffice and Google Docs.
 
 ![A page of a comment report](images/comment-report-page.png)
 
-**Commentary over time** (*Transcript ▾* or *Project ▸ Commentary over Time*) writes a **spreadsheet** of everything
+**Commentary over time** (*Export ▾ ▸ Commentary over time*) writes a **spreadsheet** of everything
 you wrote — comments, coding memos and segment notes — along the recording's time:
 - in **blocks** of 1, 2, **5**, 10, 15 or 30 minutes; every block gets a row, also the ones without a comment (to fill in
   later, or to see where nothing was written), with **one video frame** from the middle of the block;
@@ -581,7 +587,7 @@ Condense's paragraph exports.
 2. Choose `<name>_paragraphs.rtf` (or `.txt`).
 3. When MAXQDA asks for the media file, choose **the video that matches the transcript**:
    - **Copy for MAXQDA**, if the working copy is AV1 (the default *Small* goal): MAXQDA recommends H.264 and may not play
-     AV1. *Transcript ▾ ▸ Copy for MAXQDA (H.264 MP4)…* (or right-click transcripts in the Project panel) makes
+     AV1. *Export ▾ ▸ Copy for MAXQDA (H.264 MP4)…* (or right-click transcripts in the Project panel) makes
      `<name>_MAXQDA.mp4` next to the transcript, timed like it — 720p (what MAXQDA advises, about 1 GB per hour) or
      1080p. It can be deleted after the analysis and made again at any time. Interview and phase clips exported with
      *Exact* are H.264 MP4 already;

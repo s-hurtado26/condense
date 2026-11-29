@@ -436,6 +436,18 @@ def main():
     pump(app, 0.2)
     assert not app.progress_bar.winfo_ismapped()
     ok(f"footer {foot_h} px high; the small progress bar shows beside Memory while something runs")
+    # every export in one place: Export ▾ in the top bar and the Export menu
+    labels = [it[0] for it in app._export_items() if it[2]]
+    assert app.export_menu.index("end") + 1 == len(app._export_items()), app.export_menu.index("end")
+    assert any("Comment report" in x for x in labels) and any("MAXQDA" in x for x in labels)
+    assert app.btn_export.winfo_ismapped() and app.btn_export.winfo_rootx() < app.btn_project.winfo_rootx()
+    if app.tk.call("tk", "windowingsystem") != "aqua":  # (a native menu would wait for a click)
+        app.btn_export.menu.tk_popup(app.btn_export.winfo_rootx(), app.btn_export.winfo_rooty() + app.btn_export.winfo_height())
+        pump(app, 0.4)
+        shot(app, "export-menu")
+        app.btn_export.menu.unpost()
+        pump(app, 0.2)
+    ok(f"Export ▾ in the top bar: {len(labels)} exports in one menu (and the Export menu)")
 
     print("[2] transcript editor with real key events")
     app._render_doc(TD.load(docs[0].path))
