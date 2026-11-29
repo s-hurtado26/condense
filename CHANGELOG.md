@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.33.0 — 2026-11-29
+## 0.32.1 — 2026-11-29
 
 - **Tasks as cards:** each task with its name, a status dot and how far it is, and a bar per step — merge,
   compress, audio, transcribe — that fills as the step runs (green done, blue running, red where it failed). The
