@@ -454,8 +454,11 @@ def main():
     assert any("Comment report" in x for x in labels) and any("MAXQDA" in x for x in labels)
     assert app.btn_export.winfo_ismapped() and app.btn_export.winfo_rootx() < app.btn_project.winfo_rootx()
     if app.tk.call("tk", "windowingsystem") != "aqua":  # (a native menu would wait for a click)
-        app.btn_export.menu.tk_popup(app.btn_export.winfo_rootx(), app.btn_export.winfo_rooty() + app.btn_export.winfo_height())
+        app.btn_export.invoke()
+        pump(app, 0.3)
         assert app.btn_export.menu.is_open
+        mw = app.btn_export.menu.win
+        assert mw.winfo_rootx() + mw.winfo_width() <= app.winfo_rootx() + app.winfo_width() + 2, "the menu runs off the window"
         shot_screen(app, "export-menu")
         app.btn_export.menu.unpost()
         pump(app, 0.2)

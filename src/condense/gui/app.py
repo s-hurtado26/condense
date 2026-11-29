@@ -299,12 +299,14 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         self.bind_all("<FocusIn>", remember, add="+")
         self.bind_class("Toplevel", "<Map>", raise_new, add="+")
 
-    def _dropdown(self, parent, text: str, items: List[Tuple]):
+    def _dropdown(self, parent, text: str, items: List[Tuple], align: str = "left"):
         """A button that opens a menu. items: (label, command) · ("-",) · ("check", label, BooleanVar) ·
-        ("cascade", label, [items])."""
+        ("cascade", label, [items]). align="right": the menu ends where the button ends (at the window's right)."""
         menu = self._make_menu(items)
+        menu.align_right = align == "right"
         btn = self._tool(parent, text, lambda: None)
-        btn.configure(command=lambda: menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height()))
+        btn.configure(command=lambda: menu.tk_popup(btn.winfo_rootx() + (btn.winfo_width() if align == "right" and not menu.native() else 0),
+                                                    btn.winfo_rooty() + btn.winfo_height()))
         btn.menu = menu
         return btn
 
@@ -761,7 +763,8 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         header.pack(fill=tk.X, side=tk.TOP)
         self._tool(header, "Setup & Status", self._show_setup_modal).pack(side=tk.RIGHT)
         self._build_project_button(header)
-        self.btn_export = self._dropdown(header, "Export ▾", [(label, cmd) if cmd else ("-",) for label, _n, cmd in self._export_items()])
+        self.btn_export = self._dropdown(header, "Export ▾", [(label, cmd) if cmd else ("-",) for label, _n, cmd in self._export_items()],
+                                         align="right")
         self.btn_export.pack(side=tk.RIGHT, padx=(0, 8))
         self._tip(self.btn_export, "Everything Condense can write for analysis and sharing: comments in Word, commentary "
                                    "over time, clips, subtitles, copies for MAXQDA, transcripts with pseudonyms")

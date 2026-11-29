@@ -25,6 +25,7 @@ class PopupMenu:
         self.parent = parent
         self.items: List[Dict] = []
         self.win = None
+        self.align_right = False  # (x is where the menu's right edge goes: a menu at the top right of the window)
         self.rows: List = []      # (item index, row frame) for the rows that can be chosen
         self.active: Optional[int] = None  # index into self.rows
         self.child: Optional["PopupMenu"] = None
@@ -149,6 +150,8 @@ class PopupMenu:
         win.update_idletasks()
         w, h = win.winfo_reqwidth(), win.winfo_reqheight()
         sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+        if self.align_right:
+            x = int(x) - w
         x = max(0, min(int(x), sw - w - 2))
         y = int(y) if int(y) + h <= sh else max(0, int(y) - h)
         win.geometry(f"+{x}+{y}")
