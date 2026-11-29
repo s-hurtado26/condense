@@ -826,7 +826,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             return
         f = max(0.0, min(1.0, float(fraction)))
         if not self._progress_shown:
-            cv.pack(side=tk.RIGHT, padx=(0, 10), before=self.lbl_memory)
+            cv.pack(side=tk.RIGHT, padx=(0, 10), after=self.lbl_memory)  # packed after it on the right: just left of it
             self._progress_shown = True
         cv.delete("all")
         w, y = self.PROGRESS_W, 3
