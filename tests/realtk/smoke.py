@@ -271,17 +271,21 @@ def main():
     pump(app, 0.3)
     assert app.focus_get() is pt, f"after a tooltip the keys are elsewhere: {app.focus_get()}"
     # Space after clicking ⟳: play / pause, not ⟳ again; Esc in the speed box: back to the transcript, nothing else
-    click(app.btn_fwd)
-    pos = app.play_pos
-    key(app, pt, "<space>")
-    pump(app, 0.3)
-    assert app.playing, "Space after clicking ⟳ did not play"
-    key(app, pt, "<space>")
-    pump(app, 0.3)
-    assert not app.playing and abs(app.play_pos - pos) < 3, (app.play_pos, pos)
-    key(app, app.speed_entry, "<Escape>")
-    pump(app, 0.3)
-    assert app.focus_get() is pt and not app.playing, (app.focus_get(), app.playing)
+    starts = []
+    app._player_start = lambda p_, duration=None: starts.append(p_)  # (no sound on CI: count what Space asks for)
+    try:
+        click(app.btn_fwd)
+        pos = app.play_pos
+        key(app, app.focus_get() or pt, "<space>")
+        pump(app, 0.3)
+        assert starts and abs(app.play_pos - pos) < 0.5, ("Space after ⟳ did not play (or pressed ⟳ again)", starts, app.play_pos, pos)
+        n_starts = len(starts)
+        key(app, app.speed_entry, "<Escape>")
+        pump(app, 0.3)
+        assert app.focus_get() is pt and len(starts) == n_starts, ("Esc in the speed box should only go back", app.focus_get(), starts)
+    finally:
+        del app._player_start
+        app._player_pause()
     # no button or check box in the main window can take the keys (Space would press it again)
     for w in (app.btn_fwd, app.btn_play, app.speed_scale):
         assert not app.tk.getboolean(app.tk.call("ttk::takefocus", str(w))), f"{w} can take the keys"

@@ -248,7 +248,9 @@ class EditorMixin:
         # only what is worth knowing about this segment (re-transcribed, Whisper wrote something else); the usual
         # hint about timing is a tooltip on the text box
         self.lbl_edit_hint = self._label(extras, "", font="small", fg=T["fg_dim"], height=1, anchor="w", justify=tk.LEFT)
-        self._tip(self.edit_text, self.EDIT_HINT)
+        # (the timing hint is on the segment's title: a tooltip over the box being typed in was in the way — and
+        # took the keys from it)
+        self._tip(self.lbl_edit_title, self.EDIT_HINT)
         self.edit_seg_idx: Optional[int] = None
         self.edit_original = ("", "")
 
