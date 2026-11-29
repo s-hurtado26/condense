@@ -83,6 +83,18 @@ def shot(app, name, win=None):
     print(f"    (screenshot {name}.png)")
 
 
+def shot_screen(app, name):
+    """The screen where the main window is: with what floats over it (an open menu is a window of its own)."""
+    if SHOTS is None or not sys.platform.startswith("linux"):
+        return
+    pump(app, 0.4)
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    x, y, w, h = app.winfo_rootx(), app.winfo_rooty(), app.winfo_width(), app.winfo_height()
+    subprocess.run(["import", "-window", "root", "-crop", f"{w}x{h}+{x}+{y}", "+repage", str(SHOTS / f"{name}.png")],
+                   check=True, timeout=30)
+    print(f"    (screenshot {name}.png)")
+
+
 def to_foreground(app):
     """Windows only lets a process take the foreground right after an input event, and CI starts the app in the
     background. Minimising and restoring the window usually activates it."""
@@ -443,8 +455,8 @@ def main():
     assert app.btn_export.winfo_ismapped() and app.btn_export.winfo_rootx() < app.btn_project.winfo_rootx()
     if app.tk.call("tk", "windowingsystem") != "aqua":  # (a native menu would wait for a click)
         app.btn_export.menu.tk_popup(app.btn_export.winfo_rootx(), app.btn_export.winfo_rooty() + app.btn_export.winfo_height())
-        pump(app, 0.4)
-        shot(app, "export-menu")
+        assert app.btn_export.menu.is_open()
+        shot_screen(app, "export-menu")
         app.btn_export.menu.unpost()
         pump(app, 0.2)
     ok(f"Export ▾ in the top bar: {len(labels)} exports in one menu (and the Export menu)")
