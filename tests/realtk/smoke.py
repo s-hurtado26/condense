@@ -284,7 +284,7 @@ def main():
     assert app.focus_get() is pt and not app.playing, (app.focus_get(), app.playing)
     # no button or check box in the main window can take the keys (Space would press it again)
     for w in (app.btn_fwd, app.btn_play, app.speed_scale):
-        assert not app.tk.call("ttk::takefocus", str(w)), f"{w} can take the keys"
+        assert not app.tk.getboolean(app.tk.call("ttk::takefocus", str(w))), f"{w} can take the keys"
     ok("tooltips leave the keys with the transcript; Space after ⟳ plays; Esc in the speed box only goes back")
 
     print("[1c] Esc while editing")
