@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.2 — 2026-11-29
+
+- **The mouse wheel and the trackpad scroll the Tasks and Project cards again** (and the Settings cards). The Tasks
+  cards had no wheel at all; and with the Tk that Homebrew installs on the Mac (Tk 9), two fingers on the trackpad
+  arrive as an event of their own, which Condense did not listen to. A test on such a Mac now checks both.
+- The status line after a comment pointed to an *Export* menu that doesn't exist: it now says *Transcript ▾ ▸
+  Commentary over time* (or *Project ▸ Commentary over Time*).
+
 ## 0.32.1 — 2026-11-29
 
 - **Tasks as cards:** each task with its name, a status dot and how far it is, and a bar per step — merge,

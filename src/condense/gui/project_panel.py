@@ -6,25 +6,9 @@ import threading
 
 from condense.core import project as proj
 from condense.gui._common import *  # noqa: F401,F403
+from condense.gui.widgets import CanvasScroll
 
 ROLE_TITLES = (("session", "Sessions"), ("interview", "Interviews"), ("other", "Other recordings"))
-
-
-class _CanvasScroll:
-    """The mouse wheel over the project's canvas (as ScrollFrame offers for the Settings cards)."""
-
-    def __init__(self, canvas):
-        self.canvas = canvas
-
-    def contains(self, widget) -> bool:
-        return str(widget).startswith(str(self.canvas))
-
-    def scroll(self, units: int) -> None:
-        try:
-            if self.canvas.yview() != (0.0, 1.0):
-                self.canvas.yview_scroll(units, "units")
-        except Exception:
-            pass
 
 
 class ProjectPanelMixin:
@@ -78,7 +62,7 @@ class ProjectPanelMixin:
         cv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.pp_frame = frame
         self.pp_canvas = cv
-        self.pp_scroll = _CanvasScroll(cv)  # (the mouse wheel)
+        self.pp_scroll = CanvasScroll(cv)  # (the mouse wheel)
         self.pp_tree = frame  # (the panel is built: other parts check for it)
         cv.bind("<Configure>", lambda e: self._pp_resized(e.width))
         cv.bind("<Button-1>", lambda e: self._pp_canvas_event(e, "click"))

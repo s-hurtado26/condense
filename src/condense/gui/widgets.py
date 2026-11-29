@@ -289,6 +289,40 @@ class FlowFrame(tk.Frame):
         if int(self.cget("height")) != total_h:
             self.configure(height=total_h)
 
+def scroll_canvas_pixels(canvas, px: int) -> None:
+    """Move a canvas by px pixels (the trackpad on Tk 9 reports pixels, not wheel steps)."""
+    try:
+        top, bottom = canvas.yview()
+        if (top, bottom) == (0.0, 1.0):
+            return
+        region = [float(v) for v in str(canvas.cget("scrollregion")).split()]
+        total = region[3] - region[1] if len(region) == 4 else 0.0
+        if total > 0:
+            canvas.yview_moveto(max(0.0, min(1.0 - (bottom - top), top + px / total)))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class CanvasScroll:
+    """The mouse wheel (and the trackpad) over a canvas of cards — the project's, the tasks' — and what is laid on it."""
+
+    def __init__(self, canvas):
+        self.canvas = canvas
+
+    def contains(self, widget) -> bool:
+        return str(widget).startswith(str(self.canvas))
+
+    def scroll(self, units: int) -> None:
+        try:
+            if self.canvas.yview() != (0.0, 1.0):
+                self.canvas.yview_scroll(units, "units")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def scroll_pixels(self, px: int) -> None:
+        scroll_canvas_pixels(self.canvas, px)
+
+
 class ScrollFrame(tk.Frame):
     """Vertically scrollable container; put content into .inner."""
 
@@ -303,6 +337,9 @@ class ScrollFrame(tk.Frame):
         self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._win, width=e.width))
+
+    def scroll_pixels(self, px: int) -> None:
+        scroll_canvas_pixels(self.canvas, px)
 
     def contains(self, widget) -> bool:
         path = str(widget)
