@@ -77,7 +77,7 @@ class TaskCards(tk.Frame):
         self._spans: List[Tuple[int, int, str]] = []  # (y0, y1, iid) of each card, canvas coordinates
         self._on_select: List[Callable] = []
         self._job = None
-        self._w = 0
+        self._last_w = 0
         self._details_h = 0
         self._details_win = None
         self.cv.bind("<Configure>", self._resized)
@@ -215,8 +215,8 @@ class TaskCards(tk.Frame):
                 self._job = None
 
     def _resized(self, event):
-        if abs(int(event.width) - self._w) >= 2:
-            self._w = int(event.width)
+        if abs(int(event.width) - self._last_w) >= 2:
+            self._last_w = int(event.width)
             self._later()
 
     def _details_resized(self, event):
