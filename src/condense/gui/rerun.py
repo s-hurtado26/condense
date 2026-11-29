@@ -170,14 +170,14 @@ class RerunMixin:
         self._tool(ext, "+ previous segment", lambda: extend(-1)).pack(side=tk.LEFT, padx=(0, 6))
         self._tool(ext, "+ next segment", lambda: extend(+1)).pack(side=tk.LEFT)
         r += 1
-        v_model = tk.StringVar(value="large-v3")
+        v_model = tk.StringVar(value=self._retranscribe_model())  # the model chosen in Settings (it always said large-v3)
         lang_default = self._doc_setting("language_setting", "auto")
         v_lang = tk.StringVar(value=next((w for w in WHISPER_LANGUAGES if w.split()[0] == lang_default), WHISPER_LANGUAGES[0]))
         v_task = tk.StringVar(value="Transcribe (keep the spoken language)")
         v_spk = tk.StringVar(value="(keep the speakers of the replaced segments)")
         v_prompt = tk.StringVar(value=self.var_whisper_prompt.get())
         for label, var, values in (
-            ("Model", v_model, ["large-v3", "large-v3-turbo", "medium", "small"]),
+            ("Model", v_model, self.RETRANSCRIBE_MODELS),
             ("Language", v_lang, WHISPER_LANGUAGES),
             ("Output", v_task, ["Transcribe (keep the spoken language)", "Translate to English"]),
             ("Speaker", v_spk, ["(keep the speakers of the replaced segments)"] + self._roster()),
@@ -188,7 +188,8 @@ class RerunMixin:
         self._label(win, "Vocabulary", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="w", pady=3)
         self._entry(win, v_prompt, width=40, font="small").grid(row=r, column=1, columnspan=2, sticky="ew", padx=(10, 0), pady=3)
         r += 1
-        self._label(win, "large-v3 is the most accurate (first use downloads ~3 GB); large-v3-turbo can't translate well.",
+        self._label(win, "The model is the one chosen in Settings. large-v3 is the most accurate (first use downloads ~3 GB); "
+                         "for an English version large-v3 is used (turbo can't translate well).",
                     font="small", fg=T["fg_dim"], bg=T["bg_panel"]).grid(row=r, column=0, columnspan=3, sticky="w", pady=(6, 0))
         msg = self._label(win, "", font="small", fg=T["warn"], bg=T["bg_panel"])
         msg.grid(row=r + 1, column=0, columnspan=3, sticky="w")
@@ -204,6 +205,13 @@ class RerunMixin:
 
         self._tool(btns, "Cancel", win.destroy).pack(side=tk.RIGHT, padx=(6, 0))
         self._tool(btns, "Re-transcribe", run, primary=True).pack(side=tk.RIGHT)
+
+    RETRANSCRIBE_MODELS = ["large-v3-turbo", "large-v3", "medium", "small"]
+
+    def _retranscribe_model(self) -> str:
+        """The Whisper model a re-transcription uses unless picked otherwise: the one chosen in Settings."""
+        model = str(self.var_whisper_model.get() or "").strip()
+        return model if model in self.RETRANSCRIBE_MODELS + ["tiny", "base"] else "large-v3-turbo"
 
     def _launch_retranscription(self, start_text, end_text, model, lang_label, task_label, speaker_label, prompt,
                                 quiet: bool = False) -> Optional[str]:

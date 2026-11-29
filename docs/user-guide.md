@@ -172,12 +172,13 @@ and Ctrl+Shift+L, I, U, C, P, G, N on Linux and Windows. They insert `[laughs]`,
 
 **When Whisper got a passage badly wrong** (mumbling, a switch of language): highlight it and right-click ▸
 *Re-transcribe this passage…* (the times of what you highlighted are filled in), or use *Edit ▸ Re-transcribe
-Passage…* (⌘⇧R / Ctrl+Shift+R), with a bigger model or a forced language.
+Passage…* (⌘⇧R / Ctrl+Shift+R). It starts with the model chosen in Settings; pick another there for this passage
+(a bigger one for mumbling), or force a language.
 
 **When Whisper skipped something:** *Transcript ▾ ▸ Find untranscribed stretches…* lists the stretches where the
 recording has voices as loud as the transcribed talk but the transcript has nothing. Listen to them, then
-*Re-transcribe selected (or all)*: they are transcribed one after another with the transcript's model, language and
-vocabulary, each one undo step. *Split* (S), *Merge* (M), *Insert* (I) and *Delete* in the editor fix
+*Re-transcribe selected (or all)*: they are transcribed one after another with the model chosen in Settings and the
+transcript's language and vocabulary, each one undo step. *Split* (S), *Merge* (M), *Insert* (I) and *Delete* in the editor fix
 the segmentation; *⋯ ▸ Revert my changes* undoes yours.
 
 ![All keyboard shortcuts](images/shortcuts.png)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.3 — 2026-11-29
+
+- **Re-transcribing uses the model you chose in Settings** (such as large-v3-turbo): the Re-transcribe dialog always
+  started with large-v3, and *Find untranscribed stretches* used the model the transcript was first made with. The
+  dialog can still pick another model for one passage; an English version (translate) still uses large-v3.
+
 ## 0.31.2 — 2026-11-29
 
 ### The keys stay where you work

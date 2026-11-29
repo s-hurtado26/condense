@@ -56,6 +56,7 @@ assert len(g["state"]["gaps"]) == 1
 logs = []
 orig = app._append_log
 app._append_log = lambda m, l="INFO": (logs.append(m), orig(m, l))
+app.var_whisper_model.set("medium")  # chosen in Settings (the transcript was made with small): this one is used
 g["retranscribe"]()
 t_end = time.time() + 120
 while time.time() < t_end and (app.__dict__.get("_gap_queue") is not None or not app.msg_queue.empty()):
@@ -63,14 +64,14 @@ while time.time() < t_end and (app.__dict__.get("_gap_queue") is not None or not
     time.sleep(0.1)
 assert app.__dict__.get("_gap_queue") is None, "the queue did not finish"
 opts = next(m for m in logs if "FAKE_OPTIONS" in m)
-assert '"initial_prompt": "Robin, Kim"' in opts and '"language": "en"' in opts and "whisper-small" in opts, opts
+assert '"initial_prompt": "Robin, Kim"' in opts and '"language": "en"' in opts and "whisper-medium" in opts, opts
 dd = TD.load(d.path)
 texts = [s["text"].strip() for s in dd.segments]
 print("    segments now:", texts)
 assert len(dd.segments) == 4 and texts[1] == "We went to the playground"
 assert 4.85 <= dd.segments[1]["start"] and dd.segments[1]["end"] <= 22.3, dd.segments[1]["start"]
 assert g["state"]["status"][0] == "✓ 1 segment(s)" and "done — 1 new segment(s)" in app.lbl_status.cget("text")
-ok("re-transcribed with the transcript's model, language and vocabulary; the new segment fills the stretch; one undo step each")
+ok("re-transcribed with the model chosen in Settings, the transcript's language and vocabulary; the new segment fills the stretch; one undo step each")
 app._undo()
 assert len(TD.load(d.path).segments) == 3
 app._redo()
