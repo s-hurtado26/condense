@@ -5,6 +5,13 @@
 - **Tasks as cards:** each task with its name, a status dot and how far it is, and a bar per step — merge,
   compress, audio, transcribe — that fills as the step runs (green done, blue running, red where it failed). The
   selected task's details open right under its card; a task that ran shows only the lines it has.
+- **Episodes, codes and comments at a glance in Code mode** (as in MAXQDA): an episode's text is tinted faintly in
+  its colour, with its line in the margin beside the text; codes are thin rounded lines (like the green check line in
+  Edit mode), side by side where they overlap; a comment is a ✎ at the end of its line — rest the mouse on it to read
+  it, click it to select it. **Show ▾** on the Code bar switches each of the three on and off, and is remembered.
+- **A slimmer bottom bar:** the progress line across the whole window is gone; a small rounded bar beside the memory
+  meter shows how far something is while it runs — tasks, **re-transcribing** (it never showed there before), Copy for
+  MAXQDA and subtitles — and goes away when it is done. *Run Pending Tasks* is no taller than the buttons beside it.
 - **The thin scrollbars really are thin now — on the Mac too.** Tk's own scrollbar settings were applied after the
   thin ones and replaced them; with the Tk that Homebrew installs (Tk 9) they were 25 px wide. A new test runs on a
   Mac set up as `install-mac.sh` does, so this is checked there from now on.

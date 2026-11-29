@@ -220,9 +220,6 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         style.map("Queue.Treeview.Heading", background=[("active", T["bg_card"])], foreground=[("active", T["fg_secondary"])])
         style.map("Queue.Treeview", background=[("selected", "#2b3348")], foreground=[("selected", "#ffffff")])
 
-        # a 2 px line under the status bar: invisible while nothing runs (its trough is the footer's colour)
-        style.configure("Horizontal.TProgressbar", troughcolor=T["bg_panel"], background=T["accent"], thickness=2, borderwidth=0,
-                        bordercolor=T["bg_panel"], lightcolor=T["accent"], darkcolor=T["accent"])
 
     def _make_tab_images(self):
         """(normal, hover, open) images for a tab: the tab's colour, with a 2 px line at the bottom when open."""
@@ -773,7 +770,9 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         self.sub_lbl.configure(text="GPU ready" if ok else "No GPU — transcribing on the CPU", fg=THEME["fg_secondary"] if ok else THEME["warn"])
 
     def _build_footer(self):
-        footer = tk.Frame(self, bg=THEME["bg_panel"], padx=14, pady=4)
+        """One slim row: what is going on, a small progress bar beside the memory meter while something runs (tasks,
+        re-transcribing, an export), then Run and Stop."""
+        footer = tk.Frame(self, bg=THEME["bg_panel"], padx=14, pady=3)
         footer.pack(fill=tk.X, side=tk.BOTTOM)
         row = tk.Frame(footer, bg=THEME["bg_panel"])
         row.pack(fill=tk.X)
@@ -781,13 +780,62 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         self.btn_stop.configure(state=tk.DISABLED)
         self.btn_stop.pack(side=tk.RIGHT, padx=(6, 0))
         self.btn_run = self._tool(row, "▶  Run Pending Tasks", self._start_pipeline, primary=True)
+        try:  # the footer's main button: red as the one main action, but no taller than the buttons beside it
+            run_style = "Foot." + str(self.btn_run.cget("style"))
+            ttk.Style(self).configure(run_style, padding=(10, 3), font=self.f["small_bold"])
+            self.btn_run.configure(style=run_style)
+        except Exception:  # noqa: BLE001
+            pass
         self.btn_run.pack(side=tk.RIGHT)
         self._build_memory_meter(row)
+        self.progress_bar = tk.Canvas(row, width=self.PROGRESS_W, height=6, bg=THEME["bg_panel"], highlightthickness=0, bd=0)
+        self._progress_shown = False
+        self._progress_hide_job = None
         self.lbl_status = self._wrapping_label(row, kbd("Ready. Add videos (⌘O) or a merge task, check the task details, then Run (⌘R)."),
                                                font="small", fg=THEME["fg_secondary"], bg=THEME["bg_panel"])
         self.lbl_status.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 12))
-        self.progress_var = tk.DoubleVar(value=0.0)
-        ttk.Progressbar(footer, variable=self.progress_var, maximum=100.0, style="Horizontal.TProgressbar").pack(fill=tk.X, pady=(5, 0))
+        self.progress_var = tk.DoubleVar(value=0.0)  # the tasks' progress (percent): drawn in the small bar
+        self.progress_var.trace_add("write", lambda *_a: self._progress_from_var())
+
+    PROGRESS_W = 120
+
+    def _progress_from_var(self):
+        try:
+            v = float(self.progress_var.get())
+        except Exception:  # noqa: BLE001
+            return
+        self._progress(v / 100.0 if 0.0 < v else None)
+
+    def _progress(self, fraction: Optional[float]):
+        """The small bar beside the memory meter: fraction 0–1 while something runs, None to take it away. At 100 %
+        it stays a moment, then goes."""
+        cv = self.__dict__.get("progress_bar")
+        if cv is None:
+            return
+        job = self.__dict__.get("_progress_hide_job")
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:  # noqa: BLE001
+                pass
+            self._progress_hide_job = None
+        if fraction is None:
+            if self._progress_shown:
+                cv.pack_forget()
+                self._progress_shown = False
+            return
+        f = max(0.0, min(1.0, float(fraction)))
+        if not self._progress_shown:
+            cv.pack(side=tk.RIGHT, padx=(0, 10), before=self.lbl_memory)
+            self._progress_shown = True
+        cv.delete("all")
+        w, y = self.PROGRESS_W, 3
+        cv.create_line(3, y, w - 3, y, fill=THEME["bg_soft"], width=4, capstyle="round")
+        if f > 0:
+            cv.create_line(3, y, 3 + max(1.0, (w - 6) * f), y, fill=THEME["accent"], width=4, capstyle="round")
+        self._progress_value = f
+        if f >= 1.0:
+            self._progress_hide_job = self.after(1500, lambda: self._progress(None))
 
     # ================================================================== main split
     def _build_main_layout(self):

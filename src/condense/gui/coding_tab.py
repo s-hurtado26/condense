@@ -1,5 +1,5 @@
-"""Code mode of the Transcript tab: the project's codebook on the left, the open transcript with a coloured stripe
-for every coding, and the transcript's codings below. Edit mode (editor.py) is the same tab with the segment editor;
+"""Code mode of the Transcript tab: the project's codebook on the left, the open transcript with a coloured line
+for every coding (each episode tinted, each comment a ✎), and the transcript's codings below. Edit mode (editor.py) is the same tab with the segment editor;
 ⌘E / Ctrl+E switches, and the player, the video and the timeline belong to both.
 
 Code words: select them in the text, then double-click a code (or press Return to use the selected code, or 1–9 for
@@ -14,7 +14,17 @@ from condense.core import project as proj
 from condense.gui import textrender
 from condense.gui._common import *  # noqa: F401,F403
 
-STRIPE_W, STRIPE_GAP, MAX_COLS = 5, 3, 8
+STRIPE_W, STRIPE_GAP, MAX_COLS = 3, 4, 8  # code lines in the margin: thin and rounded, like the check line in Edit mode
+EP_LANE = 5  # an episode's line: next to the text, where its tint starts
+TEXT_BG = "#0b0d13"
+SHOW_KINDS = ("episodes", "codes", "comments")  # what Code mode can show in and beside the text (Show ▾)
+
+
+def _mix(color: str, base: str, f: float) -> str:
+    """color laid over base at strength f (0–1)."""
+    a = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(base[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#%02x%02x%02x" % tuple(round(x * f + y * (1 - f)) for x, y in zip(a, b))
 
 
 class CodingMixin:
@@ -90,6 +100,15 @@ class CodingMixin:
         top.add(self._separator(top))
         top.add(self._tool(top, "▶ Selection", self._cd_play_selection, tip="Play what is selected"))
         top.add(self._tool(top, "⇔ Video", self._cd_video_size, tip="Make the video larger or smaller"))
+        self.var_cd_show = {k: tk.BooleanVar(value=bool(self.settings.get(f"cd_show_{k}", True))) for k in SHOW_KINDS}
+        for k, v in self.var_cd_show.items():
+            v.trace_add("write", lambda *_a, k=k: self._cd_show_changed(k))
+        show = self._dropdown(top, "Show ▾", [("check", "Episodes", self.var_cd_show["episodes"]),
+                                              ("check", "Codes", self.var_cd_show["codes"]),
+                                              ("check", "Comments", self.var_cd_show["comments"])])
+        self._tip(show, "What shows in and beside the text: episodes (tinted, with their line), codes (lines), comments (✎)")
+        self.btn_cd_show = show
+        top.add(show)
         self._cd_recent_items: List = []  # the recent codes: chips at the end of the same row (what doesn't fit: in ⋯)
         # ---- the transcript with stripes, the codings under it (in the tab's text column) ----
         body = tk.PanedWindow(self.tx_paned, orient=tk.VERTICAL, sashwidth=6, bd=0, bg=T["bg_panel"], showhandle=False)
@@ -102,7 +121,7 @@ class CodingMixin:
         txt_frame.pack(fill=tk.BOTH, expand=True)
         self.cd_stripes = tk.Canvas(txt_frame, width=STRIPE_W * 3, bg="#0b0d13", highlightthickness=0, bd=0)
         self.cd_stripes.pack(side=tk.LEFT, fill=tk.Y)
-        self.cd_text = tk.Text(txt_frame, bg="#0b0d13", fg=T["fg_primary"], font=self.f["transcript"], relief=tk.FLAT, padx=12, pady=10,
+        self.cd_text = tk.Text(txt_frame, bg="#0b0d13", fg=T["fg_primary"], font=self.f["transcript"], relief=tk.FLAT, padx=2, pady=10,
                                wrap=tk.WORD, highlightthickness=0, cursor="xterm", spacing1=2, spacing3=2, exportselection=False,
                                selectbackground="#3b4a63", inactiveselectbackground="#3b4a63")
         csb = ttk.Scrollbar(txt_frame, orient=tk.VERTICAL, command=self.cd_text.yview)
@@ -117,6 +136,17 @@ class CodingMixin:
         t.tag_config("PLAYING", background="#1d3a2e")
         t.tag_config("KSEL", background="#47395c")
         t.tag_config("MOMENT", font=self.f["small_bold"], spacing1=6, spacing3=4)
+        # the 12 px around the text are margins of every line (BODY), not the widget's padding: so an episode's tint
+        # reaches its line in the margin and the right edge
+        t.tag_config("BODY", lmargin1=10, lmargin2=10, rmargin=10)
+        self._cd_ep_tints = [_mix(c, TEXT_BG, 0.09) for c in eplib.PALETTE]
+        for k, tint in enumerate(self._cd_ep_tints):
+            t.tag_config(f"EPB{k}", background=tint)
+            try:
+                t.tag_config(f"EPB{k}", lmargincolor=tint, rmargincolor=tint)  # Tk 8.6.6 and later
+            except tk.TclError:
+                pass
+            t.tag_lower(f"EPB{k}")  # under codings, selections and what plays
         t.tag_raise("sel")
         # read-only, but selectable: block typing, keep selection keys
         t.bind("<Key>", self._cd_key)
@@ -779,6 +809,7 @@ class CodingMixin:
         eps = doc.episodes
         next_ep, mi = 0, 0
         last_spk = None
+        ep_heads: List[Tuple[Dict, int]] = []  # each episode and the line of its ▶ heading
 
         out = textrender.Lines()  # built in Python, then only what changed goes to Tk
         put = out.put
@@ -790,6 +821,7 @@ class CodingMixin:
             while next_ep < len(eps) and eps[next_ep]["start"] <= s0 + 0.05:
                 ep = eps[next_ep]
                 next_ep += 1
+                ep_heads.append((ep, out.line + 1))
                 put(f"\n▶ {ep['type']} {ep.get('label') or ''}   {'≈ ' if ep.get('approx') else ''}{short_ts(ep['start'])[:-2]} – "
                     f"{short_ts(ep['end'])[:-2]}\n", "EP", self._episode_tag(ep["type"]))
                 last_spk = None
@@ -820,6 +852,8 @@ class CodingMixin:
         self._cd.update(words=words, line_words=line_words, resolved=res, rendered_for=str(doc.path), starts=None)
         self._cd["wid_index"] = {w[5]: n for n, w in enumerate(words) if w[5]}
         self._cd["pos_index"] = {(w[3], w[4]): n for n, w in enumerate(words)}
+        self._cd["ep_heads"] = ep_heads
+        self._cd_paint_episodes()
         self._cd_mark_coded()
         t.yview_moveto(y)
         if top_word is not None:
@@ -897,7 +931,43 @@ class CodingMixin:
                 a, b = words[span[0]], words[span[1]]
                 t.tag_add("CODED", f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
 
+    # ------------------------------------------------------------------ episodes, codes and comments, as lines
+    def _cd_shown(self, kind: str) -> bool:
+        v = (self.__dict__.get("var_cd_show") or {}).get(kind)
+        return True if v is None else bool(v.get())
+
+    def _cd_show_changed(self, kind: str):
+        self.settings[f"cd_show_{kind}"] = self._cd_shown(kind)
+        if kind == "episodes":
+            self._cd_paint_episodes()
+        if kind == "codes":
+            self.cd_text.tag_config("CODED", underline=self._cd_shown("codes"))
+        self._cd_draw_stripes()
+
+    def _cd_paint_episodes(self):
+        """Each episode's text faintly in its colour, from its ▶ heading to its last words (its line is drawn in the
+        margin with the codes'). Only the tags change: the text is not laid out again."""
+        t = self.cd_text
+        t.tag_add("BODY", "1.0", tk.END)
+        for k in range(len(eplib.PALETTE)):
+            t.tag_remove(f"EPB{k}", "1.0", tk.END)
+        spans: List[Tuple[int, int, str]] = []
+        self._cd["ep_spans"] = spans
+        doc, words = self._cd.get("doc"), self._cd.get("words") or []
+        if doc is None or not self._cd_shown("episodes"):
+            return spans
+        last_line: Dict[int, int] = {}
+        for w in words:
+            last_line[w[3]] = w[0]
+        for ep, head in self._cd.get("ep_heads") or []:
+            end = max([last_line[i] for i in doc.episode_segments(ep) if i in last_line] + [head])
+            t.tag_add(f"EPB{self._episode_tag(ep['type'])[3:]}", f"{head}.0", f"{end}.end+1c")
+            spans.append((head, end, self._episode_color(ep["type"])))
+        return spans
+
     def _cd_draw_stripes(self):
+        """The margin, for what is on screen: a line for each coding (in its code's colour, side by side where they
+        overlap), each episode's line next to the text, and a ✎ at the end of each comment's line."""
         cv = self.__dict__.get("cd_stripes")
         if cv is None or self._cd.get("doc") is None:
             return
@@ -910,40 +980,108 @@ class CodingMixin:
             bot_line = int(str(t.index(f"@0,{h}")).split(".")[0])
         except Exception:
             return  # not on screen yet
-        cols: List[float] = []  # bottom y of the last stripe in each column
-        items = []
+
+        def y_of(index: str, bottom: bool) -> Optional[int]:
+            info = t.dlineinfo(index)
+            if not isinstance(info, tuple):
+                return None
+            return int(info[1] + info[3]) if bottom else int(info[1])
+
+        def packed(items):  # [(y0, y1, …)] → [(column, item)]: side by side where they overlap
+            cols: List[float] = []
+            out = []
+            for it in sorted(items, key=lambda x: (x[0], -x[1])):
+                col = next((k for k, bottom in enumerate(cols) if bottom < it[0] - 1), None)
+                if col is None:
+                    col = len(cols)
+                    cols.append(0)
+                cols[col] = it[1]
+                out.append((min(col, MAX_COLS - 1), it))
+            return out, min(len(cols), MAX_COLS)
+
+        codes, comments = [], []
         for r in self._cd["resolved"]:
+            is_comment = r.get("code") == cod.COMMENT
+            if not self._cd_shown("comments" if is_comment else "codes"):
+                continue
             span = self._cd_word_index(r)
             if not span:
                 continue
             a, b = words[span[0]], words[span[1]]
             if b[0] < top_line or a[0] > bot_line:
                 continue
-            ia = t.dlineinfo(f"{a[0]}.{a[1]}")
-            ib = t.dlineinfo(f"{b[0]}.{b[1]}")
-            ia = ia if isinstance(ia, tuple) else None
-            ib = ib if isinstance(ib, tuple) else None
-            y0 = ia[1] if ia else 0
-            y1 = (ib[1] + ib[3]) if ib else h
-            items.append((y0, y1, r))
-        items.sort(key=lambda x: (x[0], -x[1]))
+            if is_comment:
+                comments.append((b, r))
+                continue
+            y0 = y_of(f"{a[0]}.{a[1]}", False)
+            y1 = y_of(f"{b[0]}.{b[1]}", True)
+            codes.append((0 if y0 is None else y0, h if y1 is None else y1, r))
+        eps = []
+        for head, end, color in self._cd.get("ep_spans") or []:
+            if end < top_line or head > bot_line:
+                continue
+            y0 = y_of(f"{head}.0", False) if head >= top_line else None
+            y1 = y_of(f"{end}.end", True) if end <= bot_line else None
+            eps.append((0 if y0 is None else y0, h if y1 is None else y1, color))
+
+        code_cols, n_code = packed(codes)
+        ep_cols, n_ep = packed(eps)
+        codes_w = 4 + n_code * (STRIPE_W + STRIPE_GAP)
+        width = codes_w + max(1, n_ep) * EP_LANE
         self._cd["stripe_hits"] = []
-        for y0, y1, r in items:
-            col = next((k for k, bottom in enumerate(cols) if bottom < y0 - 1), None)
-            if col is None:
-                col = len(cols)
-                cols.append(0)
-            cols[col] = y1
-            col = min(col, MAX_COLS - 1)
-            x = 2 + col * (STRIPE_W + STRIPE_GAP)
+        for col, (y0, y1, r) in code_cols:
+            x = 3 + col * (STRIPE_W + STRIPE_GAP) + STRIPE_W // 2
             c = cb.get(r["code"]) if cb else None
-            color = c["color"] if c else THEME["fg_dim"]
             sel = self._cd.get("sel") == r["id"]
-            cv.create_rectangle(x, y0 + 1, x + STRIPE_W, y1 - 1, fill=color, outline=THEME["fg_primary"] if sel else color)
-            self._cd["stripe_hits"].append((x, y0, x + STRIPE_W, y1, r["id"]))
-        width = 4 + max(1, min(len(cols), MAX_COLS)) * (STRIPE_W + STRIPE_GAP)
+            cv.create_line(x, y0 + 3, x, max(y0 + 4, y1 - 3), fill=c["color"] if c else THEME["fg_dim"],
+                           width=STRIPE_W + 2 if sel else STRIPE_W, capstyle="round")
+            self._cd["stripe_hits"].append((x - STRIPE_W, y0, x + STRIPE_W, y1, r["id"]))
+        for col, (y0, y1, color) in ep_cols:  # the outermost next to the text, where its tint starts
+            x = width - 2 - col * EP_LANE
+            cv.create_line(x, y0 + 2, x, max(y0 + 3, y1 - 2), fill=color, width=3, capstyle="round")
         if int(cv.cget("width")) != width:
             cv.configure(width=width)
+        self._cd_place_pens(comments)
+
+    def _cd_place_pens(self, comments):
+        """A ✎ just after the last word's line of each comment on screen: click it to select the comment, rest the
+        mouse on it to read it. Small labels laid on the text (kept and moved, not made anew on every scroll)."""
+        t = self.cd_text
+        pens = self.__dict__.setdefault("_cd_pens", [])
+        try:
+            tw = int(t.winfo_width())
+        except Exception:
+            tw = 0
+        used = 0
+        for b, r in comments:
+            index = f"{b[0]}.{b[2]}"
+            info = t.dlineinfo(index)
+            if not isinstance(info, tuple):
+                continue
+            if used == len(pens):
+                lbl = tk.Label(t, text="✎", font=self.f["small"], bd=0, padx=1, pady=0, cursor="hand2")
+                lbl.bind("<Button-1>", lambda e, l=lbl: self._cd_select_coding(l.condense_kid))
+                self._tip(lbl, lambda l=lbl: l.condense_memo)
+                pens.append(lbl)
+            lbl = pens[used]
+            used += 1
+            lbl.condense_kid = r["id"]
+            lbl.condense_memo = (r.get("memo") or "(a comment)").strip()
+            try:
+                tags = t.tag_names(index)
+            except Exception:
+                tags = ()
+            ep = next((int(n[3:]) for n in reversed(tuple(tags)) if str(n).startswith("EPB")), None)
+            bg = self._cd_ep_tints[ep] if ep is not None else TEXT_BG
+            fg = THEME["fg_primary"] if self._cd.get("sel") == r["id"] else THEME["fg_secondary"]
+            lbl.configure(bg=bg, fg=fg)
+            x = int(info[0] + info[2]) + 2
+            if tw:
+                x = min(x, tw - 16)
+            lbl.place(x=x, y=int(info[1]), height=int(info[3]))
+        for lbl in pens[used:]:
+            lbl.place_forget()
+        self._cd["pens_shown"] = used
 
     def _cd_stripe_click(self, event):
         for x0, y0, x1, y1, kid in self._cd.get("stripe_hits") or []:

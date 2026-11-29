@@ -869,6 +869,7 @@ class QueueMixin:
                     if missing:
                         self._append_log(f"Missing: {', '.join(missing)}. See Setup & Status.", "WARN")
                 elif mtype == "done":
+                    self._progress(1.0 if msg.get("success") else None)  # full for a moment, then gone
                     self.btn_stop.config(state=tk.DISABLED)
                     self.btn_run.config(state=tk.NORMAL)
                     self._save_queue()

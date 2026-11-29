@@ -121,6 +121,7 @@ class SubtitlesMixin:
         if ev == "progress":
             pre = f"{msg['k'] + 1}/{msg['n']} " if msg["n"] > 1 else ""
             self.lbl_status.config(text=f"Subtitles: {pre}{msg['name']} {msg['f'] * 100:.0f} %")
+            self._progress(msg['f'])
         elif ev == "done":
             self._append_log(f"Video with subtitles: {msg['dst']} ({msg['cues']} subtitles)", "SUCCESS")
         elif ev == "failed":

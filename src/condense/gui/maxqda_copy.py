@@ -110,6 +110,7 @@ class MaxqdaCopyMixin:
         if ev == "progress":
             pre = f"{msg['k'] + 1}/{msg['n']} " if msg["n"] > 1 else ""
             self.lbl_status.config(text=f"Copy for MAXQDA: {pre}{msg['name']} {msg['f'] * 100:.0f} %")
+            self._progress(msg['f'])
         elif ev == "done":
             self._append_log(f"Copy for MAXQDA: {msg['dst']} ({msg['bytes'] / 1e9:.2f} GB)", "SUCCESS")
         elif ev == "failed":
