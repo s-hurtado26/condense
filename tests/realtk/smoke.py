@@ -44,6 +44,43 @@ def ok(msg):
     print("  ✓", msg, flush=True)
 
 
+def check_video_picture(app, pos=20.0):
+    """The video column shows a picture — still and playing — and when not, what ffmpeg said."""
+    import queue as _queue
+    import subprocess as _sp
+    media = app._preview_media()
+    assert media is not None, "no video for the open transcript"
+
+    def why(single):
+        vpos, _ = app._video_map(pos)
+        cmd = app._video_ffmpeg(media, vpos if vpos is not None else pos, single=single, duration=1.0)
+        r = _sp.run(cmd, capture_output=True, timeout=30)
+        return f"{' '.join(cmd)}\n→ exit {r.returncode}, {len(r.stdout)} bytes, {r.stderr.decode(errors='replace')[-800:]}"
+    app._video_img = None
+    app._video_still(pos)
+    for _ in range(80):
+        pump(app, 0.1)
+        if app._video_img is not None:
+            break
+    assert app._video_img is not None, "no still picture: " + why(True)
+    assert str(app._video_target().label.cget("image")), "the picture isn't on the screen"
+    app._video_start(pos)
+    got = None
+    for _ in range(80):
+        try:
+            got = app._video_q.get(timeout=0.1)
+            break
+        except _queue.Empty:
+            pump(app, 0.02)
+    app._video_stop()
+    assert got is not None, "no frames while playing: " + why(False)
+    w, h, data = got[2]
+    assert w > 40 and h > 40 and len(data) == w * h * 3, (w, h, len(data))
+    app._show_frame(pos, got[2])
+    pump(app, 0.1)
+    print(f"video picture: still and playing ({w}×{h}) from {media.name}", flush=True)
+
+
 def pump(app, seconds=0.3):
     end = time.time() + seconds
     while True:
@@ -965,6 +1002,8 @@ def main():
         pump(app, 0.4)
         assert Path(app.active_doc.path).resolve() == open_before.resolve(), (app.active_doc.path, open_before)
     w_r.destroy()
+    # the picture itself: a still frame, and frames while playing (ffmpeg → PPM → the screen)
+    check_video_picture(app)
     # the video in a window of its own is not tied to the main window (on macOS a tied window can't go to another screen)
     pop = app._video_pop_out()
     pump(app, 0.5)
