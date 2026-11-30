@@ -149,4 +149,33 @@ groups = {r[1] for r in rows[1:]}
 assert rows[0][:2] == ["Day", "Group"] and groups == {"Group 1", "Group 2"}
 assert app.settings["commentary_minutes"] == 5
 ok("the whole project in one sheet (CSV here), with Day and Group of each transcript")
+
+print("[6] the comment report (Word)")
+import zipfile
+win, st = app._comment_report_dialog()
+assert set(st["filters"]) >= {"Day", "Group"} and set(st["filters"]["Group"]) == {"Group 1", "Group 2"}
+st["include"]["memo"].set(True); st["include"]["note"].set(True)
+docx_out = out.with_name("report.docx")
+res3 = st["go"](target=docx_out, wait=True, open_after=False)
+assert docx_out.exists() and res3["sessions"] == 1 and res3["entries"] == 6, res3
+assert docx_out.with_suffix(".xlsx").exists()
+xml = zipfile.ZipFile(docx_out).read("word/document.xml").decode("utf-8")
+assert "Comment 1" in xml and "Coding memo" in xml and "Note" in xml
+if shutil.which("ffmpeg"):
+    assert res3["frames"] > 0 and any(n.startswith("word/media/") for n in zipfile.ZipFile(docx_out).namelist())
+assert "Comment report: 6 entries" in app.lbl_status.cget("text")
+ok(f"this transcript: {res3['entries']} entries, {res3['frames']} frames, a spreadsheet beside it")
+win, st = app._comment_report_dialog()
+st["scope"].set("project")
+st["filters"]["Group"]["Group 2"].set(False)  # only Group 1
+assert [str(Path(x["path"]).parent.name) for x in st["sessions"]("project")] and len(st["sessions"]("project")) == 1
+st["frames"].set(0); st["passage"].set("none"); st["sheet"].set(False)
+res4 = st["go"](target=docx_out, wait=True, open_after=False)
+assert res4["frames"] == 0 and res4["sessions"] == 1 and res4["spreadsheet"] is None
+xml = zipfile.ZipFile(docx_out).read("word/document.xml").decode("utf-8")
+assert "Group 1" in xml and "Group 2" not in xml
+assert app.settings["comment_report_frames"] == 0 and app.settings["comment_report_passage"] == "none"
+st["filters"]["Group"]["Group 1"].set(False)
+assert st["go"](target=docx_out, wait=True, open_after=False) is None and "No transcript" in st["progress"].cget("text")
+ok("the project narrowed to Group 1: no frames, no passage, no spreadsheet; nothing ticked → nothing written")
 print("\nALL TESTS PASSED")

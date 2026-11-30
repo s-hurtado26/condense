@@ -160,7 +160,7 @@ class CommentsMixin:
                 self._cd_select_coding(kid)
         self._cdt_draw()
         n = sum(1 for x in cod.codings(doc) if x.get("code") == cod.COMMENT)
-        self.lbl_status.config(text=f"{n} comment(s) in this transcript · Transcript ▾ ▸ Commentary over time (or Project ▸ Commentary over Time) gives them as a spreadsheet.")
+        self.lbl_status.config(text=f"{n} comment(s) in this transcript · Export ▾ ▸ Comment report gives them as a Word document with video frames.")
 
     def _comment_on_block(self, t: float):
         """A comment on the block (Commentary's block length, 5 minutes by default) that time t is in."""

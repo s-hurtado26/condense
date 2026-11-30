@@ -83,6 +83,18 @@ def shot(app, name, win=None):
     print(f"    (screenshot {name}.png)")
 
 
+def shot_screen(app, name):
+    """The screen where the main window is: with what floats over it (an open menu is a window of its own)."""
+    if SHOTS is None or not sys.platform.startswith("linux"):
+        return
+    pump(app, 0.4)
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    x, y, w, h = app.winfo_rootx(), app.winfo_rooty(), app.winfo_width(), app.winfo_height()
+    subprocess.run(["import", "-window", "root", "-crop", f"{w}x{h}+{x}+{y}", "+repage", str(SHOTS / f"{name}.png")],
+                   check=True, timeout=30)
+    print(f"    (screenshot {name}.png)")
+
+
 def to_foreground(app):
     """Windows only lets a process take the foreground right after an input event, and CI starts the app in the
     background. Minimising and restoring the window usually activates it."""
@@ -436,6 +448,21 @@ def main():
     pump(app, 0.2)
     assert not app.progress_bar.winfo_ismapped()
     ok(f"footer {foot_h} px high; the small progress bar shows beside Memory while something runs")
+    # every export in one place: Export ▾ in the top bar and the Export menu
+    labels = [it[0] for it in app._export_items() if it[2]]
+    assert app.export_menu.index("end") + 1 == len(app._export_items()), app.export_menu.index("end")
+    assert any("Comment report" in x for x in labels) and any("MAXQDA" in x for x in labels)
+    assert app.btn_export.winfo_ismapped() and app.btn_export.winfo_rootx() < app.btn_project.winfo_rootx()
+    if app.tk.call("tk", "windowingsystem") != "aqua":  # (a native menu would wait for a click)
+        app.btn_export.invoke()
+        pump(app, 0.3)
+        assert app.btn_export.menu.is_open
+        mw = app.btn_export.menu.win
+        assert mw.winfo_rootx() + mw.winfo_width() <= app.winfo_rootx() + app.winfo_width() + 2, "the menu runs off the window"
+        shot_screen(app, "export-menu")
+        app.btn_export.menu.unpost()
+        pump(app, 0.2)
+    ok(f"Export ▾ in the top bar: {len(labels)} exports in one menu (and the Export menu)")
 
     print("[2] transcript editor with real key events")
     app._render_doc(TD.load(docs[0].path))
@@ -832,6 +859,17 @@ def main():
     res_x = xst["go"](target=out_x, wait=True, open_after=False)
     assert out_x.exists() and res_x["rows"] >= 2 and res_x["frames"] >= 1, res_x
     w_x.destroy()
+    # the comment report: each comment as an entry of a Word document, with frames; a spreadsheet beside it
+    w_cr, crst = app._comment_report_dialog()
+    crst["include"]["memo"].set(True)
+    pump(app, 0.4)
+    shot(app, "comment-report", w_cr)
+    out_cr = WORK / "comments.docx"
+    res_cr = crst["go"](target=out_cr, wait=True, open_after=False)
+    assert out_cr.exists() and res_cr["entries"] >= 1 and res_cr["frames"] >= 1, res_cr
+    assert out_cr.with_suffix(".xlsx").exists()
+    w_cr.destroy()
+    ok(f"comment report: {res_cr['entries']} entries with {res_cr['frames']} frames in Word, and a spreadsheet")
     # naming recordings by a pattern: the preview, and (if the demo study has recordings to rename) rename + undo
     w_r, rst = app._rename_dialog()
     n_r = rst["preview"](wait=True)
