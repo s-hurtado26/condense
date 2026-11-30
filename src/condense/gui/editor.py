@@ -627,6 +627,79 @@ class EditorMixin:
                 placed = self._place_word(cur[0], max(0, min(cur[1], h - 3 * line_h))) is not None or placed
         return placed
 
+    @staticmethod
+    def _render_group_key(doc, group, rsegs, cut_set, spk_tag, first, last, opts):
+        """What a paragraph's drawing depends on: its segments, their speakers, notes, cut marks and words (text,
+        times, confidence) — and the thresholds, the % switch and the speakers' colours."""
+        parts = [opts, first.get("start"), last.get("end"), spk_tag.get(first.get("speaker"))]
+        for si in group:
+            seg = rsegs[si]
+            words = seg.get("words") or ()
+            parts.append((si, seg.get("speaker"), si in cut_set, doc.segments[si].get("note"),
+                          None if words else seg.get("text"),
+                          hash(tuple((w.get("word"), w.get("start"), w.get("end"), w.get("probability", w.get("prob")))
+                                     for w in words))))
+        return tuple(parts)
+
+    def _render_group(self, doc, group, rsegs, cut_set, spk_tag, first, last, high_t, med_t, poor_t, show_pct):
+        """A paragraph drawn on its own (from column 0): its runs of (text, tags), its words (line relative to its
+        first line), which words are uncertain, and each segment's range."""
+        out = textrender.Lines()
+        put = out.put
+        runs: List = []
+
+        def rput(text, *tags):
+            runs.append((text, tags))
+            put(text, *tags)
+        wspans: List = []
+        lows: List[int] = []
+        ranges: Dict = {}
+        spk = first.get("speaker")
+        if group[0] in cut_set:
+            rput("✂ cut  ", "CUT_HDR")
+        if spk:
+            rput(f"{spk}  ", spk_tag.get(spk, "SPK0"))
+        rput(f"{short_ts(first['start'])} – {short_ts(last['end'])}\n", "SEG_HDR")
+        for si in group:
+            seg = rsegs[si]
+            l0, c0s = out.line, out.col
+            words = seg["words"]
+            in_marker = False
+            if words:
+                for wi, w in enumerate(words):
+                    w_str = str(w.get("word", ""))
+                    if wi == 0 and out.col > 0 and not w_str.startswith(" "):
+                        rput(" ")
+                    prob = float(w.get("probability", w.get("prob", 0.85)))
+                    tag = "HIGH" if prob >= high_t else ("MED" if prob >= med_t else ("LOW" if prob >= poor_t else "POOR"))
+                    token = w_str.strip()
+                    if token.startswith("["):
+                        in_marker = True
+                    if in_marker:
+                        tag = "MARKER"
+                        if token.endswith("]"):
+                            in_marker = False
+                    c0 = out.col + (len(w_str) - len(w_str.lstrip()))
+                    if si in cut_set:
+                        rput(w_str, tag, "CUT")
+                    else:
+                        rput(w_str, tag)
+                    c1 = out.col
+                    if show_pct and prob < poor_t:
+                        rput(f"{int(round(prob * 100))}%", "PCT")
+                    wspans.append((out.line - 1, c0, c1, float(w.get("start", seg["start"])), float(w.get("end", seg["end"])),
+                                   prob, w_str.strip(), seg.get("speaker"), si, wi))
+                    if prob < med_t:
+                        lows.append(len(wspans) - 1)
+            else:
+                rput((" " if out.col > 0 else "") + (seg["text"] or "…"), *(("HIGH", "CUT") if si in cut_set else ("HIGH",)))
+            ranges[si] = (l0 - 1, c0s, out.line - 1, out.col)
+            note = doc.segments[si].get("note")
+            if note:
+                rput(f"  ✎ {note}", "NOTE")
+        rput("\n")
+        return runs, wspans, lows, ranges
+
     def _render_doc(self, doc: TranscriptDocument, reset_editor: bool = True):
         if reset_editor and self.active_doc is not None and doc is not self.active_doc:
             self._remember_position()
@@ -694,6 +767,11 @@ class EditorMixin:
         out = textrender.Lines()
         put = out.put
         eps, next_ep, open_eps = doc.episodes, 0, []
+        old_cache = self.__dict__.get("_render_cache") or {}
+        if self.__dict__.get("_render_cache_doc") is not doc:
+            old_cache = {}
+        new_cache: Dict = {}
+        render_opts = (high_t, med_t, poor_t, show_pct)
         for group in groups:
             first, last = rsegs[group[0]], rsegs[group[-1]]
             gstart = float(doc.segments[group[0]].get("start", 0.0))
@@ -710,53 +788,26 @@ class EditorMixin:
                 put(f"▶ {ep['type']} {ep.get('label') or ''}   {approx}{short_ts(ep['start'])[:-2]} – {short_ts(ep['end'])[:-2]}\n",
                     self._episode_tag(ep["type"]))
                 open_eps.append(ep)
-            spk = first.get("speaker")
-            group_cut = group[0] in cut_set
-            if group_cut:
-                put("✂ cut  ", "CUT_HDR")
-            if spk:
-                put(f"{spk}  ", spk_tag.get(spk, "SPK0"))
-            put(f"{short_ts(first['start'])} – {short_ts(last['end'])}\n", "SEG_HDR")
-            for si in group:
-                seg = rsegs[si]
-                seg_start = f"{out.line}.{out.col}"
-                words = seg["words"]
-                in_marker = False
-                if words:
-                    for wi, w in enumerate(words):
-                        w_str = str(w.get("word", ""))
-                        if wi == 0 and out.col > 0 and not w_str.startswith(" "):
-                            put(" ")
-                        prob = float(w.get("probability", w.get("prob", 0.85)))
-                        tag = "HIGH" if prob >= high_t else ("MED" if prob >= med_t else ("LOW" if prob >= poor_t else "POOR"))
-                        token = w_str.strip()
-                        if token.startswith("["):
-                            in_marker = True
-                        if in_marker:
-                            tag = "MARKER"
-                            if token.endswith("]"):
-                                in_marker = False
-                        c0 = out.col + (len(w_str) - len(w_str.lstrip()))
-                        if si in cut_set:
-                            put(w_str, tag, "CUT")
-                        else:
-                            put(w_str, tag)
-                        c1 = out.col
-                        if show_pct and prob < poor_t:
-                            put(f"{int(round(prob * 100))}%", "PCT")
-                        spans.append({"line": out.line, "c0": c0, "c1": c1, "start": float(w.get("start", seg["start"])),
-                                      "end": float(w.get("end", seg["end"])), "prob": prob, "word": w_str.strip(),
-                                      "speaker": seg.get("speaker"), "seg": si, "w": wi})
-                        line_spans.setdefault(out.line, []).append(len(spans) - 1)
-                        if prob < med_t:
-                            low.append(len(spans) - 1)
-                else:
-                    put((" " if out.col > 0 else "") + (seg["text"] or "…"), *(("HIGH", "CUT") if si in cut_set else ("HIGH",)))
-                seg_ranges[si] = (seg_start, f"{out.line}.{out.col}")
-                note = doc.segments[si].get("note")
-                if note:
-                    put(f"  ✎ {note}", "NOTE")
-            put("\n")
+            # the paragraph as it was drawn last time, if nothing in it changed (a 5-hour transcript has 40 000 words:
+            # building them all again after every change took ~0.4 s; a speaker changes one paragraph)
+            gkey = self._render_group_key(doc, group, rsegs, cut_set, spk_tag, first, last, render_opts)
+            built = old_cache.get(gkey)
+            if built is None:
+                built = self._render_group(doc, group, rsegs, cut_set, spk_tag, first, last, high_t, med_t, poor_t, show_pct)
+            new_cache[gkey] = built
+            runs, wspans, lows, ranges = built
+            line0 = out.line
+            for text_, tags_ in runs:
+                put(text_, *tags_)
+            base = len(spans)
+            for (dl, c0, c1, ws, we, prob, word, speaker, si, wi) in wspans:
+                spans.append({"line": line0 + dl, "c0": c0, "c1": c1, "start": ws, "end": we, "prob": prob, "word": word,
+                              "speaker": speaker, "seg": si, "w": wi})
+                line_spans.setdefault(line0 + dl, []).append(len(spans) - 1)
+            low.extend(base + k for k in lows)
+            for si, (dl0, col0, dl1, col1) in ranges.items():
+                seg_ranges[si] = (f"{line0 + dl0}.{col0}", f"{line0 + dl1}.{col1}")
+        self._render_cache, self._render_cache_doc = new_cache, doc
         self._shown_lines = textrender.show_lines(txt, self.__dict__.get("_shown_lines"), out.lines)
         txt.configure(state=tk.DISABLED)
         for tag in ("sel", "FOUND", "MULTISEL", "EDITSEG", "PLAYING", "CURRENT"):  # as after a full redraw; repainted below
