@@ -212,4 +212,23 @@ xml = zipfile.ZipFile(docx_out).read("word/document.xml").decode("utf-8")
 assert "Building" in xml and "Welcome 0:00:00" in xml, "the sections are not in the report"
 assert sum(1 for n in zipfile.ZipFile(docx_out).namelist() if n.endswith(".png")) >= 2  # overview and an entry's strip
 ok("an agenda for the day, one group shifted 5 s; the report's timelines and titles show the sections")
+
+print("[8] the timeline overview: days, their sections, each group's episodes")
+win, st = app._timeline_export_dialog()
+assert st["days"] and st["groups"], (st["days"], st["groups"])
+xl = docx_out.with_name("timeline.xlsx")
+grid = st["go"](target=xl, open_after=False)
+assert xl.exists() and grid["rows"][0]["kind"] == "day"
+names = [t for r in grid["rows"] if r["kind"] == "day" for t, _c in r["cells"].values() if t]
+joined = " · ".join(names)  # (this agenda is 2 minutes: all three share the first 5-minute column)
+assert all(n in joined for n in ("Welcome", "Building", "Presenting")), names
+st["comments"].set(True); st["slot"].set(60)
+grid = st["go"](target=xl.with_suffix(".csv"), open_after=False)
+assert any(r["kind"] == "comments" for r in grid["rows"]) and grid["slot_s"] == 60
+assert app.settings["timeline_slot"] == 60
+for v in st["days"].values():
+    v.set(False)
+assert st["go"](target=xl, open_after=False) is None and "Tick at least one day" in st["msg"].cget("text")
+win.destroy()
+ok("Excel and CSV; the days' sections; comment rows on request; a column of 1 min remembered; nothing ticked → nothing")
 print("\nALL TESTS PASSED")

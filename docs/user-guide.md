@@ -439,6 +439,12 @@ timeline, a strip shows the whole session with its sections and the part in view
 
 ![Workshop sections on the timeline](images/timeline-sections.png)
 
+**Timeline overview** (*Export ▾ ▸ Timeline overview*) puts the whole project on one sheet: a column per 5 minutes
+(or 1, 2, 10, 15), and for each day a row with its sections, then a row per group with its episodes and their times —
+*I4: (00:10:56 - 00:13:20)*. Tick the days, groups and kinds of episode to include; *a row under each group* adds how
+many comments each column has. Excel keeps the colours (each name in the cell where it starts, running over the next
+ones); CSV has the same text without them.
+
 ![Workshop sections](images/sections.png)
 
 ![A page of a comment report](images/comment-report-page.png)
