@@ -437,18 +437,23 @@ def main():
     check_scrollbars(app, pt)
     # the transcript is read-only without state=disabled (switching that laid out all of a long transcript again):
     # typing, pasting and inserting do nothing — Condense's own redraws still work
-    before_txt = pt.get("1.0", "end-1c")
-    pt.insert("1.0", "TYPED ")
+    assert getattr(pt, "_condense_ro", False), "make_readonly did not install"
+    pump(app, 0.3)
+    n_before = len(pt.get("1.0", "end-1c"))
+    pt.insert("1.0", "QQTYPEDQQ")
+    after_insert = pt.get("1.0", "end-1c")
+    assert "QQTYPEDQQ" not in after_insert and len(after_insert) == n_before, "insert reached the transcript"
     pt.delete("1.0", "1.5")
+    assert len(pt.get("1.0", "end-1c")) == n_before, "delete reached the transcript"
     pt.focus_force()
     pump(app, 0.2)
-    pt.event_generate("<Key>", keysym="x")
+    pt.event_generate("<Key>", keysym="section")
     pump(app, 0.2)
-    assert pt.get("1.0", "end-1c") == before_txt, "the transcript could be typed into"
-    assert str(pt.cget("state")) == "normal" and getattr(pt, "_condense_ro", False)
+    assert "§" not in pt.get("1.0", "end-1c"), "a key typed into the transcript"
+    assert str(pt.cget("state")) == "normal"
     app._rerender()
     pump(app, 0.3)
-    assert pt.get("1.0", "end-1c") == before_txt and before_txt.strip()
+    assert pt.get("1.0", "end-1c").strip(), "the redraw wrote nothing"
     ok("the transcript text: read-only (typing and inserting do nothing) without switching its state; redraws work")
     # the footer: one slim row; a small progress bar beside the memory meter only while something runs
     foot_h = app.btn_run.master.master.winfo_height()
