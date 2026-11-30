@@ -620,7 +620,9 @@ def main():
             if app.focus_get() is not None and app.focus_get().winfo_toplevel() is w_spk:
                 break
         assert app.focus_get() is not None and app.focus_get().winfo_toplevel() is w_spk, app.focus_get()
-        assert str(w_spk.wm_transient()) == str(win), (w_spk.wm_transient(), win)
+        # stays above the dialog it came from — except on the Mac, where every window is free (to go to another screen)
+        want = "" if app._on_aqua() else str(win)
+        assert str(w_spk.wm_transient()) == want, (w_spk.wm_transient(), want)
         shot(app, "speakers-groups", w_spk)
         w_spk.destroy()
     w_set, ps = app._project_settings_dialog()
