@@ -400,20 +400,32 @@ this way, and to read the descriptions side by side later.
 
 ![A comment on a range of the timeline](images/comment.png)
 
-**Comment report** (*Export ▾ ▸ Comment report*, in the top bar) writes a **Word document** with
-one entry per comment, however long it is — a few seconds or half an hour:
-- its **time range** and length, the episode it falls in and who speaks;
+**Comment report** (*Export ▾ ▸ Comment report*, in the top bar) writes a **Word document** of your comments, however
+long each is — a few seconds or half an hour. For each transcript, once: a heading (Day, then Group and the
+transcript), its length, date, speakers and how many comments, and an **overview timeline**: the whole session with its
+workshop sections, each comment marked and numbered at its place, interviews as thin lines under it. Then each comment:
+- its **number**, and in grey its range and length — *(1:12:05 – 1:19:40; 7 min 35 s)* — and the section it is in;
+- a **thin timeline** showing where it sits in the session;
 - **video frames:** none, 1 (the middle), 2 (start and end, the default) or 3 (start, middle and end); a comment
   shorter than 20 s gets one frame;
 - **what you wrote**, with its paragraphs, the **codes** used in that stretch, and the **transcript** of it: none, the
   first three turns, or all of it;
-- if you like, **coding memos** and **segment notes** as entries too.
+- if you like, **coding memos** and **segment notes** as entries too (marked *coding memo* or *note*).
 
-For the project, tick the **Days, Groups and Types** to include; the entries come under headings by Day, then Group
-(or Group first), each transcript in time order. **With pseudonyms** (on when you have set some in *Project ▸ Names*)
-replaces the names in speakers, the transcript and your own texts. *Also a spreadsheet* writes the same entries as
-`.xlsx` beside the Word file — one row each, numbered like the entries, to sort and filter. The document opens in
-Word, Pages, LibreOffice and Google Docs.
+For the project, tick the **Days, Groups and Types** to include; headings by Day, then Group (or Group first), each
+transcript in time order. **With pseudonyms** (on when you have set some in *Project ▸ Names*) replaces the names in
+speakers, the transcript and your own texts. *Also a spreadsheet* writes the same entries as `.xlsx` beside the Word
+file — one row each, numbered like the entries, with its section — to sort and filter. The document opens in Word,
+Pages, LibreOffice and Google Docs.
+
+**Workshop sections** (*Project ▸ Workshop Sections…*) are the agenda of a workshop day — *Welcome*, *Dioramas*,
+*Break*, *Risks intro* … — with times from the start of the recording. Set them once for a day and every group of that
+day follows them. A group whose recording started later or earlier is **shifted** (e.g. `+4:00`); one that ran
+differently gets **its own times**; *no sections* leaves one out. Interview clips have none unless you choose. *Copy
+from…* reuses another day's agenda. Each section name keeps its colour on every day. Sections are separate from
+episodes: episodes mark moments such as interviews, sections the structure of the whole session.
+
+![Workshop sections](images/sections.png)
 
 ![A page of a comment report](images/comment-report-page.png)
 

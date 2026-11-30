@@ -91,6 +91,7 @@ class ProjectMixin:
         pm.add_command(label="Names & Pseudonyms…", command=lambda: self._names_dialog(self._project_dir()) if self._project_dir() else self._project_start_dialog())
         pm.add_command(label="Speakers (Project and Groups)…", command=lambda: self._project_speakers_dialog())
         pm.add_command(label="Project Settings…", command=lambda: self._project_settings_dialog())
+        pm.add_command(label="Workshop Sections…", command=self._sections_dialog)
         pm.add_command(label="Tidy Unsorted Folders…", command=lambda: self._tidy_dialog())
         pm.add_command(label="Storage (Backups, Leftovers)…", command=lambda: self._storage_dialog())
         mb.add_cascade(label="Project", menu=pm)

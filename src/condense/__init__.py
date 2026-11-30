@@ -1,5 +1,5 @@
 """Condense: local video, audio and transcript processing for qualitative research."""
-__version__ = "0.33.0"
+__version__ = "0.34.0"
 
 from condense.platform import setup_environment as _setup_environment
 

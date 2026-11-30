@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.34.0 — 2026-11-30
+
+- **Workshop sections** (*Project ▸ Workshop Sections…*): the agenda of a workshop day — named parts with start and
+  end, from the start of the recording — set once for the day and followed by all its groups. A group whose recording
+  started later or earlier is shifted; one that ran differently gets its own times; interview clips have none unless
+  you choose. *Copy from…* reuses another day's agenda; each name keeps one colour. Separate from episodes.
+- **A calmer comment report:** each transcript gets one heading with its length, date, speakers and number of comments,
+  and an **overview timeline** of the session — its sections, every comment marked and numbered, interviews as thin
+  lines. Each comment's title is just its number, with its range and length in grey — *(1:12:05 – 1:19:40; 7 min
+  35 s)* — and its section; under it, a **thin timeline** shows where it sits. The repeated Day/Group/file line and the
+  speakers of each comment are gone. The spreadsheet gains a *Section* column.
+
 ## 0.33.0 — 2026-11-30
 
 - **Export ▾ in the top bar** (and an *Export* menu): every export in one place — the comment report, commentary over
