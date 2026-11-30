@@ -180,7 +180,11 @@ and Ctrl+Shift+L, I, U, C, P, G, N on Linux and Windows. They insert `[laughs]`,
 **When Whisper got a passage badly wrong** (mumbling, a switch of language): highlight it and right-click ▸
 *Re-transcribe this passage…* (the times of what you highlighted are filled in), or use *Edit ▸ Re-transcribe
 Passage…* (⌘⇧R / Ctrl+Shift+R). It starts with the model chosen in Settings; pick another there for this passage
-(a bigger one for mumbling), or force a language.
+(a bigger one for mumbling), or force a language. *Translate to English* offers the models that can translate —
+large-v3 (the best, slowest), medium (about twice as fast) and small (fastest, roughest) — and remembers your choice;
+turbo can't translate. **The model stays loaded** after a re-run (*Settings ▸ Keep loaded*, 10 minutes by default),
+so the next one starts at once: a following translation of a short stretch takes a few seconds instead of half a
+minute. The memory meter shows *Whisper … loaded* meanwhile; running tasks or quitting frees it.
 
 **When Whisper skipped something:** *Transcript ▾ ▸ Find untranscribed stretches…* lists the stretches where the
 recording has voices as loud as the transcribed talk but the transcript has nothing. Listen to them, then
@@ -393,6 +397,8 @@ this way, and to read the descriptions side by side later.
   I / O), then press **M** (Code mode and timeline), **⌘K** / **Ctrl+Shift+K** (anywhere), *✎ Comment* in the Code
   toolbar, or right-click ▸ *✎ Comment on this…*. With nothing selected, it is about the open (or clicked) segment.
   Right-click the timeline ▸ *Comment on this 5-minute block* describes a whole block. A comment can have paragraphs.
+  The comment window is a window of its own: move it to another screen and write there while you watch the
+  transcript; the next one opens where you left it.
 - **Where they show:** a *✎ Comments* lane on the timeline (both modes; drag its edges like a coding's), a ✎ at the end
   of its line in Code mode, and the codings list. Click to select, double-click to play, right-click ▸ *Edit comment…*. A comment can
   be turned into a coding later (*Code it…*). Like codings, comments stay on their words when you edit the text, and
