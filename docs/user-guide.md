@@ -428,7 +428,8 @@ Pages, LibreOffice and Google Docs.
 *Break*, *Risks intro* … — with times from the start of the recording. Set them once for a day and every group of that
 day follows them. A group whose recording started later or earlier is **shifted** (e.g. `+4:00`); one that ran
 differently gets **its own times**; *no sections* leaves one out. Interview clips have none unless you choose. *Copy
-from…* reuses another day's agenda. Each section name keeps its colour on every day. Sections are separate from
+from…* reuses another day's agenda. Each section name keeps its colour on every day; click its square to choose
+another (ten colours, or *Other…* for any). Sections are separate from
 episodes: episodes mark moments such as interviews, sections the structure of the whole session.
 
 ![Workshop sections](images/sections.png)

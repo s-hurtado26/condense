@@ -102,9 +102,12 @@ class SectionsMixin:
             name = tk.StringVar(value=it.get("name", ""))
             a = tk.StringVar(value=_fmt(it["start"]) if "start" in it else "")
             b = tk.StringVar(value=_fmt(it["end"]) if "end" in it else "")
-            sw = tk.Label(fr, text="■", bg=bg, fg=seclib.peek_colors(data, [it["name"]])[it["name"]] if it.get("name") else T["fg_dim"],
-                          width=2, font=self.f["small"])
+            # the colour you chose for this section (kept with its name when saved); none yet: the next free one
+            fr.condense_color = tk.StringVar(value=(data.get("colors") or {}).get(it.get("name", ""), ""))
+            sw = tk.Label(fr, text="■", bg=bg, fg=T["fg_dim"], width=2, font=self.f["body"], cursor="hand2")
             sw.pack(side=tk.LEFT, padx=(0, 4))
+            sw.bind("<Button-1>", lambda e, fr=fr: choose_color(fr, store))
+            self._tip(sw, "Click to choose this section's colour")
             for var, w in ((name, 24), (a, 10), (b, 10)):
                 e = tk.Entry(fr, textvariable=var, width=w, bg=T["bg_input"], fg=T["fg_primary"], insertbackground=T["fg_primary"],
                              relief=tk.FLAT, font=self.f["small"])
@@ -115,19 +118,69 @@ class SectionsMixin:
                 var.trace_add("write", lambda *_: refresh_previews())
             name.trace_add("write", lambda *_: recolor(store))
             store.append(entry)
+            recolor(store)
             return entry
 
+        def choose_color(fr, store):
+            """Ten colours to click, and Other… for any colour."""
+            pop = tk.Toplevel(win)
+            pop.title("Colour")
+            pop.configure(bg=bg, padx=8, pady=8)
+            pop.resizable(False, False)
+            grid = tk.Frame(pop, bg=bg)
+            grid.pack()
+
+            def pick(color):
+                if color:
+                    fr.condense_color.set(color)
+                    recolor(store)
+                    refresh_previews()
+                pop.destroy()
+
+            for k, color in enumerate(seclib.PALETTE):
+                b = tk.Label(grid, text="", bg=color, width=3, height=1, cursor="hand2", relief=tk.FLAT, bd=0)
+                b.grid(row=k // 5, column=k % 5, padx=3, pady=3)
+                b.bind("<Button-1>", lambda e, c=color: pick(c))
+
+            def other():
+                from tkinter import colorchooser
+                got = colorchooser.askcolor(color=fr.condense_color.get() or None, parent=pop, title="Section colour")
+                pick(got[1] if got and got[1] else None)
+            self._tool(pop, "Other…", other).pack(fill=tk.X, pady=(6, 0))
+            pop.bind("<Escape>", lambda e: pop.destroy())
+            try:
+                pop.geometry(f"+{fr.winfo_rootx()}+{fr.winfo_rooty() + fr.winfo_height()}")
+            except Exception:  # noqa: BLE001
+                pass
+            st["color_pop"] = (pop, pick)
+            return pop, pick
+
+        def row_colors(store) -> Dict[str, str]:
+            """What each row's name will be shown in: its chosen colour, else the one its name has, else the next free
+            one (looked up, never handed out — so it doesn't change as you type)."""
+            known = dict(data.get("colors") or {})
+            for fr, n, _a, _b in store:
+                if n.get().strip() and fr.condense_color.get():
+                    known[n.get().strip()] = fr.condense_color.get()
+            return seclib.peek_colors({"colors": known}, [n.get().strip() for _fr, n, _a, _b in store])
+
         def recolor(store):
-            """Each row's square in the colour its name has, or would get (in the order of the rows)."""
-            names = [n.get().strip() for _fr, n, _a, _b in store]
-            colors = seclib.peek_colors(data, names)
-            for (fr, _n, _a, _b), nm in zip(store, names):
+            colors = row_colors(store)
+            for fr, n, _a, _b in store:
+                nm = n.get().strip()
                 try:
-                    fr.winfo_children()[0].config(fg=colors.get(nm, T["fg_dim"]) if nm else T["fg_dim"])
+                    fr.winfo_children()[0].config(fg=fr.condense_color.get() or colors.get(nm, T["fg_dim"]) if nm or fr.condense_color.get() else T["fg_dim"])
                 except Exception:  # noqa: BLE001
                     pass
 
+        def keep_colors(store):
+            """The colours chosen in these rows, kept with their names."""
+            for fr, n, _a, _b in store:
+                if n.get().strip() and fr.condense_color.get():
+                    data.setdefault("colors", {})[n.get().strip()] = fr.condense_color.get()
+
         def read(store) -> Tuple[List[Dict], List[str]]:
+            keep_colors(store)
             items, problems = [], []
             for _fr, name, a, b in store:
                 n, ta, tb = name.get().strip(), eplib.parse_time(a.get()), eplib.parse_time(b.get())
@@ -283,7 +336,8 @@ class SectionsMixin:
 
         self._tool(bottom, "Save", save, primary=True).pack(side=tk.RIGHT)
         self._tool(bottom, "Close", win.destroy).pack(side=tk.RIGHT, padx=(0, 6))
-        st.update(save=save, add=add_row, own=own_dialog, copy_from=copy_from, show_day=show_day)
+        st.update(save=save, add=add_row, own=own_dialog, copy_from=copy_from, show_day=show_day, choose_color=choose_color,
+                  recolor=recolor)
         show_day()
         win.bind("<Escape>", lambda e: win.destroy())
         return win, st

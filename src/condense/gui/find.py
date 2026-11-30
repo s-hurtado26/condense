@@ -220,7 +220,7 @@ class FindMixin:
         win = tk.Toplevel(self)
         win.title("Search all transcripts")
         win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        win.transient(self)
+        self._tie(win)
         v_dir = tk.StringVar(value=start)
         v_q = tk.StringVar(value=self.var_find.get())
         v_r = tk.StringVar(value=self.var_replace.get())

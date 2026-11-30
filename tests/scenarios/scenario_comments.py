@@ -187,7 +187,12 @@ assert st["day"].get(), "no day to set an agenda for"
 for name, a, b in (("Welcome", "0:00", "0:20"), ("Building", "0:20", "1:10"), ("Presenting", "1:10", "2:00")):
     st["add"]()
     row = st["rows"][-1]
-    row[1].set(name); row[2].set(a); row[3].set(b)
+    for k in range(1, len(name) + 1):  # typed letter by letter: the preview must not hand out a colour per letter
+        row[1].set(name[:k]); st["recolor"](st["rows"])
+    row[2].set(a); row[3].set(b)
+assert not any(k in (st["data"].get("colors") or {}) for k in ("W", "We", "B", "Bu")), st["data"].get("colors")
+pop, pick = st["choose_color"](st["rows"][1][0], st["rows"])
+pick("#e11d48")  # Building: chosen
 keys = list(st["modes"])
 assert len(keys) >= 2, keys
 st["modes"][keys[1]].set("shifted"); st["shifts"][keys[1]].set("+0:05")
@@ -198,6 +203,8 @@ assert [r["name"] for r in data["days"][day]] == ["Welcome", "Building", "Presen
 assert data["transcripts"][keys[1]] == {"mode": "shift", "shift": 5.0, "own": []}
 first = next(r for r in data["days"][day] if r["name"] == "Building")
 assert first["start"] == 20.0
+assert data["colors"]["Building"] == "#e11d48" and set(data["colors"]) == {"Welcome", "Building", "Presenting"}, data["colors"]
+assert len(set(data["colors"].values())) == 3
 win.destroy()
 win, st = app._comment_report_dialog()
 res5 = st["go"](target=docx_out, wait=True, open_after=False)

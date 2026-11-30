@@ -95,7 +95,7 @@ class UpdatesMixin:
         win = tk.Toplevel(self)
         win.title("Update available")
         win.configure(bg=T["bg_panel"])
-        win.transient(self)
+        self._tie(win)
         win.minsize(460, 300)
         self._label(win, f"Condense {info['version']} is available", font="title", bg=T["bg_panel"]).pack(anchor="w", padx=16, pady=(14, 2))
         self._label(win, f"You have {__version__}. Your settings, tasks and transcripts are kept.", font="small",

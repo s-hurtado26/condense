@@ -57,7 +57,7 @@ class OverviewMixin:
         win = tk.Toplevel(self)
         win.title(f"Project — {proj.project_name(project)}")
         win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        win.transient(self)
+        self._tie(win)
         top = tk.Frame(win, bg=T["bg_panel"])
         top.pack(fill=tk.X)
         self._label(top, proj.project_name(project), font="body_bold", bg=T["bg_panel"]).pack(side=tk.LEFT)
@@ -290,7 +290,7 @@ class OverviewMixin:
         win = tk.Toplevel(self)
         win.title("Set attribute")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, f"For {len(paths)} transcript(s)", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=2, sticky="w")
         v_name = tk.StringVar(value=defs[0]["name"] if defs else "")
         v_val = tk.StringVar(value="")
@@ -344,7 +344,7 @@ class OverviewMixin:
         win = tk.Toplevel(self)
         win.title("Attributes")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Facts about each transcript to filter and compare by — like MAXQDA's document variables. Day, "
                          "group, type and date come from the folders; add your own here (Activity, Condition, "
                          "Facilitator …), optionally with the values to choose from.", font="small", fg=T["fg_secondary"],
@@ -473,7 +473,7 @@ class OverviewMixin:
         win = tk.Toplevel(self)
         win.title("Names & pseudonyms")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Everyone in the study, from the speaker lists and transcripts. Rename throughout changes a name in "
                          "every transcript (speakers and where it is said); pseudonyms change nothing here and are used "
                          "by exports with pseudonyms.", font="small", fg=T["fg_secondary"], bg=T["bg_panel"],

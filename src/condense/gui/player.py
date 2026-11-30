@@ -102,7 +102,7 @@ class PlayerMixin:
         win = tk.Toplevel(self)
         win.title("Insert missing segment")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Add speech the transcript missed", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=3, sticky="w")
         self._label(win, "Start is where you paused. Keep listening with Esc (play/pause) and press 'End = now' when the missing part ends.",
                     font="small", fg=T["fg_dim"], bg=T["bg_panel"], wraplength=440, justify=tk.LEFT).grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 10))
@@ -538,7 +538,7 @@ class PlayerMixin:
         win = tk.Toplevel(self)
         win.title("Speakers")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Speakers in this transcript", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=4, sticky="w")
         self._label(win, "Rename by typing a new name (an existing name merges the two). Add speakers that detection missed, then assign them "
                          f"in the segment editor with the speaker chips or {EDIT_MOD_LABEL}1–{EDIT_MOD_LABEL}9.", font="small", fg=T["fg_dim"], bg=T["bg_panel"],

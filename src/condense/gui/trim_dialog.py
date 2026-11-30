@@ -51,7 +51,7 @@ class TrimDialogMixin:
         win = tk.Toplevel(self)
         win.title(f"Trim before transcribing — {video.name}")
         win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Mark the parts to leave out (setup, breaks …). They are skipped before transcribing.", font="small",
                     fg=T["fg_secondary"], bg=T["bg_panel"]).pack(anchor="w")
         respect = self.__dict__.get("var_respect_llc")

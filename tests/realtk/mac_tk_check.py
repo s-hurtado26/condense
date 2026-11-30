@@ -94,6 +94,22 @@ if has_pad:
 for k, (moved, ys) in results.items():
     print(f"  scroll {k:<22} {'moved' if moved else 'DID NOT MOVE'} {ys}", flush=True)
 failed = [k for k, (moved, _ys) in results.items() if not moved]
+# on the Mac no window is tied to the main one (a tied window can't go to another screen); the Window menu lists them
+before = set(str(w) for w in app.winfo_children())
+app._memory_dialog()
+pump(app, 0.6)
+new = [w for w in app.winfo_children() if str(w) not in before and w.winfo_class() == "Toplevel"]
+assert new, "no dialog opened"
+tied = str(new[0].wm_transient())
+print(f"  a dialog tied to: {tied or '(nothing: free to go to any screen)'}", flush=True)
+if tied:
+    failed.append("a dialog is tied to the main window (transient)")
+menubar = app.nametowidget(app.cget("menu"))
+has_window_menu = any(str(c).endswith(".window") for c in menubar.winfo_children())
+print(f"  Window menu: {'yes' if has_window_menu else 'NO'}", flush=True)
+if not has_window_menu:
+    failed.append("no Window menu")
+new[0].destroy()
 shot = os.environ.get("CONDENSE_SHOT")
 if shot and sys.platform == "darwin":
     app.lift()
