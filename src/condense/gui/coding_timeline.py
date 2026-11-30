@@ -4,8 +4,11 @@ Rows, top to bottom: a time ruler, frames of the video, who speaks (and the epis
 per code — the codes shown on the timeline (codebook: right-click ▸ Show on timeline), or, while none are chosen, the
 codes used in view. Time codings are outlined bars, codings of words solid ones.
 
-Zoom: the buttons (whole recording, this episode, 10 or 2 minutes around the playhead), the mouse wheel (at the
-mouse), Shift+wheel or dragging the ruler to move along. Click to jump there.
+Zoom: the buttons (whole recording, this episode, this workshop section — ◀ ▶ to the one before or after —, 10 or 2
+minutes around the playhead), the mouse wheel (at the mouse), Shift+wheel or dragging the ruler to move along. Click to
+jump there. The workshop sections (Project ▸ Workshop Sections…) run as a thin band under the ruler — click a name to
+zoom to it — with a faint line through the lanes where each starts; above the timeline, a strip of the whole session
+shows them and the part in view (click or drag it to move there).
 
 Coding by time: drag across the lanes (or press I and O at the playhead) to mark a range, then code it like words:
 Return for the selected code, 1–9 for the recent ones, N for a new code. Drag a bar's edge to change it; right-click
@@ -15,10 +18,14 @@ While the video plays, 1–9 with nothing marked starts a coding at the playhead
 import bisect
 
 from condense.core import coding as cod
+from condense.core import project as proj
+from condense.core import sections as seclib
 from condense.gui._common import *  # noqa: F401,F403
 
 LABEL_W = 128         # the lane names
 RULER_H = 18
+SECTIONS_H = 15       # the workshop sections: a thin band under the ruler, with their names
+OVERVIEW_H = 12       # the whole session above the timeline (its sections, and the part shown)
 FRAMES_H = 40
 SPEAKERS_H = 12
 LANE_H = 17
@@ -58,11 +65,16 @@ class CodingTimelineMixin:
         # the zoom: one switch, the current zoom lighter
         zoom = tk.Frame(bar, bg=T["bg_panel"])
         self.cdt_zoom_btns = {}
-        for label, kind in (("Whole", "whole"), ("Episode", "episode"), ("10 min", "600"), ("2 min", "120")):
+        for label, kind in (("Whole", "whole"), ("Episode", "episode"), ("Section", "section"), ("10 min", "600"), ("2 min", "120")):
             b = ttk.Button(zoom, text=label, style=rounded.style_for(zoom, "Seg"), command=lambda k=kind: self._cdt_zoom(k), takefocus=0)
             b.pack(side=tk.LEFT)
             self.cdt_zoom_btns[kind] = b
         bar.add(zoom)
+        self.btn_cdt_sec_prev = self._tool(bar, "◀", lambda: self._cdt_step_section(-1))
+        self.btn_cdt_sec_next = self._tool(bar, "▶", lambda: self._cdt_step_section(+1))
+        for b, tip in ((self.btn_cdt_sec_prev, "The workshop section before"), (self.btn_cdt_sec_next, "The workshop section after")):
+            Tooltip(b, tip, font=self.f["small"])
+            bar.add(b)
         bar.add(self._separator(bar))
         self.btn_cdt_play = self._tool(bar, "▶", self._cdt_play_mark)
         self.btn_cdt_loop = self._tool(bar, "⟳", self._cdt_toggle_loop)
@@ -75,6 +87,14 @@ class CodingTimelineMixin:
         bar.add(self.lbl_cdt_mark)
         self.lbl_cdt_hint = self._label(bar, "", font="small", fg=T["fg_dim"], bg=T["bg_panel"])
         bar.add(self.lbl_cdt_hint)
+        # the whole session: its sections and the part shown (only while there are sections, or a part is shown)
+        ov = tk.Canvas(parent, height=OVERVIEW_H, bg=T["bg_panel"], highlightthickness=0, bd=0, cursor="hand2")
+        self.cdt_overview = ov
+        self.cdt["overview_shown"] = False
+        ov.bind("<Button-1>", self._cdt_overview_press)
+        ov.bind("<B1-Motion>", self._cdt_overview_press)
+        ov.bind("<Configure>", lambda e: self._cdt_draw_overview())
+        Tooltip(ov, lambda: "The whole session: click or drag to move the timeline there.", font=self.f["small"])
         cv = tk.Canvas(parent, height=RULER_H + SPEAKERS_H + LANE_H * 2 + 8, bg=T["bg_input"], highlightthickness=0, bd=0,
                        cursor="crosshair", takefocus=1)
         cv.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
@@ -146,8 +166,111 @@ class CodingTimelineMixin:
                 return None
             pad = max(2.0, (ep["end"] - ep["start"]) * 0.02)
             return self._cdt_set_view(ep["start"] - pad, ep["end"] + pad, zoom="episode")
+        if kind == "section":
+            mark = self._cdt_mark()
+            at = mark[0] if mark else pos
+            secs = self._cdt_sections()
+            sec = seclib.at(secs, at) or next((s for s in secs if s["start"] > at), None) or (secs[-1] if secs else None)
+            if sec is None:
+                self.lbl_status.config(text="No workshop sections for this recording — set its day's agenda in Project ▸ Workshop Sections….")
+                return None
+            return self._cdt_zoom_to_section(sec)
         span = float(kind)
         return self._cdt_set_view(pos - span * 0.25, pos + span * 0.75, zoom=kind)
+
+    # ================================================================== workshop sections
+    def _cdt_sections(self) -> List[Dict]:
+        """This recording's workshop sections (its day's agenda, shifted or its own), read again only when the project
+        file changed."""
+        doc = self.active_doc
+        project = self._cd_project() if doc is not None else None
+        if doc is None or project is None:
+            return []
+        try:
+            stamp = (Path(project) / proj.PROJECT_FILE).stat().st_mtime_ns
+        except OSError:
+            return []
+        key = (str(doc.path), str(project), stamp)
+        hit = self.cdt.get("sec_cache")
+        if hit and hit[0] == key:
+            return hit[1]
+        try:
+            settings = proj.project_settings(project)
+            clip = bool((doc.data.get("provenance") or {}).get("episode_of"))
+            role = "interview" if clip else proj.role_for(project, Path(doc.path), settings)
+            secs = seclib.for_transcript(project, Path(doc.path), None, role)
+        except Exception:  # noqa: BLE001
+            secs = []
+        self.cdt["sec_cache"] = (key, secs)
+        return secs
+
+    def _cdt_zoom_to_section(self, sec: Dict):
+        pad = max(2.0, (sec["end"] - sec["start"]) * 0.02)
+        self.cdt["section"] = sec["name"]
+        view = self._cdt_set_view(sec["start"] - pad, sec["end"] + pad, zoom="section")
+        self.lbl_status.config(text=f"{sec['name']}: {short_ts(sec['start'])[:-2]} – {short_ts(sec['end'])[:-2]}")
+        return view
+
+    def _cdt_step_section(self, d: int):
+        """Zoom to the section before or after the one in view (or at the playhead)."""
+        secs = self._cdt_sections()
+        if not secs:
+            self.lbl_status.config(text="No workshop sections for this recording — set its day's agenda in Project ▸ Workshop Sections….")
+            return None
+        a, b = self._cdt_view()
+        mid = (a + b) / 2 if self.cdt.get("zoom") == "section" else self._current_pos()
+        cur = next((k for k, s in enumerate(secs) if s["start"] <= mid < s["end"]), None)
+        if cur is None:
+            cur = next((k for k, s in enumerate(secs) if s["start"] > mid), len(secs)) - (1 if d > 0 else 0)
+            k = cur + (1 if d > 0 else 0) if d > 0 else cur
+        else:
+            k = cur + d
+        k = max(0, min(len(secs) - 1, k))
+        return self._cdt_zoom_to_section(secs[k])
+
+    def _cdt_overview_press(self, event):
+        """Click or drag in the overview strip: the part in view moves there (it keeps its length)."""
+        w = max(1, int(self.cdt_overview.winfo_width()) - LABEL_W)
+        dur = self._cdt_duration()
+        t = max(0.0, min(dur, (event.x - LABEL_W) / w * dur))
+        a, b = self._cdt_view()
+        span = b - a if self.cdt.get("view") is not None else min(dur, 600.0)
+        zoom = self.cdt.get("zoom") if self.cdt.get("view") is not None else None
+        return self._cdt_set_view(t - span / 2, t + span / 2, zoom=zoom if zoom not in ("section", "episode") else None)
+
+    def _cdt_draw_overview(self):
+        ov = self.__dict__.get("cdt_overview")
+        if ov is None:
+            return
+        secs = self._cdt_sections() if self.active_doc is not None else []
+        want = self.active_doc is not None and (bool(secs) or self.cdt.get("view") is not None)
+        if want != self.cdt.get("overview_shown"):
+            self.cdt["overview_shown"] = want
+            if want:
+                ov.pack(fill=tk.X, pady=(2, 0), before=self.cd_timeline)
+            else:
+                ov.pack_forget()
+        if not want:
+            return
+        T = THEME
+        ov.delete("all")
+        w = int(ov.winfo_width())
+        dur = self._cdt_duration()
+        x0, x1 = LABEL_W, max(LABEL_W + 10, w - 8)
+        X = lambda t: x0 + (x1 - x0) * max(0.0, min(dur, t)) / dur
+        ov.create_text(6, OVERVIEW_H / 2, anchor="w", text="Session", fill=T["fg_dim"], font=self.f["small"])
+        ov.create_rectangle(x0, 2, x1, OVERVIEW_H - 2, fill=T["bg_input"], outline="")
+        for s in secs:
+            ov.create_rectangle(X(s["start"]), 2, max(X(s["start"]) + 1, X(s["end"])), OVERVIEW_H - 2,
+                                fill=self._dim(s["color"], 0.55), outline="")
+        if self.cdt.get("view") is not None:
+            a, b = self._cdt_view()
+            ov.create_rectangle(X(a), 1, max(X(a) + 3, X(b)), OVERVIEW_H - 1, outline=T["fg_primary"], width=1)
+        try:
+            px = X(self._current_pos())
+            self.cdt["ov_playhead"] = (ov.create_line(px, 0, px, OVERVIEW_H, fill="#f87171", width=2), x0, x1, dur)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _cdt_zoom_at(self, t: float, factor: float):
         """Zoom in (factor < 1) or out around time t, which stays under the mouse."""
@@ -235,6 +358,9 @@ class CodingTimelineMixin:
         y = 0
         rows = {"ruler": (0, RULER_H)}
         y = RULER_H
+        if self.cdt.get("has_sections"):
+            rows["sections"] = (y, y + SECTIONS_H)
+            y += SECTIONS_H
         if self._cdt_has_video():
             rows["frames"] = (y + 2, y + 2 + FRAMES_H)
             y += FRAMES_H + 4
@@ -269,6 +395,8 @@ class CodingTimelineMixin:
             resolved = cod.resolve(doc)         # e.g. after editing in the Transcript tab: where they are now
         lanes = self._cdt_lane_codes(resolved)
         self.cdt["lanes"] = lanes
+        secs = self._cdt_sections()
+        self.cdt["has_sections"] = bool(secs)
         rows = self._cdt_rows(len(lanes))
         self.cdt["rows"] = rows
         items: List[Tuple] = []
@@ -276,6 +404,13 @@ class CodingTimelineMixin:
             if ep["end"] >= a and ep["start"] <= b:
                 items.append(("episode", max(x0p, X(ep["start"])), min(x1p, max(X(ep["start"]) + 2, X(ep["end"]))),
                               self._episode_color(ep["type"]), bool(ep.get("approx"))))
+        sec_hits = []
+        for s in secs:                          # workshop sections: a band under the ruler, a line where each starts
+            if s["end"] >= a and s["start"] <= b:
+                sx0, sx1 = max(x0p, X(s["start"])), min(x1p, max(X(s["start"]) + 2, X(s["end"])))
+                items.append(("section", sx0, sx1, s["color"], s["name"], s["start"] >= a))
+                sec_hits.append((sx0, sx1, s))
+        self.cdt["section_hits"] = sec_hits
         for s0, s1 in doc.cuts:                 # cut parts: hatched over everything
             if s1 >= a and s0 <= b:
                 items.append(("cut", max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1)))))
@@ -379,6 +514,17 @@ class CodingTimelineMixin:
                 approx = len(it) > 4 and it[4]
                 cv.create_rectangle(it[1], RULER_H, it[2], height, fill=self._dim(it[3], 0.10 if approx else 0.16), outline="")
                 cv.create_rectangle(it[1], RULER_H, it[2], RULER_H + 2, fill=self._dim(it[3], 0.6) if approx else it[3], outline="")
+            elif kind == "section":
+                y0, y1 = rows["sections"]
+                _k, sx0, sx1, col, name, starts_here = it
+                cv.create_rectangle(sx0, y0 + 1, sx1, y0 + 5, fill=col, outline="")
+                if starts_here and sx0 > x0p + 1:  # a faint line through every lane where it starts
+                    cv.create_line(sx0, RULER_H, sx0, height, fill=self._dim("#e6e9f0", 0.28))
+                label, room = name, sx1 - sx0 - 6
+                while label and len(label) * 6.2 > room:
+                    label = label[:-2] + "…" if len(label) > 3 else ""
+                if label:
+                    cv.create_text(sx0 + 3, y0 + 6, anchor="nw", text=label, fill=self._dim(col, 0.85), font=f["small"])
             elif kind == "cut":
                 cv.create_rectangle(it[1], RULER_H, it[2], height, fill="#000000", stipple="gray50", outline="#f59e0b")
             elif kind == "checked":
@@ -424,6 +570,8 @@ class CodingTimelineMixin:
         if "frames" in rows:
             cv.create_text(6, (rows["frames"][0] + rows["frames"][1]) / 2, anchor="w", text="Video", fill=T["fg_dim"], font=f["small"])
         cv.create_text(6, (rows["speakers"][0] + rows["speakers"][1]) / 2, anchor="w", text="Speakers", fill=T["fg_dim"], font=f["small"])
+        if "sections" in rows:
+            cv.create_text(6, (rows["sections"][0] + rows["sections"][1]) / 2, anchor="w", text="Sections", fill=T["fg_dim"], font=f["small"])
         drag = self.cdt.get("drag") or {}
         if drag.get("mode") == "edge" and drag.get("t") is not None:
             x = self._cdt_x(drag["t"])
@@ -438,6 +586,7 @@ class CodingTimelineMixin:
         self.lbl_cdt_hint.config(text="" if mode == "chosen" or not self.cdt.get("lanes") else "Lanes: codes used here")
         if request_frames:
             self._cdt_request_frames()
+        self._cdt_draw_overview()
         return items
 
     def _tl_keep(self) -> int:
@@ -475,6 +624,14 @@ class CodingTimelineMixin:
         x = self._cdt_x(pos) if a <= pos <= b else -10
         h = (self.cdt.get("rows") or {}).get("bottom", (0, 60))[1]
         cv.coords(ph, x, 0, x, h)
+        oph = self.cdt.get("ov_playhead")
+        if oph and self.cdt.get("overview_shown"):
+            item, x0, x1, dur = oph
+            ox = x0 + (x1 - x0) * max(0.0, min(dur, pos)) / max(dur, 1e-6)
+            try:
+                self.cdt_overview.coords(item, ox, 0, ox, OVERVIEW_H)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _cdt_tick(self, pos: float):
         """While playing: the playhead, a zoomed view that follows it, running codings, the loop."""
@@ -729,6 +886,13 @@ class CodingTimelineMixin:
         if event.y < RULER_H and not whole:
             self.cdt["drag"] = {"mode": "pan", "x": event.x, "view": self._cdt_view(), "moved": False}
             return "pan"
+        srow = (self.cdt.get("rows") or {}).get("sections")
+        if srow and srow[0] <= event.y < srow[1] and event.x >= LABEL_W:
+            sec = next((s for x0, x1, s in self.cdt.get("section_hits") or [] if x0 <= event.x <= x1), None)
+            if sec is not None:
+                self.cdt["drag"] = None
+                self._cdt_zoom_to_section(sec)
+                return "section"
         hit = self._cdt_hit(event.x, event.y) if event.x >= LABEL_W else None
         if hit and hit[2]:
             self.cdt["drag"] = {"mode": "edge", "kid": hit[0], "edge": hit[2], "t": None}
@@ -824,6 +988,14 @@ class CodingTimelineMixin:
         return t
 
     def _cdt_double(self, event):
+        srow = (self.cdt.get("rows") or {}).get("sections")
+        if srow and srow[0] <= event.y < srow[1]:  # a section's name: play from its start
+            sec = next((s for x0, x1, s in self.cdt.get("section_hits") or [] if x0 <= event.x <= x1), None)
+            if sec is not None:
+                self._cdt_jump(sec["start"])
+                if not self.playing:
+                    self._player_start(sec["start"])
+                return "play"
         hit = self._cdt_hit(event.x, event.y)
         if hit:
             return self._cd_play_coding(hit[0])
