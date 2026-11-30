@@ -255,7 +255,7 @@ class ReviewMarksMixin:
         win = tk.Toplevel(self)
         win.title("Who is who?")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Speaker detection labels voices SPEAKER_00, SPEAKER_01 … Listen to each and choose who it is: all of "
                          "its segments get that name. Two labels can get the same name (the same person split in two). "
                          f"One undo step ({kbd('⌘Z')}).", font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=620,

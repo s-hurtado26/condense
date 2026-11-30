@@ -133,7 +133,7 @@ class MemoryMixin:
         win = tk.Toplevel(self)
         win.title("Memory")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         head = self._label(win, "", font="body_bold", bg=T["bg_panel"], justify=tk.LEFT)
         head.pack(anchor="w")
         body = self._label(win, "", font="mono_small", fg=T["fg_secondary"], bg=T["bg_panel"], justify=tk.LEFT)

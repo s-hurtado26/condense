@@ -198,7 +198,7 @@ class NavigationMixin:
         win = tk.Toplevel(self)
         win.title("Keyboard shortcuts")
         win.configure(bg=T["bg_panel"])
-        win.transient(self)
+        self._tie(win)
         tk.Label(win, text=text, font=self.f["mono_small"], justify=tk.LEFT, anchor="w", bg=T["bg_panel"], fg=T["fg_primary"],
                  padx=18, pady=14).pack(fill=tk.BOTH, expand=True)
         win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])

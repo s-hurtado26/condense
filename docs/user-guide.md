@@ -428,8 +428,16 @@ Pages, LibreOffice and Google Docs.
 *Break*, *Risks intro* … — with times from the start of the recording. Set them once for a day and every group of that
 day follows them. A group whose recording started later or earlier is **shifted** (e.g. `+4:00`); one that ran
 differently gets **its own times**; *no sections* leaves one out. Interview clips have none unless you choose. *Copy
-from…* reuses another day's agenda. Each section name keeps its colour on every day. Sections are separate from
+from…* reuses another day's agenda. Each section name keeps its colour on every day; click its square to choose
+another (ten colours, or *Other…* for any). Sections are separate from
 episodes: episodes mark moments such as interviews, sections the structure of the whole session.
+
+On the **timeline** (under the Transcript tab), the sections run as a thin band under the time ruler, with a faint
+line through the lanes where each starts: click a name to zoom to it, double-click to play from its start. **Section**
+(beside *Whole*, *Episode* …) zooms to the section at the playhead, and **‹ ›** to the one before or after. Above the
+timeline, a strip shows the whole session with its sections and the part in view: click or drag in it to go there.
+
+![Workshop sections on the timeline](images/timeline-sections.png)
 
 ![Workshop sections](images/sections.png)
 

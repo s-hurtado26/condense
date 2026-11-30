@@ -125,7 +125,7 @@ class ProjectMixin:
         win = tk.Toplevel(self)
         win.title("Projects")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "No project open", font="body_bold", bg=T["bg_panel"]).pack(anchor="w")
         self._label(win, INTRO, font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=460, justify=tk.LEFT).pack(anchor="w", pady=(4, 10))
         row = tk.Frame(win, bg=T["bg_panel"])
@@ -146,7 +146,7 @@ class ProjectMixin:
         win = tk.Toplevel(self)
         win.title("New project")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "New project", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=3, sticky="w")
         self._label(win, "Choose the study's folder — the one that holds, or will hold, its sessions. Transcripts already in "
                          "it or its subfolders become part of the project; nothing is moved. To start an empty folder, "
@@ -269,7 +269,7 @@ class ProjectMixin:
         win = tk.Toplevel(self)
         win.title("Speakers")
         win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Project speakers appear in every group (e.g. facilitators). Group speakers only in that group's "
                          "transcripts, on every day (its children). Number keys: the project's first, then the group's.",
                     font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=420, justify=tk.LEFT).pack(anchor="w")
@@ -391,7 +391,7 @@ class ProjectMixin:
         win = tk.Toplevel(self)
         win.title("Project settings")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, f"Project settings — {folder}", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=3, sticky="w")
         v_name = tk.StringVar(value=cfg["name"])
         v_preset = tk.StringVar(value=preset)
@@ -506,7 +506,7 @@ class ProjectMixin:
         win = tk.Toplevel(self)
         win.title("Tidy unsorted folders")
         win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Where the files in your …Unsorted folders belong, read from their names and the project's structure. "
                          "This is only a plan: nothing is moved unless you click Move and confirm. Every move is recorded in "
                          f"{stlib.MOVES_FILE} and can be undone here.", font="small", fg=T["fg_secondary"], bg=T["bg_panel"],

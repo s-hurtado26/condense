@@ -283,7 +283,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
                 # stays above the window it was opened from — except windows of their own (the video): on macOS a
                 # transient window can't go to another screen, it disappears when dragged there
                 if opener is not None and opener is not w and opener.winfo_exists() and not getattr(w, "condense_free", False):
-                    w.transient(opener)
+                    self._tie(w, opener)
             except Exception:
                 pass
 
@@ -683,6 +683,12 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         if not IS_MAC:
             hm.add_separator()
             hm.add_command(label=f"About Condense {__version__}", command=self._show_about)
+        if self._on_aqua():  # the Mac's own Window menu: it lists the open windows (a dialog behind the main one is a click away)
+            try:
+                wm_menu = tk.Menu(mb, name="window", tearoff=0)
+                mb.add_cascade(label="Window", menu=wm_menu)
+            except tk.TclError:
+                pass
         mb.add_cascade(label="Help", menu=hm)
         self.configure(menu=mb)
 
@@ -732,6 +738,25 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
             self.bind_all(seq, lambda e, d=d: (self._speed_step(d), "break")[-1])
 
     # ================================================================== header & footer
+    def _on_aqua(self) -> bool:
+        if "_aqua" not in self.__dict__:
+            try:
+                self._aqua = str(self.tk.call("tk", "windowingsystem")) == "aqua"
+            except Exception:  # noqa: BLE001
+                self._aqua = False
+        return self._aqua
+
+    def _tie(self, win, parent=None):
+        """Keep a window above the one it was opened from — except on the Mac, where a tied ("transient") window can't go
+        to another screen: it disappeared when dragged there. There every window is free to go anywhere, and the
+        Window menu lists them."""
+        if self._on_aqua():
+            return
+        try:
+            win.transient(parent or self)
+        except Exception:  # noqa: BLE001
+            pass
+
     def _export_items(self) -> List[Tuple]:
         """Every export, in one place (Export ▾ in the top bar and the Export menu): (label, menu-bar label, command);
         a None command is a separator."""

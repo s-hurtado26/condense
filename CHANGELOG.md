@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.34.3 — 2026-11-30
+
+- **Workshop sections on the timeline** (Transcript tab, Code and Edit mode): a thin band of the sections, with their
+  names, right under the time ruler, and a faint line through the lanes where each one starts. Click a name to zoom to
+  that section, double-click to play from its start.
+- **Section zoom** beside *Whole / Episode / 10 min / 2 min*: the section at the playhead fills the timeline; **‹ ›**
+  go to the one before or after — to work through a long session part by part.
+- **The whole session above the timeline** (when it has sections, or while you are zoomed in): a strip with the
+  sections, the part in view outlined and the playhead; click or drag in it to move there.
+- **Every window can go to another screen on the Mac** — Workshop sections, Project settings, the episodes, find,
+  re-transcribe and all other dialogs, not only the comment window: they were tied to the main window, and macOS
+  doesn't let a tied window leave its screen (it disappeared when dragged there). A dialog that goes behind the main
+  window is in the new **Window** menu. (On Windows and Linux dialogs stay above the window they came from.)
+- **Workshop sections: choose each section's colour** — click its square for ten colours or *Other…* for any; a name
+  keeps its colour on every day. New sections get the next free colour, and it no longer changes with every letter you
+  type (the preview handed out a colour to each half-typed name).
+
 ## 0.34.1 — 2026-11-30
 
 - **Translations and re-transcriptions start at once after the first:** Whisper stays loaded between re-runs instead of

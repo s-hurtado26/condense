@@ -89,7 +89,8 @@ def key_of(project: Path, path: Path) -> str:
 
 
 def color_for(data: Dict, name: str) -> str:
-    """A section's colour: the same on every day and in every group (given in the order names first appear)."""
+    """A section's colour: the one chosen for it, else the next free one of PALETTE, kept from then on — the same on
+    every day and in every group."""
     colors = data.setdefault("colors", {})
     if name not in colors:
         used = set(colors.values())
@@ -143,7 +144,8 @@ def for_transcript(project: Path, path: Path, data: Optional[Dict] = None, role:
         shift = cur["shift"] if mode == "shift" else 0.0
         rows = [{"name": r["name"], "start": max(0.0, r["start"] + shift), "end": max(0.0, r["end"] + shift)} for r in rows]
         rows = [r for r in rows if r["end"] > r["start"]]
-    return [dict(r, color=color_for(data, r["name"])) for r in rows]
+    colors = peek_colors(data, [r["name"] for r in rows])  # (looks up, never hands out: names being typed get none)
+    return [dict(r, color=colors[r["name"]]) for r in rows]
 
 
 def at(sections: Sequence[Dict], t: float) -> Optional[Dict]:

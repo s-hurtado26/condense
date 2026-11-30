@@ -70,7 +70,7 @@ class GpuCheckMixin:
         win = tk.Toplevel(self)
         win.title(title)
         win.configure(bg=T["bg_panel"])
-        win.transient(self)
+        self._tie(win)
         body = tk.Text(win, width=88, height=min(18, text.count("\n") + 3), wrap=tk.WORD, bg=T["bg_input"], fg=T["fg_primary"],
                        font=self.f["mono_small"], relief=tk.FLAT, padx=12, pady=10, highlightthickness=0)
         body.insert("1.0", text)

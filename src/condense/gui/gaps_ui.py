@@ -84,7 +84,7 @@ class GapsMixin:
         win = tk.Toplevel(self)
         win.title(f"Untranscribed stretches — {doc.base_name}")
         win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "Stretches where the recording has voices as loud as the transcribed talk, but the transcript has "
                          "nothing — what Whisper skipped. Listen to one, then re-transcribe the ones with talk you need.",
                     font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=620, justify=tk.LEFT).pack(anchor="w")

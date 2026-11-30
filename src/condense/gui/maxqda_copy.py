@@ -29,7 +29,7 @@ class MaxqdaCopyMixin:
         win = tk.Toplevel(self)
         win.title("Copy for MAXQDA")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        win.transient(self)
+        self._tie(win)
         self._label(win, "An H.264 MP4 of the recording, timed like the transcript, saved next to it as <name>_MAXQDA.mp4. "
                          "MAXQDA recommends H.264 and plays AV1 only on some computers; this copy opens everywhere. It can "
                          "be deleted after the analysis and made again at any time.", font="small", fg=T["fg_secondary"],
