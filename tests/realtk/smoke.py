@@ -435,6 +435,21 @@ def main():
         ok("↑/↓ still move between segments with the Mac's fn bit / Num Lock set")
         check_editing_loop(app, pt)
     check_scrollbars(app, pt)
+    # the transcript is read-only without state=disabled (switching that laid out all of a long transcript again):
+    # typing, pasting and inserting do nothing — Condense's own redraws still work
+    before_txt = pt.get("1.0", "end-1c")
+    pt.insert("1.0", "TYPED ")
+    pt.delete("1.0", "1.5")
+    pt.focus_force()
+    pump(app, 0.2)
+    pt.event_generate("<Key>", keysym="x")
+    pump(app, 0.2)
+    assert pt.get("1.0", "end-1c") == before_txt, "the transcript could be typed into"
+    assert str(pt.cget("state")) == "normal" and getattr(pt, "_condense_ro", False)
+    app._rerender()
+    pump(app, 0.3)
+    assert pt.get("1.0", "end-1c") == before_txt and before_txt.strip()
+    ok("the transcript text: read-only (typing and inserting do nothing) without switching its state; redraws work")
     # the footer: one slim row; a small progress bar beside the memory meter only while something runs
     foot_h = app.btn_run.master.master.winfo_height()
     assert foot_h <= 44, ("the footer is tall", foot_h)
