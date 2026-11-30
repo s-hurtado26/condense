@@ -429,23 +429,44 @@ class CodingTimelineMixin:
                 items.append(("frame", fx0, fx0 + w, round(a + (k * w + w / 2) * span, 1)))
         roster = self._roster()
         colors = {spk: SPEAKER_COLORS[i % len(SPEAKER_COLORS)] for i, spk in enumerate(roster)}
-        merged: List[List] = []
         checks: List[List] = []                 # segments marked as checked: a green bar under the speakers
+        cover: Dict[int, Dict[str, float]] = {}  # pixel column → speaker colour → how much of it they fill
+        whole: set = set()  # columns holding a whole (short) segment: shown even if it fills little of them
         for seg in doc.segments:
             s0, s1 = float(seg.get("start", 0.0)), float(seg.get("end", 0.0))
             if s1 < a or s0 > b:
                 continue
             sx0, sx1 = max(x0p, X(s0)), min(x1p, max(X(s0) + 1, X(s1)))
             col = colors.get(seg.get("speaker"), "#64748b")
-            if merged and merged[-1][3] == col and sx0 <= merged[-1][2] + 1:
-                merged[-1][2] = max(merged[-1][2], sx1)
+            fx0, fx1 = max(float(x0p), X(s0)), min(float(x1p), X(s1))
+            c0 = int(fx0)
+            if int(fx1) == c0:  # within one column (zoomed out: most segments): it shows there, at least a little
+                cell = cover.setdefault(c0, {})
+                cell[col] = cell.get(col, 0.0) + max(fx1 - fx0, 1e-3)
+                whole.add(c0)
             else:
-                merged.append(["speaker", sx0, sx1, col])
+                for c in range(c0, int(fx1) + 1):
+                    part = min(fx1, c + 1) - max(fx0, c)
+                    if part > 0:
+                        cell = cover.setdefault(c, {})
+                        cell[col] = cell.get(col, 0.0) + part
             if seg.get("checked"):
                 if checks and sx0 <= checks[-1][2] + 1:
                     checks[-1][2] = max(checks[-1][2], sx1)
                 else:
                     checks.append(["checked", sx0, sx1])
+        # one rectangle per run of pixels with the same speaker (who speaks most there), not one per segment: at a
+        # 5-hour view 2,000 segments of alternating speakers share ~900 pixels (thousands of canvas items to draw)
+        merged: List[List] = []
+        for c in sorted(cover):
+            cell = cover[c]
+            if c not in whole and sum(cell.values()) < 0.35:
+                continue  # mostly a pause between turns
+            col = max(cell, key=cell.get)
+            if merged and merged[-1][3] == col and c <= merged[-1][2]:
+                merged[-1][2] = c + 1
+            else:
+                merged.append(["speaker", c, c + 1, col])
         items += [tuple(m) for m in merged] + [tuple(c) for c in checks]
         spans = self.__dict__.get("word_spans") or []
         seen_px = set()
@@ -462,6 +483,8 @@ class CodingTimelineMixin:
             c = cb.get(cid) if cb else None
             items.append(("lane", ly0 + k * LANE_H, ly0 + (k + 1) * LANE_H, cid, c["name"] if c else "?", c["color"] if c else THEME["fg_dim"]))
         sel = self._cd.get("sel")
+        bar_end: Dict[int, int] = {}  # lane → its last bar in items
+        resolved = sorted(resolved, key=lambda r: r["start"])
         for r in resolved:
             k = lane_of.get(r["code"])
             if k is None or r.get("orphan") or r["end"] < a or r["start"] > b:
@@ -471,7 +494,14 @@ class CodingTimelineMixin:
             bx0, bx1 = max(x0p, X(r["start"])), min(x1p, max(X(r["start"]) + 3, X(r["end"])))
             y0, y1 = ly0 + k * LANE_H + 3, ly0 + (k + 1) * LANE_H - 3
             kind = "time" if r.get("kind") == "time" else "words"
-            items.append(("bar", bx0, bx1, y0, y1, col, kind, r["id"], r["id"] == sel))
+            last = bar_end.get(k)
+            if last is not None and not (r["id"] == sel) and items[last][5] == col and items[last][6] == kind \
+                    and not items[last][8] and bx0 <= items[last][2] + 1 and bx1 - bx0 < 8:
+                it = items[last]  # overlapping bars of one code, zoomed out: drawn as one (each is still clicked on its own)
+                items[last] = it[:2] + (max(it[2], bx1),) + it[3:]
+            else:
+                bar_end[k] = len(items)
+                items.append(("bar", bx0, bx1, y0, y1, col, kind, r["id"], r["id"] == sel))
             hits.append((bx0, y0, bx1, y1, r["id"], kind))
         pos = self._current_pos()
         for cid, start in (self.cdt.get("live") or {}).items():
