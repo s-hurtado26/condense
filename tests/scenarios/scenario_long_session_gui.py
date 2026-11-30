@@ -143,7 +143,7 @@ app._still_busy = False
 for k in range(30):  # holding ↓: 30 frames asked for while the first is still being decoded
     app._video_still(100.0 + k)
 assert len(grabs) == 1 and app._still_pending[1] == 129.0
-app._still_q.put((app._still_req - 29, 100.0, None))  # the first grab finishes
+app._still_q.put((app._still_req - 29, 100.0, None, ""))  # the first grab finishes
 app._video_pump()
 assert grabs == [100.0, 129.0]
 ok("video frames: one grab at a time, only the newest request waits (no pile of ffmpeg processes)")

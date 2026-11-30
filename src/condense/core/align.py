@@ -6,6 +6,7 @@ milliseconds. Works whatever tool cut the clip, also when it was re-encoded. Nee
 """
 import hashlib
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
@@ -24,7 +25,8 @@ def _decode(path: Path, start: Optional[float] = None, duration: Optional[float]
     if duration is not None:
         cmd += ["-t", f"{duration:.3f}"]
     cmd += ["-f", "s16le", "-"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    errf = tempfile.TemporaryFile()  # ffmpeg's messages: a file, not a pipe read at the end (a full pipe stalled it)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf)
     chunks, got = [], 0
     try:
         while True:
@@ -40,8 +42,10 @@ def _decode(path: Path, start: Optional[float] = None, duration: Optional[float]
                 on_progress(min(1.0, got / RATE / total))
     finally:
         proc.stdout.close()
-        err = proc.stderr.read().decode("utf-8", "replace")
         proc.wait()
+        errf.seek(0)
+        err = errf.read()[-4000:].decode("utf-8", "replace")
+        errf.close()
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg could not read {Path(path).name}: {err.strip()[-300:]}")
     return np.concatenate(chunks).astype(np.float32) / 32768.0 if chunks else np.zeros(0, np.float32)
@@ -76,7 +80,8 @@ def stream_envelope(path: Path, stop=None, on_progress: Optional[Callable[[float
     """envelope(_decode(path)) without holding the decoded sound in memory (5 hours at 8 kHz would be ~600 MB)."""
     cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(RATE),
            "-f", "s16le", "-"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    errf = tempfile.TemporaryFile()  # (see _decode)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf)
     out, rest, got = [], np.zeros(0, np.float32), 0
     try:
         while True:
@@ -97,8 +102,10 @@ def stream_envelope(path: Path, stop=None, on_progress: Optional[Callable[[float
                 on_progress(min(1.0, got / RATE / total))
     finally:
         proc.stdout.close()
-        err = proc.stderr.read().decode("utf-8", "replace")
         proc.wait()
+        errf.seek(0)
+        err = errf.read()[-4000:].decode("utf-8", "replace")
+        errf.close()
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg could not read {Path(path).name}: {err.strip()[-300:]}")
     return np.concatenate(out) if out else np.zeros(0, np.float32)

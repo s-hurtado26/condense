@@ -318,13 +318,17 @@ class VideoMixin:
         self._still_busy = True
 
         def grab():
+            err = ""
             try:
                 res = subprocess.run(cmd, capture_output=True, timeout=20)
                 import io
                 frame = read_ppm_frame(io.BytesIO(res.stdout))
-            except Exception:
-                frame = None
-            self._still_q.put((req, pos, frame))  # also when it failed: the pump starts the next one
+                if frame is None:
+                    lines = [ln for ln in res.stderr.decode("utf-8", "replace").splitlines() if ln.strip()]
+                    err = lines[-1].strip() if lines else f"ffmpeg ended with code {res.returncode}"
+            except Exception as exc:  # noqa: BLE001
+                frame, err = None, str(exc) or type(exc).__name__
+            self._still_q.put((req, pos, frame, err))  # also when it failed: the pump starts the next one
 
         threading.Thread(target=grab, daemon=True).start()
 
@@ -363,6 +367,13 @@ class VideoMixin:
         scr.label.configure(image="", text="The linked video has no picture for this moment.")
         scr.caption.configure(text="")
         self._set_link_button(False)
+
+    def _show_no_picture_why(self, err: str):
+        media = self.__dict__.get("_video_caption_media")
+        scr = self._video_target()
+        scr.label.configure(image="", text=f"ffmpeg could not show a picture from {media.name if media else 'the video'}:"
+                                           f"\n{err[:300]}")
+        scr.caption.configure(text="")
 
     def _show_frame(self, pos: float, frame: Tuple[int, int, bytes]):
         w, h, data = frame
@@ -408,12 +419,14 @@ class VideoMixin:
                     self._show_frame(latest[1], latest[2])
             while True:
                 try:
-                    req, pos, frame = self._still_q.get_nowait()
+                    req, pos, frame, err = self._still_q.get_nowait()
                 except queue.Empty:
                     break
                 self._still_busy = False
                 if frame is not None and req == self._still_req and not (self.playing and self._video_proc is not None):
                     self._show_frame(pos, frame)
+                elif frame is None and err and req == self._still_req and self._video_img is None:
+                    self._show_no_picture_why(err)  # (it stayed black without a word)
             pending = self.__dict__.get("_still_pending")
             if pending is not None and not self._still_busy:
                 self._still_pending = None
@@ -478,8 +491,20 @@ class VideoMixin:
         if doc is None:
             self.lbl_status.config(text="Open a transcript first.")
             return
-        if self._video_linking:
-            return
+        if self._video_linking:  # (it said nothing, and looked broken: a 5-hour video takes minutes to line up)
+            run = self.__dict__.get("_video_link_run") or {}
+            done = run.get("progress")
+            name = run.get("video").name if run.get("video") else "the video"
+            if not messagebox.askyesno(
+                    "Link a video", f"Still lining up {name} with the transcript by its sound"
+                    f"{f' ({done:.0%} read)' if done else ''}.\n\nStop it, to link another video?", parent=self):
+                return
+            if run.get("stop") is not None:
+                run["stop"].set()
+            self._video_linking = False
+            self.lbl_status.config(text="Lining up stopped.")
+            if path is None:
+                return
         if path is None:
             path = self._ask_open_file("Video for this transcript", self._link_video_start_dir(), MEDIA_FILETYPES)
             if not path:
@@ -504,16 +529,24 @@ class VideoMixin:
         except Exception:
             transcript_dur = self._duration()
         result: Dict = {}
+        run = self._video_link_run = {"video": video, "stop": threading.Event(), "progress": None}
 
         def work():
             try:
                 result["link"] = videolink.find_link(audio, video, transcript_dur, info["duration"], doc.data.get("provenance"),
-                                                     cache_dir=APP_SUPPORT_DIR / "cache" / "audio")
+                                                     stop=run["stop"], cache_dir=APP_SUPPORT_DIR / "cache" / "audio",
+                                                     on_progress=lambda f: run.__setitem__("progress", f))
+            except InterruptedError:
+                result["stopped"] = True
             except Exception as exc:
-                result["error"] = str(exc)
+                result["error"] = str(exc) or type(exc).__name__
 
         def finish():
+            if self.__dict__.get("_video_link_run") is not run:
+                return  # stopped (another video is being linked now)
             self._video_linking = False
+            if "stopped" in result:
+                return
             if self.active_doc is not doc:
                 self.lbl_status.config(text="Linking stopped: another transcript was opened. Link the video again there.")
                 return
@@ -533,17 +566,22 @@ class VideoMixin:
                 self.lbl_status.config(text="No video linked.")
 
         self._video_linking = True
-        self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound (a few seconds per hour)…")
+        self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound — long videos take a minute or more…")
         if wait:
             work()
             finish()
             return
 
         def poll():
-            if "link" in result or "error" in result:
+            if result:
                 finish()
-            else:
-                self.after(200, poll)
+                return
+            if self.__dict__.get("_video_link_run") is not run:
+                return
+            done = run.get("progress")
+            if done:
+                self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound… {done:.0%}")
+            self.after(200, poll)
 
         threading.Thread(target=work, daemon=True).start()
         self.after(200, poll)

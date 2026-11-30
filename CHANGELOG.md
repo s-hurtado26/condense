@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.35.3 — 2026-11-30
+
+- **Linking a video no longer gets stuck.** Lining a video up by its sound could wait forever when ffmpeg wrote many
+  warnings while reading it. The video was then never linked (sound but no picture), and *Link a video…* did nothing
+  until the project was opened again.
+- **While a video is being lined up**, the status line shows how far it has got, and clicking *Link a video…* again
+  asks whether to stop it (it said nothing before). A 5-hour video takes a minute or more.
+- **When ffmpeg can't show a picture**, the video column says why instead of staying black.
+
 ## 0.35.2 — 2026-11-30
 
 Faster with long sessions (measured on a 5-hour session: 2,284 segments, 40,000 words, 600 codings, 20 episodes,

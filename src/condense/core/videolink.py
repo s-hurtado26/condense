@@ -91,9 +91,10 @@ def match_losslesscut(transcript_audio: Path, video: Path, segments: Sequence[Se
             "confident": bool(scores) and len(found) * 2 >= len(scores) and len(found) >= 1}
 
 
-def _whole(session_path: Path, clip_path: Path, clip_len: float, stop=None, cache_dir=None, session_dur=None) -> Dict:
+def _whole(session_path: Path, clip_path: Path, clip_len: float, stop=None, cache_dir=None, session_dur=None,
+           on_progress=None) -> Dict:
     """Where clip_path starts inside session_path (envelope search on the first two minutes, then sample-exact)."""
-    session = align.SessionAudio(session_path, cache_dir=cache_dir, stop=stop, duration=session_dur)
+    session = align.SessionAudio(session_path, cache_dir=cache_dir, stop=stop, duration=session_dur, on_progress=on_progress)
     head = align._decode(clip_path, duration=WHOLE_PROBE_S, stop=stop)
     probe = align.envelope(head)
     if len(probe) < 300:
@@ -112,14 +113,15 @@ def _whole(session_path: Path, clip_path: Path, clip_len: float, stop=None, cach
             "confident": score >= 0.8 and score - second >= 0.15, "clip_length": clip_len}
 
 
-def match_whole(transcript_audio: Path, video: Path, transcript_dur: float, video_dur: float, stop=None, cache_dir=None) -> Dict:
+def match_whole(transcript_audio: Path, video: Path, transcript_dur: float, video_dur: float, stop=None, cache_dir=None,
+                on_progress=None) -> Dict:
     """One offset: the transcript's sound is part of the video (camera started earlier), the video is part of the
     transcript (camera started later), or both are the same recording."""
     if video_dur >= transcript_dur - 1.0:
-        r = _whole(video, transcript_audio, transcript_dur, stop, cache_dir, video_dur)
+        r = _whole(video, transcript_audio, transcript_dur, stop, cache_dir, video_dur, on_progress)
         pieces = [[0.0, r["start"], round(transcript_dur, 3)]]
     else:
-        r = _whole(transcript_audio, video, video_dur, stop, cache_dir, transcript_dur)
+        r = _whole(transcript_audio, video, video_dur, stop, cache_dir, transcript_dur, on_progress)
         pieces = [[r["start"], 0.0, round(video_dur, 3)]]
     return {"pieces": pieces, "method": "matched by sound", "score": r["score"], "margin": r["margin"],
             "confident": r["confident"]}
@@ -136,7 +138,8 @@ def losslesscut_segments(provenance: Optional[Dict]) -> Optional[List[List[float
 
 
 def find_link(transcript_audio: Path, video: Path, transcript_dur: float, video_dur: float, provenance: Optional[Dict] = None,
-              stop=None, cache_dir=None, on_status: Optional[Callable[[str], None]] = None) -> Dict:
+              stop=None, cache_dir=None, on_status: Optional[Callable[[str], None]] = None,
+              on_progress: Optional[Callable[[float], None]] = None) -> Dict:
     """How `video` lines up with the transcript. Returns {"pieces", "method", "score", "confident"}; pieces is None when
     the video is on the transcript's timeline already."""
     status = on_status or (lambda s: None)
@@ -147,7 +150,7 @@ def find_link(transcript_audio: Path, video: Path, transcript_dur: float, video_
         if r["confident"]:
             return r
     status(f"Comparing the sound of {Path(video).name} with the transcript's…")
-    r = match_whole(transcript_audio, video, transcript_dur, video_dur, stop, cache_dir)
+    r = match_whole(transcript_audio, video, transcript_dur, video_dur, stop, cache_dir, on_progress)
     if r["confident"] and is_same_timeline(r["pieces"], tolerance=0.1):
         r = dict(r, pieces=None, method="same timeline (checked by sound)")
     return r

@@ -170,4 +170,49 @@ ff("-i", play, "-c", "copy", audio_only)
 app._link_video_dialog(str(audio_only), wait=True)
 assert errs and "has no picture" in errs[0][1]
 ok("an audio file is refused (no picture)")
+
+print("[7] a long line-up: clicking Link a video… again says it's still running and offers to stop it")
+real_find = vl.find_link
+started, stopped = threading.Event(), []
+
+def slow_find(*a, stop=None, on_progress=None, **k):
+    started.set()
+    on_progress(0.4)
+    while not stop.is_set():
+        time.sleep(0.02)
+    stopped.append(True)
+    raise InterruptedError("Cancelled.")
+vl.find_link = slow_find
+asked = []
+stub_tk2.mb.askyesno = lambda *a, **k: asked.append(a) or False
+app._link_video_dialog(str(late))               # (in the background, as when you click it)
+assert started.wait(5) and app._video_linking
+app._link_video_dialog()                         # clicked again: was silently nothing
+assert asked and "Still lining up late camera.mp4" in asked[-1][1] and "40%" in asked[-1][1], asked
+assert app._video_linking and not stopped        # "No": it goes on
+stub_tk2.mb.askyesno = lambda *a, **k: asked.append(a) or True
+vl.find_link = real_find
+app._link_video_dialog(str(same), wait=True)     # "Yes": stopped, and the other video linked
+deadline = time.time() + 5
+while not stopped and time.time() < deadline:
+    time.sleep(0.02)
+assert stopped and not app._video_linking and app._video_media() == same.resolve(), (stopped, app._video_media())
+ok("still running: says so (40% read) and offers to stop; stopping links the next video")
+
+print("[8] an ffmpeg that writes a lot of messages doesn't stall the line-up")
+from condense.core import align
+fake = W / "chatty"; fake.mkdir()
+(fake / "ffmpeg").write_text("#!/usr/bin/env python3\nimport sys\n"
+                              "sys.stderr.write(('[aac] invalid data, concealing\\n') * 20000); sys.stderr.flush()\n"
+                              "sys.stdout.buffer.write(bytes(8000 * 2 * 5)); sys.stdout.flush()\n")
+(fake / "ffmpeg").chmod(0o755)
+old_path = os.environ["PATH"]
+os.environ["PATH"] = f"{fake}{os.pathsep}{old_path}"
+got = {}
+th = threading.Thread(target=lambda: got.update(x=align._decode(play), e=align.stream_envelope(play)), daemon=True)
+th.start(); th.join(20)
+os.environ["PATH"] = old_path
+assert not th.is_alive(), "the line-up stalled on ffmpeg's messages"
+assert len(got["x"]) == 8000 * 5 and len(got["e"]) > 0, {k: len(v) for k, v in got.items()}
+ok("600 KB of ffmpeg messages: read to the end (it waited forever when the message pipe was full)")
 print("\nALL TESTS PASSED")
