@@ -59,6 +59,26 @@ class RTFConfidenceWriter:
         sep = "," if srt_style else "."
         return f"{hrs:02d}:{mins:02d}:{secs:02d}{sep}{millis:03d}"
 
+    _CI_CACHE: Dict[int, Tuple] = {}
+
+    @classmethod
+    def _segment_ci(cls, words: List[Dict], probs: List[float]) -> Tuple[float, float, float, float]:
+        """A segment's confidence, kept until its words change: the editor redraws a 5-hour transcript after every
+        change (a speaker, say) and worked these out again for all 2 000+ segments (~0.5 s). Keyed by the words list
+        itself (kept alive in the cache, so its id can't be reused) and what it holds."""
+        if not words:
+            return cls.compute_confidence_interval(probs)
+        key = id(words)
+        sig = (len(words), probs[0], probs[-1], math.fsum(probs))
+        hit = cls._CI_CACHE.get(key)
+        if hit is not None and hit[0] is words and hit[1] == sig:
+            return hit[2]
+        ci = cls.compute_confidence_interval(probs)
+        if len(cls._CI_CACHE) > 200_000:
+            cls._CI_CACHE.clear()
+        cls._CI_CACHE[key] = (words, sig, ci)
+        return ci
+
     @staticmethod
     def compute_confidence_interval(probs: List[float]) -> Tuple[float, float, float, float]:
         clean = [max(0.0, min(1.0, float(p))) for p in probs if p is not None]
@@ -197,7 +217,7 @@ class RTFConfidenceWriter:
                     "text": (seg.get("text") or "").strip(),
                     "speaker": seg.get("speaker"),
                     "words": words,
-                    "ci": cls.compute_confidence_interval(seg_probs),
+                    "ci": cls._segment_ci(words, seg_probs),
                 }
             )
 
