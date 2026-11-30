@@ -7,6 +7,7 @@ Run: PYTHONPATH=src:tests/realtk python tests/realtk/perf_long.py   (Linux: unde
 import json
 import os
 import random
+import re
 import statistics
 import subprocess
 import sys
@@ -83,6 +84,12 @@ def profiled(app, label, fn, top=14):
         st.sort_stats("cumulative").print_stats(r"condense|tkinter", top)
         lines = [ln for ln in buf.getvalue().splitlines() if ln.strip() and ("condense" in ln or "tkinter" in ln)]
         for ln in lines[:top]:
+            print("      " + ln.strip()[:150], flush=True)
+        buf = io.StringIO()  # and what took the time itself (Tk's drawing, json, the file …)
+        pstats.Stats(pr, stream=buf).sort_stats("tottime").print_stats(8)
+        own = [ln for ln in buf.getvalue().splitlines() if re.match(r"\s+\d", ln)]
+        print("      — by own time:", flush=True)
+        for ln in own[:8]:
             print("      " + ln.strip()[:150], flush=True)
     return out
 
@@ -252,6 +259,13 @@ def main():
     timed(app, "timeline: whole recording", lambda: app._cdt_zoom("whole"))
     profiled(app, "scroll the coded text (page down ×10)", lambda: [t.yview_scroll(1, "pages") or app.update() for _ in range(10)])
     profiled(app, "scroll the coded text (wheel ×40)", lambda: [t.yview_scroll(3, "units") or app.update() for _ in range(40)])
+    for k in ("episodes", "codes", "comments"):
+        app.var_cd_show[k].set(False)
+    pump(app, 0.3)
+    profiled(app, "  the same, Show ▾ all off (no tint, no lines)", lambda: [t.yview_scroll(3, "units") or app.update() for _ in range(40)])
+    for k in ("episodes", "codes", "comments"):
+        app.var_cd_show[k].set(True)
+    pump(app, 0.3)
     profiled(app, "a speaker from Code mode again (⌃3)", lambda: (app._cd.__setitem__("word", len(app._cd["words"]) // 2),
                                                                app._assign_speaker_number(3)))
     timed(app, "playhead moves (follow, ×20)", lambda: [app._cd_follow(9000 + k) or app._cdt_playhead(9000 + k) for k in range(20)])

@@ -21,7 +21,8 @@ def normalize(ep: Dict) -> Dict:
     if b < a:
         a, b = b, a
     out = dict(ep, start=round(a, 3), end=round(b, 3))
-    out.setdefault("id", new_id())
+    if not out.get("id"):  # (not setdefault: that made a new id — a uuid — every time, kept or not)
+        out["id"] = new_id()
     out.setdefault("type", DEFAULT_TYPES[0])
     out.setdefault("label", "")
     out.setdefault("approx", False)
