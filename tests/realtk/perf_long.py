@@ -98,6 +98,41 @@ def scroll_ablation(app, pt):
         if wdg is not None:
             print(f"    ({name}: {wdg.winfo_width()}×{wdg.winfo_height()}, in {wdg.winfo_manager() or '-'} of "
                   f"{wdg.master.winfo_class()} {wdg.master.winfo_manager() or '-'})", flush=True)
+    canvases = []
+
+    def walk(wdg):
+        for c in wdg.winfo_children():
+            if c.winfo_class() == "Canvas" and c.winfo_ismapped():
+                canvases.append(c)
+            walk(c)
+    walk(app)
+    print("    (canvases on screen: " + ", ".join(f"{c.winfo_width()}×{c.winfo_height()} {len(c.find_all())} items"
+                                          for c in canvases) + ")", flush=True)
+    cv = app.cd_timeline
+    if cv.winfo_manager() == "pack":
+        info = cv.pack_info()
+        cv.pack_forget()
+        app.update()
+        print(f"    without the timeline canvas                                   {_wheel(app, pt):6.1f}", flush=True)
+        cv.pack(**{k: v for k, v in info.items() if k != "in"})
+        app.update()
+    for c in canvases:
+        c.delete("all")
+    app.update()
+    print(f"    with every canvas emptied (timeline, overview, video, bars)   {_wheel(app, pt):6.1f}", flush=True)
+    app._cdt_draw()
+    try:
+        app._video_resized(app._video_screen())
+    except Exception:
+        pass
+    vf = getattr(app, "video_frame", None)
+    pw = vf.master if vf is not None else None
+    if pw is not None and vf.winfo_manager() == "panedwindow":
+        pw.paneconfigure(vf, hide=True) if hasattr(pw, "paneconfigure") else None
+        app.update()
+        print(f"    without the video column                                      {_wheel(app, pt):6.1f}", flush=True)
+        pw.paneconfigure(vf, hide=False)
+        app.update()
     w, h = pt.winfo_width(), pt.winfo_height()
     for label, tagged in (("the same text and tags, in a window of its own", True),
                           ("the same text, plain, in a window of its own", False)):

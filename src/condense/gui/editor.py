@@ -516,8 +516,16 @@ class EditorMixin:
         except Exception:
             return []
         out = []
-        for si, (a, b) in self.seg_ranges.items():
-            la, lb = int(a.split(".")[0]), int(b.split(".")[0])
+        rows = self.__dict__.get("_seg_rows")
+        if rows is None or rows[0] is not self.seg_ranges:  # the segments by line, once per drawing of the text
+            items = sorted((int(a.split(".")[0]), int(b.split(".")[0]), si, a, b) for si, (a, b) in self.seg_ranges.items())
+            rows = self._seg_rows = (self.seg_ranges, items, [it[0] for it in items])
+        import bisect
+        items, firsts = rows[1], rows[2]
+        k = max(0, bisect.bisect_left(firsts, top_line) - 1)  # a paragraph's segments: the one before may reach into view
+        while k > 0 and items[k - 1][1] >= top_line:
+            k -= 1
+        for la, lb, si, a, b in items[k:bisect.bisect_right(firsts, bot_line)]:  # only those in view (not all 2,000)
             if lb < top_line or la > bot_line or si >= len(doc.segments) or not doc.segments[si].get("checked"):
                 continue
             lb_, cb = b.split(".")
@@ -537,9 +545,13 @@ class EditorMixin:
         cv = self.__dict__.get("check_bar")
         if cv is None:
             return
+        spans = self._checked_bar_spans()
+        if spans == self.__dict__.get("_check_bar_drawn"):
+            return  # nothing moved (no checked segment in view, say): the canvas isn't drawn again
+        self._check_bar_drawn = spans
         cv.delete("all")
         x = self.CHECK_BAR_W // 2
-        for y0, y1 in self._checked_bar_spans():
+        for y0, y1 in spans:
             cv.create_line(x, y0, x, max(y0 + 1, y1), fill=THEME["ok"], width=3, capstyle="round")
 
     def _word_y(self, i: int) -> Optional[Tuple[int, int]]:
