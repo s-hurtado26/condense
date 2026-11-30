@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.35.0 — 2026-11-30
+
+- **Timeline overview** (*Export ▾ ▸ Timeline overview*): the whole project on one sheet — a column per 5 minutes (or
+  1, 2, 10 or 15), and for each day a row with its workshop sections, then a row per group with its episodes labelled
+  with their times, e.g. *I4: (00:10:56 - 00:13:20)*. Tick the days, groups and kinds of episode; optionally a row
+  under each group with how many comments each column has. Excel with the sections' and episodes' colours, or CSV
+  with the same text.
+
 ## 0.34.3 — 2026-11-30
 
 - **Workshop sections on the timeline** (Transcript tab, Code and Edit mode): a thin band of the sections, with their

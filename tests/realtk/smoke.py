@@ -898,6 +898,14 @@ def main():
         app._cdt_zoom("whole")
         pump(app, 0.3)
         ok(f"the timeline shows the sections ({', '.join(names)}); Section zooms to one; the overview strip above")
+    w_tx, txst = app._timeline_export_dialog()
+    pump(app, 0.3)
+    shot(app, "timeline-export", w_tx)
+    tx_out = WORK / "timeline.xlsx"
+    grid_tx = txst["go"](target=tx_out, open_after=False)
+    assert tx_out.exists() and any(r["kind"] == "day" for r in grid_tx["rows"])
+    w_tx.destroy()
+    ok(f"the timeline overview: {sum(1 for r in grid_tx['rows'] if r['kind'] == 'day')} day(s), {grid_tx['slots']} columns, in Excel")
     # the comment report: each comment as an entry of a Word document, with frames; a spreadsheet beside it
     w_cr, crst = app._comment_report_dialog()
     crst["include"]["memo"].set(True)
