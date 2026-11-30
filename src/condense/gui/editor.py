@@ -266,7 +266,9 @@ class EditorMixin:
         # checked segments: a thin green bar in the margin beside their lines (instead of a ✓ in the text)
         self.check_bar = tk.Canvas(frame, width=self.CHECK_BAR_W, bg="#0b0d13", highlightthickness=0, bd=0)
         self.preview_text = tk.Text(frame, bg="#0b0d13", fg=T["fg_primary"], font=self.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
-                                    wrap=tk.WORD, highlightthickness=0, cursor="arrow", spacing1=2, spacing3=2, state=tk.DISABLED)
+                                    wrap=tk.WORD, highlightthickness=0, cursor="arrow", spacing1=2, spacing3=2, state=tk.DISABLED,
+                                    insertwidth=0)
+        textrender.make_readonly(self.preview_text)  # read-only without state=disabled (switching that lays it all out again)
         sb = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self.preview_text.yview)
         self.preview_text.configure(yscrollcommand=lambda a, b: (sb.set(a, b), self._schedule_check_bar()))
         frame.columnconfigure(0, weight=0)
@@ -645,12 +647,7 @@ class EditorMixin:
         """A paragraph drawn on its own (from column 0): its runs of (text, tags), its words (line relative to its
         first line), which words are uncertain, and each segment's range."""
         out = textrender.Lines()
-        put = out.put
-        runs: List = []
-
-        def rput(text, *tags):
-            runs.append((text, tags))
-            put(text, *tags)
+        rput = out.put
         wspans: List = []
         lows: List[int] = []
         ranges: Dict = {}
@@ -698,7 +695,7 @@ class EditorMixin:
             if note:
                 rput(f"  ✎ {note}", "NOTE")
         rput("\n")
-        return runs, wspans, lows, ranges
+        return out.lines[:-1], wspans, lows, ranges
 
     def _render_doc(self, doc: TranscriptDocument, reset_editor: bool = True):
         if reset_editor and self.active_doc is not None and doc is not self.active_doc:
@@ -795,10 +792,9 @@ class EditorMixin:
             if built is None:
                 built = self._render_group(doc, group, rsegs, cut_set, spk_tag, first, last, high_t, med_t, poor_t, show_pct)
             new_cache[gkey] = built
-            runs, wspans, lows, ranges = built
+            glines, wspans, lows, ranges = built
             line0 = out.line
-            for text_, tags_ in runs:
-                put(text_, *tags_)
+            textrender.extend_lines(out, glines)
             base = len(spans)
             for (dl, c0, c1, ws, we, prob, word, speaker, si, wi) in wspans:
                 spans.append({"line": line0 + dl, "c0": c0, "c1": c1, "start": ws, "end": we, "prob": prob, "word": word,
@@ -809,7 +805,6 @@ class EditorMixin:
                 seg_ranges[si] = (f"{line0 + dl0}.{col0}", f"{line0 + dl1}.{col1}")
         self._render_cache, self._render_cache_doc = new_cache, doc
         self._shown_lines = textrender.show_lines(txt, self.__dict__.get("_shown_lines"), out.lines)
-        txt.configure(state=tk.DISABLED)
         for tag in ("sel", "FOUND", "MULTISEL", "EDITSEG", "PLAYING", "CURRENT"):  # as after a full redraw; repainted below
             txt.tag_remove(tag, "1.0", tk.END)
         for tag in ("CUT", "FOUND", "MULTISEL", "EDITSEG", "PLAYING", "CURRENT"):

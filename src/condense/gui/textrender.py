@@ -47,6 +47,14 @@ class Lines:
             start = j + 1
 
 
+def extend_lines(out: "Lines", lines: List[List[Run]]) -> None:
+    """Append finished lines (each ending in a newline) at the start of a line — a paragraph kept from the last
+    drawing, in one step instead of run by run. The lists are shared, never changed afterwards."""
+    assert out.col == 0 and not out.lines[-1], "extend_lines at the start of an empty line only"
+    out.lines[-1:] = list(lines) + [[]]
+    out.line += len(lines)
+
+
 def insert_runs(widget, index: str, runs: List[Run]):
     """Insert runs in order at index with few Tk calls. Every run carries its own tags (possibly none), so nothing is
     inherited from the text around it."""
@@ -59,11 +67,73 @@ def insert_runs(widget, index: str, runs: List[Run]):
         widget.insert("render_at", *flat)
 
 
+_RO_PROC = r"""
+rename %W %W__condense_ro
+set ::condense_ro_open(%W) 0
+proc %W {args} {
+    switch -- [lindex $args 0] {
+        insert - delete - replace {
+            if {!$::condense_ro_open(%W)} { return }
+        }
+    }
+    uplevel 1 [list %W__condense_ro {*}$args]
+}
+"""
+
+
+def make_readonly(widget) -> bool:
+    """A text that shows but can't be typed into, without state=disabled: switching a Tk text's state (any of its
+    options) lays out all of it again — 0.7 s for a 5-hour transcript, twice for every redraw. Its insert and delete
+    commands do nothing (typing, pasting, Tk's own key bindings) except while Condense redraws it (show_lines)."""
+    if getattr(widget, "_condense_ro", False):
+        return True
+    w = str(widget)
+    try:
+        widget.configure(state=tk.NORMAL)
+        widget.tk.eval(_RO_PROC.replace("%W", w))
+    except Exception:  # noqa: BLE001  (then it stays as it was: disabled while not being redrawn)
+        return False
+    widget._condense_ro = True
+
+    def gone(event):
+        if event.widget is widget:
+            try:
+                widget.tk.eval(f"catch {{rename {w} {{}}}}; catch {{unset ::condense_ro_open({w})}}")
+            except Exception:  # noqa: BLE001
+                pass
+    widget.bind("<Destroy>", gone, add="+")
+    return True
+
+
+def _open(widget, flag: bool) -> None:
+    try:
+        widget.tk.eval(f"set ::condense_ro_open({widget}) {1 if flag else 0}")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def show_lines(widget, old: Optional[List[List[Run]]], lines: List[List[Run]]) -> List[List[Run]]:
     """Make the widget show `lines`. old: what it shows now (as returned by the previous call), or None to redraw
-    everything. Returns lines, to pass as old next time. Leaves the widget's state as it was."""
-    state = widget.cget("state")
-    widget.configure(state=tk.NORMAL)
+    everything. Returns lines, to pass as old next time. Leaves the widget's state as it was — without touching it
+    when it can (make_readonly), or when it already allows writing."""
+    ro = getattr(widget, "_condense_ro", False)
+    state = None
+    if ro:
+        _open(widget, True)
+    else:
+        state = str(widget.cget("state"))
+        if state != "normal":
+            widget.configure(state=tk.NORMAL)
+    try:
+        return _show_lines(widget, old, lines)
+    finally:
+        if ro:
+            _open(widget, False)
+        elif state not in (None, "normal"):
+            widget.configure(state=state)
+
+
+def _show_lines(widget, old, lines):
     if old is None:
         widget.delete("1.0", tk.END)
         insert_runs(widget, tk.END, [run for line in lines for run in line])
@@ -78,6 +148,4 @@ def show_lines(widget, old: Optional[List[List[Run]]], lines: List[List[Run]]) -
         if p < n_old - q or p < n_new - q:
             widget.delete(f"{p + 1}.0", f"{n_old - q + 1}.0")
             insert_runs(widget, f"{p + 1}.0", [run for line in lines[p:n_new - q] for run in line])
-    if state:
-        widget.configure(state=state)
     return lines
