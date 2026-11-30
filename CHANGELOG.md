@@ -9,9 +9,6 @@
   go to the one before or after — to work through a long session part by part.
 - **The whole session above the timeline** (when it has sections, or while you are zoomed in): a strip with the
   sections, the part in view outlined and the playhead; click or drag in it to move there.
-
-## 0.34.2 — 2026-11-30
-
 - **Every window can go to another screen on the Mac** — Workshop sections, Project settings, the episodes, find,
   re-transcribe and all other dialogs, not only the comment window: they were tied to the main window, and macOS
   doesn't let a tied window leave its screen (it disappeared when dragged there). A dialog that goes behind the main
