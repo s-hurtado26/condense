@@ -884,6 +884,20 @@ def main():
     assert sst["save"]()
     w_sec.destroy()
     ok("workshop sections: an agenda for the day, one group shifted")
+    # on the timeline: the band under the ruler, the overview, Section zoom
+    app._cdt_zoom("whole")
+    pump(app, 0.4)
+    names = [i[4] for i in app._cdt_items() if i[0] == "section"]
+    if names:  # (the open transcript is on that day)
+        assert app.cdt_overview.winfo_ismapped(), "no overview strip"
+        app.play_pos = 40.0
+        app._cdt_zoom("section")
+        pump(app, 0.5)
+        assert app.cdt.get("zoom") == "section"
+        shot(app, "timeline-sections")
+        app._cdt_zoom("whole")
+        pump(app, 0.3)
+        ok(f"the timeline shows the sections ({', '.join(names)}); Section zooms to one; the overview strip above")
     # the comment report: each comment as an entry of a Word document, with frames; a spreadsheet beside it
     w_cr, crst = app._comment_report_dialog()
     crst["include"]["memo"].set(True)

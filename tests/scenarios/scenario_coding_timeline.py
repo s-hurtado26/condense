@@ -280,4 +280,43 @@ bars = [i for i in items if i[0] == "bar"]
 assert bars and len([i for i in app._cdt_items() if i[0] == "bar"]) == len(bars)  # codings come from the transcript itself
 app._cd.update(stale); app._cd_visible = cd_visible
 ok("the timeline is shown for the Transcript tab only (both modes); checked, uncertain words, cuts and codings")
+print("[14] workshop sections on the timeline: a band under the ruler, Section zoom, ◀ ▶, the overview strip")
+from condense.core import sections as seclib
+app._cdt_zoom("whole")
+assert not [i for i in app._cdt_items() if i[0] == "section"] and "sections" not in app.cdt["rows"]  # none yet: no band
+assert app._cdt_zoom("section") is None and "Workshop Sections" in app.lbl_status.cget("text")
+data = seclib.load(study)
+day = seclib.day_of(study, doc.path, data)
+data["days"][day] = [{"name": "Welcome", "start": 0, "end": 30}, {"name": "Building", "start": 30, "end": 120},
+                     {"name": "Presenting", "start": 120, "end": 182}]
+seclib.save(study, data)
+items = app._cdt_items()
+secs = [i for i in items if i[0] == "section"]
+assert [i[4] for i in secs] == ["Welcome", "Building", "Presenting"] and "sections" in app.cdt["rows"]
+assert app.cdt["rows"]["sections"][0] == ctl.RULER_H  # right under the ruler
+app._cdt_draw()
+assert app.cdt.get("overview_shown")  # sections: the whole session above the timeline
+app._player_seek = getattr(app, "_player_seek", None)
+app.play_pos = 50.0
+app._current_pos = lambda: 50.0
+assert app._cdt_zoom("section") is not None and app.cdt["zoom"] == "section"
+a, b = app._cdt_view()
+assert a < 30 + 3 and b > 120 - 3 and b - a < 100, (a, b)  # Building, with a little room
+app._cdt_step_section(+1)
+a, b = app._cdt_view()
+assert a < 121 and b >= 180 and app.cdt["section"] == "Presenting", (a, b)
+app._cdt_step_section(+1)
+assert app.cdt["section"] == "Presenting"  # the last stays the last
+app._cdt_step_section(-1); app._cdt_step_section(-1)
+assert app.cdt["section"] == "Welcome"
+app._cdt_zoom("whole")
+app._cdt_items()
+y_band = app.cdt["rows"]["sections"][0] + 4
+assert app._cdt_press(E(x=int(x_of(150)), y=y_band)) == "section" and app.cdt["section"] == "Presenting"
+app._cdt_draw()
+w_ov = int(app.cdt_overview.winfo_width())
+app._cdt_overview_press(E(x=ctl.LABEL_W + (w_ov - ctl.LABEL_W) // 2, y=5))
+a, b = app._cdt_view()
+assert a < 91 < b, (a, b)  # the part shown moved to the middle of the session
+ok("a band of named sections under the ruler; Section zooms to the one at the playhead, ◀ ▶ step; the overview moves the view")
 print("\nALL TESTS PASSED")

@@ -432,6 +432,13 @@ from…* reuses another day's agenda. Each section name keeps its colour on ever
 another (ten colours, or *Other…* for any). Sections are separate from
 episodes: episodes mark moments such as interviews, sections the structure of the whole session.
 
+On the **timeline** (under the Transcript tab), the sections run as a thin band under the time ruler, with a faint
+line through the lanes where each starts: click a name to zoom to it, double-click to play from its start. **Section**
+(beside *Whole*, *Episode* …) zooms to the section at the playhead, and **‹ ›** to the one before or after. Above the
+timeline, a strip shows the whole session with its sections and the part in view: click or drag in it to go there.
+
+![Workshop sections on the timeline](images/timeline-sections.png)
+
 ![Workshop sections](images/sections.png)
 
 ![A page of a comment report](images/comment-report-page.png)
