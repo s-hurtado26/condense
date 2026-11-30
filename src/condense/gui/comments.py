@@ -192,7 +192,7 @@ class CommentsMixin:
         out = []
         for r in rows:
             s = {"path": r["path"], "type": (r.get("auto") or {}).get("Type", ""), "levels": r.get("levels") or [],
-                 "attributes": r.get("attributes") or {}}
+                 "attributes": r.get("attributes") or {}, "date": (r.get("auto") or {}).get("Date", "")}
             if doc is not None and Path(r["path"]).resolve() == Path(doc.path).resolve():
                 s["doc"] = doc  # the open one as it is now
             out.append(s)

@@ -859,6 +859,19 @@ def main():
     res_x = xst["go"](target=out_x, wait=True, open_after=False)
     assert out_x.exists() and res_x["rows"] >= 2 and res_x["frames"] >= 1, res_x
     w_x.destroy()
+    # workshop sections: the day's agenda for all its groups; the comment report draws them
+    w_sec, sst = app._sections_dialog()
+    for name, a_, b_ in (("Welcome", "0:00", "0:25"), ("Building", "0:25", "1:20"), ("Presenting", "1:20", "1:56")):
+        sst["add"]()
+        sst["rows"][-1][1].set(name); sst["rows"][-1][2].set(a_); sst["rows"][-1][3].set(b_)
+    if len(sst["modes"]) > 1:
+        list(sst["modes"].values())[1].set("shifted")
+        list(sst["shifts"].values())[1].set("+0:04")
+    pump(app, 0.4)
+    shot(app, "sections", w_sec)
+    assert sst["save"]()
+    w_sec.destroy()
+    ok("workshop sections: an agenda for the day, one group shifted")
     # the comment report: each comment as an entry of a Word document, with frames; a spreadsheet beside it
     w_cr, crst = app._comment_report_dialog()
     crst["include"]["memo"].set(True)
@@ -867,6 +880,8 @@ def main():
     out_cr = WORK / "comments.docx"
     res_cr = crst["go"](target=out_cr, wait=True, open_after=False)
     assert out_cr.exists() and res_cr["entries"] >= 1 and res_cr["frames"] >= 1, res_cr
+    import zipfile as _zf
+    assert "Building" in _zf.ZipFile(out_cr).read("word/document.xml").decode("utf-8"), "no sections in the report"
     assert out_cr.with_suffix(".xlsx").exists()
     w_cr.destroy()
     ok(f"comment report: {res_cr['entries']} entries with {res_cr['frames']} frames in Word, and a spreadsheet")

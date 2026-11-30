@@ -160,7 +160,7 @@ res3 = st["go"](target=docx_out, wait=True, open_after=False)
 assert docx_out.exists() and res3["sessions"] == 1 and res3["entries"] == 6, res3
 assert docx_out.with_suffix(".xlsx").exists()
 xml = zipfile.ZipFile(docx_out).read("word/document.xml").decode("utf-8")
-assert "Comment 1" in xml and "Coding memo" in xml and "Note" in xml
+assert ">1</w:t>" in xml and "coding memo" in xml and "note" in xml and "Comment 1" not in xml  # titles: just the number
 if shutil.which("ffmpeg"):
     assert res3["frames"] > 0 and any(n.startswith("word/media/") for n in zipfile.ZipFile(docx_out).namelist())
 assert "Comment report: 6 entries" in app.lbl_status.cget("text")
@@ -178,4 +178,30 @@ assert app.settings["comment_report_frames"] == 0 and app.settings["comment_repo
 st["filters"]["Group"]["Group 1"].set(False)
 assert st["go"](target=docx_out, wait=True, open_after=False) is None and "No transcript" in st["progress"].cget("text")
 ok("the project narrowed to Group 1: no frames, no passage, no spreadsheet; nothing ticked → nothing written")
+
+print("[7] workshop sections: a day's agenda, a group shifted; the report draws and names them")
+from condense.core import sections as seclib
+win, st = app._sections_dialog()
+assert st["day"].get(), "no day to set an agenda for"
+for name, a, b in (("Welcome", "0:00", "0:20"), ("Building", "0:20", "1:10"), ("Presenting", "1:10", "2:00")):
+    st["add"]()
+    row = st["rows"][-1]
+    row[1].set(name); row[2].set(a); row[3].set(b)
+keys = list(st["modes"])
+assert len(keys) >= 2, keys
+st["modes"][keys[1]].set("shifted"); st["shifts"][keys[1]].set("+0:05")
+assert st["save"]()
+data = seclib.load(app._project_dir())
+day = st["day"].get()
+assert [r["name"] for r in data["days"][day]] == ["Welcome", "Building", "Presenting"]
+assert data["transcripts"][keys[1]] == {"mode": "shift", "shift": 5.0, "own": []}
+first = next(r for r in data["days"][day] if r["name"] == "Building")
+assert first["start"] == 20.0
+win.destroy()
+win, st = app._comment_report_dialog()
+res5 = st["go"](target=docx_out, wait=True, open_after=False)
+xml = zipfile.ZipFile(docx_out).read("word/document.xml").decode("utf-8")
+assert "Building" in xml and "Welcome 0:00:00" in xml, "the sections are not in the report"
+assert sum(1 for n in zipfile.ZipFile(docx_out).namelist() if n.endswith(".png")) >= 2  # overview and an entry's strip
+ok("an agenda for the day, one group shifted 5 s; the report's timelines and titles show the sections")
 print("\nALL TESTS PASSED")

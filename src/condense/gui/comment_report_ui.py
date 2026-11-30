@@ -198,7 +198,7 @@ class CommentReportMixin:
         def work():
             try:
                 out["res"] = crep.export(sessions, target, cb, include, frames, passage, repl, order, sheet, attrs, title,
-                                         progress=lambda m: msgs.put(("progress", m)))
+                                         progress=lambda m: msgs.put(("progress", m)), project=self._cd_project())
             except Exception as exc:  # noqa: BLE001  (e.g. the file is open in Word: Windows locks it)
                 out["error"] = str(exc)
             msgs.put(("done", None))

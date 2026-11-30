@@ -63,7 +63,7 @@ class Document:
     def __init__(self, title: str = ""):
         self.title = title
         self.body: List[str] = []
-        self.media: List[bytes] = []
+        self.media: List[Tuple[bytes, str]] = []  # (picture, "jpeg" or "png")
 
     # ----- blocks -----
     def heading(self, text: str, level: int = 1) -> None:
@@ -100,20 +100,7 @@ class Document:
         cell_w = (width_cm - gap_cm * (n - 1)) / n
         cells = []
         for k, (jpeg, aspect, caption) in enumerate(items):
-            self.media.append(jpeg)
-            num = len(self.media)
-            cx = int(cell_w * EMU_PER_CM)
-            cy = int(cell_w * float(aspect) * EMU_PER_CM)
-            drawing = (
-                f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
-                f'<wp:docPr id="{num}" name="Picture {num}"/><wp:cNvGraphicFramePr>'
-                f'<a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
-                f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
-                f'<pic:nvPicPr><pic:cNvPr id="{num}" name="image{num}.jpeg"/><pic:cNvPicPr/></pic:nvPicPr>'
-                f'<pic:blipFill><a:blip r:embed="rIdImg{num}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
-                f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
-                f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
-                f'</wp:inline></w:drawing></w:r>')
+            drawing = self._drawing(jpeg, cell_w, cell_w * float(aspect))
             right = _twips(gap_cm) if k < n - 1 else 0
             cells.append(
                 f'<w:tc><w:tcPr><w:tcW w:w="{_twips(cell_w) + right}" w:type="dxa"/>'
@@ -130,6 +117,28 @@ class Document:
             f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{"".join(cells)}</w:tr></w:tbl>')
         self.paragraph([""], after=2)  # (Word needs a paragraph after a table; it also gives a little space)
 
+    def _drawing(self, data: bytes, w_cm: float, h_cm: float) -> str:
+        ext = "png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "jpeg"
+        self.media.append((data, ext))
+        num = len(self.media)
+        cx, cy = int(w_cm * EMU_PER_CM), int(h_cm * EMU_PER_CM)
+        return (f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
+                f'<wp:docPr id="{num}" name="Picture {num}"/><wp:cNvGraphicFramePr>'
+                f'<a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+                f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
+                f'<pic:nvPicPr><pic:cNvPr id="{num}" name="image{num}.{ext}"/><pic:cNvPicPr/></pic:nvPicPr>'
+                f'<pic:blipFill><a:blip r:embed="rIdImg{num}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+                f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+                f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+                f'</wp:inline></w:drawing></w:r>')
+
+    def picture(self, data: bytes, aspect: float, width_cm: float = TEXT_W_CM, before: float = 0, after: float = 4,
+                keep_next: bool = False) -> None:
+        """A picture (PNG or JPEG) on a line of its own — a timeline, say. aspect: height/width."""
+        kn = "<w:keepNext/>" if keep_next else ""
+        self.body.append(f'<w:p><w:pPr>{kn}<w:spacing w:before="{int(before * 20)}" w:after="{int(after * 20)}" '
+                         f'w:line="240" w:lineRule="auto"/></w:pPr>{self._drawing(data, width_cm, width_cm * float(aspect))}</w:p>')
+
     def page_break(self) -> None:
         self.body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
 
@@ -143,7 +152,7 @@ class Document:
         document = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document {NS}><w:body>'
                     f'{"".join(self.body)}{sect}</w:body></w:document>')
         rels = "".join(f'<Relationship Id="rIdImg{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
-                       f'relationships/image" Target="media/image{k}.jpeg"/>' for k in range(1, len(self.media) + 1))
+                       f'relationships/image" Target="media/image{k}.{ext}"/>' for k, (_d, ext) in enumerate(self.media, 1))
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("[Content_Types].xml", CONTENT_TYPES)
@@ -157,8 +166,8 @@ class Document:
                        '</Relationships>')
             z.writestr("docProps/core.xml", CORE.format(title=escape(_clean(self.title)), now=now))
             z.writestr("docProps/app.xml", APP)
-            for k, jpeg in enumerate(self.media, 1):
-                z.writestr(f"word/media/image{k}.jpeg", jpeg, compress_type=zipfile.ZIP_STORED)
+            for k, (data, ext) in enumerate(self.media, 1):
+                z.writestr(f"word/media/image{k}.{ext}", data, compress_type=zipfile.ZIP_STORED)
         tmp.replace(path)
         return path
 
@@ -169,6 +178,7 @@ CONTENT_TYPES = (
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     '<Default Extension="xml" ContentType="application/xml"/>'
     '<Default Extension="jpeg" ContentType="image/jpeg"/>'
+    '<Default Extension="png" ContentType="image/png"/>'
     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.'
     'wordprocessingml.document.main+xml"/>'
     '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.'
