@@ -23,18 +23,25 @@ from condense.core.exports import RTFConfidenceWriter
 from condense.core.util import *  # noqa: F401,F403
 
 
+def _dumps_part(v, indent: str, depth: int) -> str:
+    """A part of the master file: a long list one entry per line (each with json's fast C encoder — indented JSON goes
+    through its pure-Python one: ~1.5 s per change for a 5-hour session on Python 3.12), an object with long lists in
+    it one key per line, anything small on one line."""
+    if isinstance(v, list) and len(v) > 8:
+        inner = indent + "  "
+        return "[\n" + ",\n".join(inner + json.dumps(x, ensure_ascii=False) for x in v) + "\n" + indent + "]"
+    if isinstance(v, dict) and v and depth < 3 and any(isinstance(x, (list, dict)) for x in v.values()):
+        inner = indent + "  "
+        return "{\n" + ",\n".join(f"{inner}{json.dumps(k, ensure_ascii=False)}: {_dumps_part(x, inner, depth + 1)}"
+                                   for k, x in v.items()) + "\n" + indent + "}"
+    return json.dumps(v, ensure_ascii=False)
+
+
 def dumps_document(data: Dict) -> str:
     """The master file's text: readable JSON, one segment per line (with its words) instead of one line per word —
-    40 % smaller, so saving and the backups of a 5-hour session take much less time and space. Any JSON reader
-    loads it as before."""
-    parts = []
-    for k, v in data.items():
-        key = json.dumps(k, ensure_ascii=False)
-        if k == "segments" and isinstance(v, list) and v:
-            parts.append(f"  {key}: [\n    " + ",\n    ".join(json.dumps(x, ensure_ascii=False) for x in v) + "\n  ]")
-        else:
-            parts.append(f"  {key}: " + json.dumps(v, ensure_ascii=False, indent=2).replace("\n", "\n  "))
-    return "{\n" + ",\n".join(parts) + "\n}\n"
+    and the edit history and codings one entry per line —, so saving and the backups of a 5-hour session take much
+    less time and space. Any JSON reader loads it as before."""
+    return _dumps_part(data, "", 0) + "\n"
 
 
 class TranscriptDocument:
@@ -596,8 +603,32 @@ class TranscriptDocument:
         self.log_edit("remove_episode", id=ep_id)
         return True
 
+    NEAR_PAD = 900.0  # s: no segment is longer (a search starts this much earlier)
+
+    def segment_starts(self) -> List[float]:
+        """The segments' start times, in order — kept until the segments change (count, first start or last end)."""
+        segs = self.segments
+        sig = (id(segs), len(segs), segs[0].get("start") if segs else None, segs[-1].get("end") if segs else None)
+        hit = self.__dict__.get("_starts")
+        if hit is None or hit[0] != sig:
+            starts = [float(s.get("start", 0.0)) for s in segs]
+            ordered = all(starts[i] <= starts[i + 1] for i in range(len(starts) - 1))
+            hit = self._starts = (sig, starts, ordered)
+        return hit[1] if hit[2] else []
+
+    def segments_near(self, a: float, b: float) -> range:
+        """The indices of the segments that may overlap [a, b]: found by binary search, not by going through all."""
+        import bisect
+        starts = self.segment_starts()
+        if not starts and self.segments:
+            return range(len(self.segments))  # (not in time order: all of them)
+        lo = bisect.bisect_left(starts, a - self.NEAR_PAD)
+        hi = bisect.bisect_right(starts, b)
+        return range(lo, hi)
+
     def episode_segments(self, ep: Dict) -> List[int]:
-        return [i for i, seg in enumerate(self.segments) if eplib.segment_in(seg, ep)]
+        segs = self.segments
+        return [i for i in self.segments_near(ep["start"], ep["end"]) if eplib.segment_in(segs[i], ep)]
 
     def segment_episode_types(self, index: int) -> List[str]:
         seg = self.segments[index]

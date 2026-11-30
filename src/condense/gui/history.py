@@ -17,26 +17,56 @@ class HistoryMixin:
             st = self._bg_export = {"lock": threading.Lock(), "pending": {}, "thread": None}
         with st["lock"]:
             st["pending"][str(doc.path)] = doc.path
+            st["last"] = time.monotonic()
             if st["thread"] is None:
                 st["thread"] = threading.Thread(target=self._export_worker, args=(st,), daemon=True)
                 st["thread"].start()
         return {}
 
+    EXPORT_SETTLE_S = 1.2  # a pause after the last change first: several speakers in a row → one export
+
     def _export_worker(self, st: Dict):
         while True:
+            while True:  # wait for a pause in the changes (quitting doesn't wait: see _wait_for_exports)
+                with st["lock"]:
+                    left = st.get("last", 0.0) + self.EXPORT_SETTLE_S - time.monotonic()
+                    hurry = st.get("hurry")
+                if left <= 0 or hurry:
+                    break
+                time.sleep(min(left, 0.2))
             with st["lock"]:
                 if not st["pending"]:
                     st["thread"] = None
                     return
                 path = st["pending"].pop(next(iter(st["pending"])))
             try:
-                TranscriptDocument.load(path).export_all()  # the saved state; the editor's copy keeps changing
+                self._export_elsewhere(path)  # the saved state; the editor's copy keeps changing
             except Exception as exc:
                 self.msg_queue.put({"type": "log", "text": f"Could not update the exports of {path.name}: {exc}", "level": "ERROR"})
+
+    def _export_elsewhere(self, path: Path):
+        """Write a transcript's exports in a Python of its own: a thread of this one held Python's lock for most of a
+        second after every change of a 5-hour session, and the window answered at half speed meanwhile. If that
+        Python can't be started, here as before."""
+        code = ("import sys\nfrom condense.core.transcript import TranscriptDocument\n"
+                "TranscriptDocument.load(sys.argv[1]).export_all()\n")
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p), PYTHONIOENCODING="utf-8")
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+        try:
+            res = subprocess.run([sys.executable, "-c", code, str(path)], capture_output=True, text=True, timeout=900,
+                                 env=env, **kw)
+        except (OSError, subprocess.SubprocessError):
+            TranscriptDocument.load(path).export_all()
+            return
+        if res.returncode != 0:
+            raise RuntimeError((res.stderr or "").strip()[-400:] or f"exit code {res.returncode}")
 
     def _wait_for_exports(self, timeout: float = 60.0):
         """Before quitting: let exports that are being written finish."""
         st = self.__dict__.get("_bg_export")
+        if st is not None:
+            with st["lock"]:
+                st["hurry"] = True  # no pause to wait for now
         deadline = time.monotonic() + timeout
         while st is not None and time.monotonic() < deadline:
             with st["lock"]:

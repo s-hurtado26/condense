@@ -340,7 +340,8 @@ def speakers_of(doc, r: Dict) -> List[str]:
         (si, _), (sj, _) = r["words"]
         idx = range(si, sj + 1)
     else:
-        idx = [i for i, s in enumerate(doc.segments) if float(s.get("end", 0)) > r["start"] and float(s.get("start", 0)) < r["end"]]
+        near = doc.segments_near(r["start"], r["end"]) if hasattr(doc, "segments_near") else range(len(doc.segments))
+        idx = [i for i in near if float(doc.segments[i].get("end", 0)) > r["start"] and float(doc.segments[i].get("start", 0)) < r["end"]]
     out = []
     for i in idx:
         spk = doc.segments[i].get("speaker")

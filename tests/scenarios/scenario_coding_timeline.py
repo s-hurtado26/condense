@@ -319,4 +319,31 @@ app._cdt_overview_press(E(x=ctl.LABEL_W + (w_ov - ctl.LABEL_W) // 2, y=5))
 a, b = app._cdt_view()
 assert a < 91 < b, (a, b)  # the part shown moved to the middle of the session
 ok("a band of named sections under the ruler; Section zooms to the one at the playhead, ◀ ▶ step; the overview moves the view")
+
+from condense.gui._common import SPEAKER_COLORS
+print("[15] zoomed out, the speakers' bar is one shape per run of pixels — not one per segment")
+dd = app.active_doc
+saved_segs = dd.result["segments"]
+app._cdt_zoom("whole")
+a0, b0 = app._cdt_view()
+x0p, x1p = app._cdt_plot()
+n = 4000
+step = (b0 - a0) / n
+roster4 = (app._roster() + ["A", "B", "C", "D"])[:4]
+dd.result["segments"] = [{"start": a0 + k * step, "end": a0 + k * step + step * (0.9 if k % 4 == 0 else 0.3),
+                        "speaker": roster4[k % 4], "text": "x", "words": []} for k in range(n)]
+try:
+    sp = [it for it in app._cdt_items() if it[0] == "speaker"]
+    assert 0 < len(sp) <= (x1p - x0p) + 1, (len(sp), x1p - x0p)
+    first_col = {spk: SPEAKER_COLORS[i % len(SPEAKER_COLORS)] for i, spk in enumerate(app._roster())}.get(roster4[0])
+    if first_col:  # the one who speaks most in every pixel fills the bar
+        main_px = sum(it[2] - it[1] for it in sp if it[3] == first_col)
+        by = {}
+        for it in sp:
+            by[it[3]] = by.get(it[3], 0) + it[2] - it[1]
+        assert main_px >= 0.9 * sum(by.values()), (first_col, roster4, app._roster(), by, x1p - x0p)
+    assert all(it[1] < it[2] for it in sp)
+finally:
+    dd.result["segments"] = saved_segs
+ok(f"4,000 alternating segments over {x1p - x0p} px: {len(sp)} shape(s), the main speaker of each pixel")
 print("\nALL TESTS PASSED")

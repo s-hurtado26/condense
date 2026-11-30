@@ -331,6 +331,8 @@ class CodingMixin:
             except Exception:
                 pass
         else:
+            if self.__dict__.get("_tx_stale"):  # changed while coding: brought up to date now
+                self._rerender()
             if here is not None:
                 key = (here[0], here[1])
                 i = (self.__dict__.get("span_lookup") or {}).get(key)
@@ -791,6 +793,43 @@ class CodingMixin:
         self._append_log(message, "INFO")
 
     # ================================================================== the transcript with stripes
+    def _cd_put_para(self, doc, out, group, roster, cache, new_cache, words, line_words):
+        """One speaker's paragraph (its header, then its words on one line): drawn once, then reused from the last
+        drawing while its segments, speaker and words stay the same — a change in a 5-hour session builds one paragraph
+        again instead of 40,000 words."""
+        segs = doc.segments
+        first = segs[group[0]]
+        spk = first.get("speaker") or ""
+        spk_tag = f"SPKC{roster.index(spk)}" if spk in roster else "TS"
+        key = (spk, spk_tag, first.get("start"),
+               tuple((i, hash(tuple((w.get("word"), w.get("wid")) for w in (segs[i].get("words") or ())))) for i in group))
+        hit = cache.get(key) or new_cache.get(key)
+        if hit is None:
+            g = textrender.Lines()
+            g.put(f"{spk or '—'}", "SPK", spk_tag)
+            g.put(f"  {short_ts(float(first.get('start', 0.0)))[:-2]}\n", "TS")
+            rel: List[Tuple] = []
+            for i in group:
+                for k, w in enumerate(segs[i].get("words") or []):
+                    token = str(w.get("word", "")).strip()
+                    if not token:
+                        continue
+                    rel.append((g.line - 1, g.col, g.col + len(token), i, k, w.get("wid")))
+                    g.put(token)
+                    g.put(" ")
+            hit = (g.lines, rel)
+        new_cache[key] = hit
+        glines, rel = hit
+        out.put("" if out.empty else "\n")
+        base = out.line
+        out.lines[-1:] = list(glines[:-1]) + [list(glines[-1])]  # (the last line goes on: a copy of it)
+        out.line += len(glines) - 1
+        out.col = sum(len(c) for c, _ in glines[-1])
+        for dl, c0, c1, i, k, wid in rel:
+            line = base + dl
+            words.append((line, c0, c1, i, k, wid))
+            line_words.setdefault(line, []).append(len(words) - 1)
+
     def _cd_render(self, doc):
         t = self.cd_text
         self._cd["doc"] = doc
@@ -801,8 +840,12 @@ class CodingMixin:
         line_words: Dict[int, List[int]] = {}
         roster = self._roster()
         colors = {n: SPEAKER_COLORS[i % len(SPEAKER_COLORS)] for i, n in enumerate(roster)}
+        known = self.__dict__.setdefault("_cd_moment_tags", {})
         for n, col in colors.items():
-            t.tag_config(f"SPKC{roster.index(n)}", foreground=col)
+            tag = f"SPKC{roster.index(n)}"
+            if known.get(tag) != col:  # (a tag_config lays out every line carrying the tag: only when it changes)
+                t.tag_config(tag, foreground=col)
+                known[tag] = col
         cb = self._cd_codebook()
         res = cod.resolve(doc)
         moments = [r for r in res if r.get("kind") == "time"]
@@ -810,15 +853,24 @@ class CodingMixin:
         next_ep, mi = 0, 0
         last_spk = None
         ep_heads: List[Tuple[Dict, int]] = []  # each episode and the line of its ▶ heading
+        cache = self._cd_para_cache if self.__dict__.get("_cd_para_cache_doc") is doc else {}
+        new_cache: Dict = {}
+        para: List[int] = []  # the segments of the paragraph being collected (one speaker, nothing in between)
 
         out = textrender.Lines()  # built in Python, then only what changed goes to Tk
         put = out.put
+
+        def flush():
+            if para:
+                self._cd_put_para(doc, out, para, roster, cache, new_cache, words, line_words)
+                para.clear()
 
         for i, seg in enumerate(doc.segments):
             if doc.is_segment_cut(i) or is_blank_text(seg.get("text")):
                 continue
             s0 = float(seg.get("start", 0.0))
             while next_ep < len(eps) and eps[next_ep]["start"] <= s0 + 0.05:
+                flush()
                 ep = eps[next_ep]
                 next_ep += 1
                 ep_heads.append((ep, out.line + 1))
@@ -826,26 +878,19 @@ class CodingMixin:
                     f"{short_ts(ep['end'])[:-2]}\n", "EP", self._episode_tag(ep["type"]))
                 last_spk = None
             while mi < len(moments) and moments[mi]["start"] <= s0:
+                flush()
                 self._cd_put_moment(put, moments[mi], cb)
                 mi += 1
                 last_spk = None
             spk = seg.get("speaker") or ""
             if spk != last_spk:
-                put("" if out.empty else "\n")
-                put(f"{spk or '—'}", "SPK", f"SPKC{roster.index(spk)}" if spk in roster else "TS")
-                put(f"  {short_ts(s0)[:-2]}\n", "TS")
+                flush()
                 last_spk = spk
-            for k, w in enumerate(seg.get("words") or []):
-                token = str(w.get("word", "")).strip()
-                if not token:
-                    continue
-                line, col = out.line, out.col
-                put(token)
-                words.append((line, col, col + len(token), i, k, w.get("wid")))
-                line_words.setdefault(line, []).append(len(words) - 1)
-                put(" ")
+            para.append(i)
+        flush()
         for r in moments[mi:]:
             self._cd_put_moment(put, r, cb)
+        self._cd_para_cache, self._cd_para_cache_doc = new_cache, doc
         self._cd["shown_lines"] = textrender.show_lines(t, self._cd.get("shown_lines"), out.lines)
         for tag in ("sel", "KSEL", "PLAYING", "CODED"):  # as after a full redraw; painted again below where needed
             t.tag_remove(tag, "1.0", tk.END)
@@ -892,8 +937,13 @@ class CodingMixin:
         c = cb.get(r["code"]) if cb else None
         name = c["name"] if c else "?"
         tag = f"MC{r['id']}"
-        self.cd_text.tag_config(tag, foreground=c["color"] if c else THEME["fg_dim"])
-        self.cd_text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"]: self._cd_select_coding(k))
+        col = c["color"] if c else THEME["fg_dim"]
+        known = self.__dict__.setdefault("_cd_moment_tags", {})
+        if known.get(tag) != col:  # once, and when its colour changes: a tag_config on every redraw (200 of them in a
+            self.cd_text.tag_config(tag, foreground=col)  # 5-hour session) took ~1.8 s
+            if tag not in known:
+                self.cd_text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"]: self._cd_select_coding(k))
+            known[tag] = col
         put(f"\n◆ {name}  {short_ts(r['start'])[:-2]} – {short_ts(r['end'])[:-2]}", "MOMENT", tag)
         put(f"   {r['memo']}" if r.get("memo") else "   (by time)", "MOMENT", tag)
         put("\n")
@@ -1090,7 +1140,7 @@ class CodingMixin:
         return None
 
     def _cd_draw_timeline(self):
-        return self._cdt_draw()
+        return self._timeline_redraw()  # once things settle: a change asks for it too (one drawing for both)
 
     def _cd_video_size(self):
         """The video column: a third of the tab, or more than half of it (for watching closely)."""

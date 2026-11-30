@@ -12,7 +12,20 @@ class PlayerMixin:
 
     # The timeline (rows, zoom, lanes, scrubbing) is coding_timeline.py: one, under the Transcript and Coding tabs.
     def _timeline_redraw(self):
-        return self._cdt_draw()
+        """Redraw the timeline once things have settled: a change (save) and the transcript's redraw that follows both
+        ask for it — one drawing for the two (each took ~0.15 s on a 5-hour session)."""
+        if self.__dict__.get("_tl_redraw_job"):
+            return None
+
+        def run():
+            self._tl_redraw_job = None
+            self._cdt_draw()
+        try:
+            self._tl_redraw_job = self.after_idle(run)
+        except Exception:  # noqa: BLE001
+            self._tl_redraw_job = None
+            return self._cdt_draw()
+        return None
 
     def _timeline_playhead(self):
         return self._cdt_playhead()

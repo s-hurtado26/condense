@@ -435,6 +435,26 @@ def main():
         ok("↑/↓ still move between segments with the Mac's fn bit / Num Lock set")
         check_editing_loop(app, pt)
     check_scrollbars(app, pt)
+    # the transcript is read-only without state=disabled (switching that laid out all of a long transcript again):
+    # typing, pasting and inserting do nothing — Condense's own redraws still work
+    assert getattr(pt, "_condense_ro", False), "make_readonly did not install"
+    pump(app, 0.3)
+    n_before = len(pt.get("1.0", "end-1c"))
+    pt.insert("1.0", "QQTYPEDQQ")
+    after_insert = pt.get("1.0", "end-1c")
+    assert "QQTYPEDQQ" not in after_insert and len(after_insert) == n_before, "insert reached the transcript"
+    pt.delete("1.0", "1.5")
+    assert len(pt.get("1.0", "end-1c")) == n_before, "delete reached the transcript"
+    pt.focus_force()
+    pump(app, 0.2)
+    pt.event_generate("<Key>", keysym="Q")  # (a key every keyboard has: Windows has no keycode for "§")
+    pump(app, 0.2)
+    assert len(pt.get("1.0", "end-1c")) == n_before, "a key typed into the transcript"
+    assert str(pt.cget("state")) == "normal"
+    app._rerender()
+    pump(app, 0.3)
+    assert pt.get("1.0", "end-1c").strip(), "the redraw wrote nothing"
+    ok("the transcript text: read-only (typing and inserting do nothing) without switching its state; redraws work")
     # the footer: one slim row; a small progress bar beside the memory meter only while something runs
     foot_h = app.btn_run.master.master.winfo_height()
     assert foot_h <= 44, ("the footer is tall", foot_h)

@@ -65,7 +65,7 @@ edit("checked", app._toggle_checked)
 edit("split", lambda: (app._select_span(app.span_lookup[(mid + 5, 2)]), app._split_at_current_word()))
 edit("merge", lambda: (app._select_span(app.span_lookup[(mid + 8, 0)]), app._merge_with_next()))
 packed = app._undo_stacks[str(doc.path)][0][-1][1]
-assert isinstance(packed, bytes) and len(packed) * 4 < doc.path.stat().st_size, len(packed)
+assert isinstance(packed, bytes) and len(packed) * 3 < doc.path.stat().st_size, (len(packed), doc.path.stat().st_size)  # (the file itself is compact now: one line per segment)
 edit("undo", app._undo)
 edit("redo", app._redo)
 app.var_view_mode.set("Segments")
@@ -147,4 +147,50 @@ app._still_q.put((app._still_req - 29, 100.0, None))  # the first grab finishes
 app._video_pump()
 assert grabs == [100.0, 129.0]
 ok("video frames: one grab at a time, only the newest request waits (no pile of ffmpeg processes)")
+
+print("[5] redrawing after a change reuses the paragraphs that did not change — exactly as drawn from scratch")
+import time as _t
+d5 = app.active_doc
+app._rerender()
+
+def snapshot():
+    return ([list(map(tuple, ln)) for ln in (app._shown_lines or [])][:],
+            [(sp["line"], sp["c0"], sp["c1"], sp["start"], sp["word"], sp["speaker"], sp["seg"], sp["w"]) for sp in app.word_spans],
+            list(app.low_conf), dict(app.seg_ranges))
+k = len(d5.segments) // 2
+other = next(n for n in d5.roster() if n != d5.segments[k].get("speaker")) if len(d5.roster()) > 1 else "Robin"
+d5.set_segment_speaker(k, other)
+d5.edit_segment_text(k + 40, d5.segments[k + 40]["text"].strip() + " extra")
+d5.set_segment_note(k + 80, "a note")
+t0 = _t.perf_counter(); app._rerender(); t_cached = _t.perf_counter() - t0
+cached = snapshot()
+app._render_cache = {}
+t0 = _t.perf_counter(); app._rerender(); t_full = _t.perf_counter() - t0
+assert snapshot() == cached, "a reused paragraph differs from one drawn anew"
+print(f"    redraw after a change: {t_cached * 1000:.0f} ms reusing paragraphs, {t_full * 1000:.0f} ms from scratch")
+ok("a speaker, a corrected text and a note: the redraw that reuses paragraphs equals one from scratch")
+
+print("[6] Code mode reuses its paragraphs too — exactly as drawn from scratch; Edit mode catches up when shown")
+app._set_tx_mode("code")
+app._cd_render(d5)
+
+def cd_snapshot():
+    return ([list(map(tuple, ln)) for ln in (app._cd.get("shown_lines") or [])], list(app._cd["words"]),
+            dict(app._cd["line_words"]))
+k2 = len(d5.segments) // 3
+other2 = next(n for n in d5.roster() if n != d5.segments[k2].get("speaker")) if len(d5.roster()) > 1 else "Robin"
+d5.set_segment_speaker(k2, other2)
+d5.edit_segment_text(k2 + 30, d5.segments[k2 + 30]["text"].strip() + " more")
+t0 = _t.perf_counter(); app._cd_render(d5); t_cached = _t.perf_counter() - t0
+cached = cd_snapshot()
+app._cd_para_cache = {}
+t0 = _t.perf_counter(); app._cd_render(d5); t_full = _t.perf_counter() - t0
+assert cd_snapshot() == cached, "a reused Code-mode paragraph differs from one drawn anew"
+print(f"    Code-mode redraw after a change: {t_cached * 1000:.0f} ms reusing paragraphs, {t_full * 1000:.0f} ms from scratch")
+app._rerender()  # (hidden while coding: only marked)
+assert app.__dict__.get("_tx_stale"), "Edit mode's text was redrawn while hidden"
+app._set_tx_mode("edit")
+assert not app.__dict__.get("_tx_stale")
+assert any(sp["seg"] == k2 + 30 and sp["word"].strip(" .,") == "more" for sp in app.word_spans), "Edit mode didn't catch up"
+ok("a speaker and a corrected text: Code mode's reused paragraphs equal a fresh drawing; Edit mode is brought up to date when shown")
 print("\nALL TESTS PASSED")

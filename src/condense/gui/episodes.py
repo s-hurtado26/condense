@@ -31,9 +31,10 @@ class EpisodesMixin:
             base = list(proj.project_settings(f.parent)["episode_types"]) if f else list(eplib.DEFAULT_TYPES)
             self._ep_types_cache = (key, time.monotonic(), base)
         types += base
-        for ep in (doc.episodes if doc is not None else []):
-            if ep["type"] not in types:
-                types.append(ep["type"])
+        for ep in ((doc.data.get("episodes") or []) if doc is not None else []):  # (the raw list: no sorting, no copies)
+            t = ep.get("type") or eplib.DEFAULT_TYPES[0]
+            if t not in types:
+                types.append(t)
         return types
 
     def _structure_ctx(self):

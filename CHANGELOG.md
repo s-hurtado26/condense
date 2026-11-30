@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.35.2 — 2026-11-30
+
+Faster with long sessions (measured on a 5-hour session: 2,284 segments, 40,000 words, 600 codings, 20 episodes,
+7 workshop sections):
+
+- **Giving a segment a speaker** is quick again — in Edit mode about half the time it took, in Code mode a quarter
+  (2.4 s → 0.5 s). The transcript hidden behind Code mode is no longer redrawn after every change: it catches up
+  when you switch back. Code mode reuses the paragraphs that didn't change, as Edit mode does.
+- **Scrolling the transcript:** the transcript isn't laid out again when it's redrawn (its read-only switch did
+  that, twice per redraw); the green bar for checked segments only looks at the segments in view and isn't redrawn
+  when nothing moved.
+- **The timeline** draws one shape per run of pixels for the speakers instead of one per segment (2,992 shapes →
+  1,230 for 5 hours), merges overlapping coding bars when zoomed out, and is drawn once per change instead of twice.
+- **Saving** a 5-hour transcript takes a third of the time (the file is written with Python's fast JSON writer);
+  the exports after a change are written by a Python of their own, so the window doesn't slow down meanwhile.
+- Smaller things: word confidence isn't worked out again on every redraw; codings, episodes and speakers find
+  their segments by binary search instead of going through all of them; section tags are set up once.
+
 ## 0.35.1 — 2026-11-30
 
 - **Workshop sections: Save always in view.** The window grew with every transcript of the day until Save was off the
