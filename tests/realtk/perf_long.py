@@ -62,6 +62,31 @@ def timed(app, label, fn, *args, repeat=1):
     return out
 
 
+def profiled(app, label, fn, top=14):
+    """Time it, and show where the time went (the functions of Condense and Tk that took the most, in all)."""
+    import cProfile
+    import io
+    import pstats
+    pr = cProfile.Profile()
+    pr.enable()
+    t0 = time.perf_counter()
+    out = fn()
+    app.update_idletasks()
+    app.update()
+    dt = time.perf_counter() - t0
+    pr.disable()
+    results.append((label, dt))
+    print(f"  {label:<58} {dt * 1000:8.0f} ms", flush=True)
+    if os.environ.get("CONDENSE_PROFILE", "1") != "0" and dt > 0.05:
+        buf = io.StringIO()
+        st = pstats.Stats(pr, stream=buf)
+        st.sort_stats("cumulative").print_stats(r"condense|tkinter", top)
+        lines = [ln for ln in buf.getvalue().splitlines() if ln.strip() and ("condense" in ln or "tkinter" in ln)]
+        for ln in lines[:top]:
+            print("      " + ln.strip()[:150], flush=True)
+    return out
+
+
 def responsiveness(app, label, seconds=4.0):
     """While something runs: how late a 20 ms timer fires (the window's lag), and how many frames were shown."""
     lags, state = [], {"t": None, "frames": 0}
@@ -128,8 +153,17 @@ def main():
     folder = study / "Day 1" / "Group 1" / "Session Recordings" / "G1D1_session"
     folder.mkdir(parents=True)
     proj.create_project(study)
+    proj.update_project(study, levels=["Day", "Group"])
     t0 = time.perf_counter()
     doc = make_session(folder)
+    from condense.core import sections as seclib
+    sd = seclib.load(study)
+    names = ["Risks and features", "Risks, features, and locations", "Risk prevention", "Social media emotions",
+             "Diorama public setting", "Devices in locations", "Worst case scenarios"]
+    sd["days"]["Day 1"] = [{"name": n, "start": k * 2400.0, "end": (k + 1) * 2400.0 + (2400 if k == 6 else 0)} for k, n in enumerate(names)]
+    for n in names:
+        seclib.color_for(sd, n)
+    seclib.save(study, sd)
     n_words = sum(len(s["words"]) for s in doc.segments)
     print(f"5-hour session: {len(doc.segments)} segments, {n_words} words, {doc.path.stat().st_size / 1e6:.1f} MB "
           f"(made in {time.perf_counter() - t0:.1f} s)", flush=True)
@@ -163,6 +197,24 @@ def main():
     text = d.path.read_text(encoding="utf-8")
     timed(app, "an undo step (pack the previous file)", lambda: app._pack_state(text))
     timed(app, "find the codings (coding.resolve)", lambda: cod.resolve(d))
+
+    print("\nEdit mode (the transcript, with sections on the timeline)", flush=True)
+    app.notebook.select(app.tab_preview)
+    app._set_tx_mode("edit")
+    pump(app, 0.5)
+    print(f"  (sections on the timeline: {len(app._cdt_sections())})", flush=True)
+    pt = app.preview_text
+    pt.yview_moveto(0.5)
+    pump(app, 0.3)
+    mid_span = len(app.word_spans) // 2
+    timed(app, "click a word (open its segment)", lambda: app._select_span(mid_span))
+    profiled(app, "a speaker for the open segment (⌃2)", lambda: app._assign_speaker_number(2))
+    profiled(app, "another speaker (⌃3)", lambda: app._assign_speaker_number(3))
+    profiled(app, "next segment (↓)", lambda: app._move_segment(+1))
+    profiled(app, "scroll the transcript (page down ×10)", lambda: [pt.yview_scroll(1, "pages") or app.update() for _ in range(10)])
+    profiled(app, "scroll the transcript (wheel ×40)", lambda: [pt.yview_scroll(3, "units") or app.update() for _ in range(40)])
+    profiled(app, "  the timeline (_cdt_draw)", app._cdt_draw)
+    profiled(app, "  the sections (_cdt_sections, ×100)", lambda: [app._cdt_sections() for _ in range(100)])
 
     print("\nCode mode", flush=True)
     app.notebook.select(app.tab_preview)
@@ -198,7 +250,10 @@ def main():
     timed(app, "undo (⌘Z)", app._undo)
     timed(app, "timeline: zoom to 2 minutes", lambda: app._cdt_zoom("120"))
     timed(app, "timeline: whole recording", lambda: app._cdt_zoom("whole"))
-    timed(app, "scroll the coded text (page down ×10)", lambda: [t.yview_scroll(1, "pages") or app.update() for _ in range(10)])
+    profiled(app, "scroll the coded text (page down ×10)", lambda: [t.yview_scroll(1, "pages") or app.update() for _ in range(10)])
+    profiled(app, "scroll the coded text (wheel ×40)", lambda: [t.yview_scroll(3, "units") or app.update() for _ in range(40)])
+    profiled(app, "a speaker from Code mode again (⌃3)", lambda: (app._cd.__setitem__("word", len(app._cd["words"]) // 2),
+                                                               app._assign_speaker_number(3)))
     timed(app, "playhead moves (follow, ×20)", lambda: [app._cd_follow(9000 + k) or app._cdt_playhead(9000 + k) for k in range(20)])
 
     print("\nPlaying the video while coding", flush=True)
