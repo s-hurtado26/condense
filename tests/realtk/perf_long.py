@@ -63,6 +63,61 @@ def timed(app, label, fn, *args, repeat=1):
     return out
 
 
+def _wheel(app, txt, n=20):
+    """ms per wheel step (3 lines), until drawn."""
+    txt.yview_moveto(0.4)
+    app.update()
+    t0 = time.perf_counter()
+    for _ in range(n):
+        txt.yview_scroll(3, "units")
+        app.update()
+    return (time.perf_counter() - t0) / n * 1000
+
+
+def scroll_ablation(app, pt):
+    """Where a wheel step's time goes on this system: the transcript as it is, without the window around it (the
+    timeline), and the same text in a window of its own — with Condense's tags, and as plain text."""
+    import tkinter as tk
+    print("  scrolling, ms per wheel step:", flush=True)
+    base = _wheel(app, pt)
+    print(f"    the transcript, as it is                                  {base:6.1f}", flush=True)
+    tl = app.cd_timeline.master
+    mgr = tl.winfo_manager()
+    info = tl.pack_info() if mgr == "pack" else tl.grid_info() if mgr == "grid" else None
+    if info is not None:
+        tl.pack_forget() if mgr == "pack" else tl.grid_remove()
+        app.update()
+        print(f"    without the timeline below it                             {_wheel(app, pt):6.1f}", flush=True)
+        (tl.pack(**{k: v for k, v in info.items() if k != "in"}, in_=info.get("in")) if mgr == "pack" else tl.grid())
+        app.update()
+    w, h = pt.winfo_width(), pt.winfo_height()
+    for label, tagged in (("the same text and tags, in a window of its own", True),
+                          ("the same text, plain, in a window of its own", False)):
+        top = tk.Toplevel(app)
+        top.geometry(f"{w}x{h}")
+        t = tk.Text(top, font=pt.cget("font"), wrap=tk.WORD, padx=12, pady=12, spacing1=2, spacing3=2,
+                    bg=pt.cget("bg"), fg=pt.cget("fg"), highlightthickness=0, relief=tk.FLAT)
+        t.pack(fill=tk.BOTH, expand=True)
+        lines = app._shown_lines or []
+        if tagged:
+            for tag in pt.tag_names():
+                if tag == "sel":
+                    continue
+                opts = {k: v[-1] for k, v in pt.tag_configure(tag).items() if v[-1] not in ("", None)}
+                try:
+                    t.tag_configure(tag, **opts)
+                except Exception:
+                    pass
+            from condense.gui import textrender
+            textrender.insert_runs(t, "end", [run for ln in lines for run in ln])
+        else:
+            t.insert("end", "".join(c for ln in lines for c, _ in ln))
+        top.update()
+        print(f"    {label:<58}{_wheel(app, t):6.1f}", flush=True)
+        top.destroy()
+    app.update()
+
+
 def profiled(app, label, fn, top=14):
     """Time it, and show where the time went (the functions of Condense and Tk that took the most, in all)."""
     import cProfile
@@ -252,6 +307,7 @@ def main():
     profiled(app, "next segment (↓)", lambda: app._move_segment(+1))
     profiled(app, "scroll the transcript (page down ×10)", lambda: [pt.yview_scroll(1, "pages") or app.update() for _ in range(10)])
     profiled(app, "scroll the transcript (wheel ×40)", lambda: [pt.yview_scroll(3, "units") or app.update() for _ in range(40)])
+    scroll_ablation(app, pt)
     profiled(app, "  the timeline (_cdt_draw)", app._cdt_draw)
     profiled(app, "  the sections (_cdt_sections, ×100)", lambda: [app._cdt_sections() for _ in range(100)])
 
