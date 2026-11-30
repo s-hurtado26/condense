@@ -90,8 +90,24 @@ class CommentsMixin:
         who = ", ".join(cod.speakers_of(doc, r))
         T = THEME
         win = tk.Toplevel(self)
+        # a window of its own, not tied to the main one: on the Mac a tied ("transient") window can't go to another
+        # screen — it disappeared when dragged there. And it opens where the last one was (on that screen, at that size).
+        win.condense_free = True
         win.title("Comment" if c is None else "Edit comment")
         win.configure(bg=T["bg_panel"], padx=14, pady=12)
+        if self.__dict__.get("_comment_geometry"):
+            try:
+                win.geometry(self._comment_geometry)
+            except tk.TclError:
+                pass
+
+        def remember_place(event):
+            if event.widget is win:
+                try:
+                    self._comment_geometry = win.geometry()
+                except tk.TclError:
+                    pass
+        win.bind("<Configure>", remember_place, add="+")
         head = f"{short_ts(start)[:-2]} – {short_ts(end)[:-2]}  ({cm.hms(end - start)})" + (f"  ·  {who}" if who else "")
         self._label(win, head, font="small_bold", bg=T["bg_panel"]).pack(anchor="w")
         if passage:
