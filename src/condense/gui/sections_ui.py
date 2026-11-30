@@ -5,6 +5,9 @@ from condense.core import episodes as eplib
 from condense.core import project as proj
 from condense.core import sections as seclib
 from condense.gui._common import *  # noqa: F401,F403
+from condense.gui.widgets import ScrollFrame
+
+LIST_MAX_H = 300  # px: the transcripts' list scrolls beyond this (Save stays in view)
 
 MODE_LABELS = {"day": "as the day", "shift": "shifted", "own": "own times", "none": "no sections"}
 LABEL_MODES = {v: k for k, v in MODE_LABELS.items()}
@@ -76,12 +79,18 @@ class SectionsMixin:
         self._tool(tools, "+ Section", lambda: add_row()).pack(side=tk.LEFT)
         self._label(tools, "times like 0:15:00 or 15:00", font="small", fg=T["fg_dim"], bg=bg).pack(side=tk.LEFT, padx=(10, 0))
         self._label(win, "Transcripts of this day", font="small", fg=T["fg_secondary"], bg=bg).pack(anchor="w")
-        groups = tk.Frame(win, bg=bg)
-        groups.pack(fill=tk.X, pady=(2, 0))
-        st["msg"] = self._label(win, "", font="small", fg=T["fg_secondary"], bg=bg)
-        st["msg"].pack(anchor="w", pady=(8, 0))
+        # Save and Close at the bottom, always in view (packed first: they keep their room however long the list is)
         bottom = tk.Frame(win, bg=bg)
-        bottom.pack(fill=tk.X, pady=(8, 0))
+        bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0), before=table)
+        st["msg"] = self._label(win, "", font="small", fg=T["fg_secondary"], bg=bg)
+        st["msg"].pack(side=tk.BOTTOM, anchor="w", pady=(8, 0), before=table)
+        # the day's transcripts: its sessions, then — folded — the interview clips and others (no sections unless set)
+        scroll = ScrollFrame(win, bg=bg)
+        scroll.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
+        groups = scroll.inner
+        st["scroll"] = scroll
+        st["show_clips"] = False
+        self.__dict__.setdefault("_extra_scrolls", []).append(scroll)  # (the mouse wheel)
 
         def section_editor(parent, items: List[Dict], store: List):
             """Rows of name · start · end · ×, kept in store as (frame, name var, start var, end var)."""
@@ -216,41 +225,86 @@ class SectionsMixin:
             st["modes"].clear()
             st["shifts"].clear()
             st["previews"].clear()
-            for r in sorted(by_day.get(day, []), key=lambda r: proj.natural_key(str(r.get("name", "")))):
-                key = seclib.key_of(project, Path(r["path"]))
-                role = r.get("role") or "session"
-                cur = seclib.setting_for(project, Path(r["path"]), data, role)
-                fr = tk.Frame(groups, bg=bg)
-                fr.pack(fill=tk.X, pady=1)
-                lv = [v for _n, v in r.get("levels") or [] if _n != level]
-                self._label(fr, " · ".join(lv + [str(r.get("name", ""))]), font="small", bg=bg, width=30, anchor="w").pack(side=tk.LEFT)
-                mode = tk.StringVar(value=MODE_LABELS.get(cur.get("mode", "day"), "as the day"))
-                cb = ttk.Combobox(fr, textvariable=mode, values=list(MODE_LABELS.values()), state="readonly", width=12,
-                                  font=self.f["small"])
-                cb.pack(side=tk.LEFT, padx=(0, 6))
-                shift = tk.StringVar(value=_fmt_shift(cur.get("shift", 0.0)))
-                ent = tk.Entry(fr, textvariable=shift, width=7, bg=T["bg_input"], fg=T["fg_primary"], relief=tk.FLAT,
-                               insertbackground=T["fg_primary"], font=self.f["small"])
-                own_btn = self._tool(fr, "Times…", lambda key=key, r=r: own_dialog(key, r))
-                cv = tk.Canvas(fr, width=220, height=10, bg=bg, highlightthickness=0, bd=0)
-                cv.pack(side=tk.RIGHT, padx=(6, 0))
-                st["modes"][key] = mode
-                st["shifts"][key] = shift
-                st["previews"][key] = (cv, r)
+            ordered = sorted(by_day.get(day, []), key=lambda r: proj.natural_key(" ".join(
+                [str(v) for _n, v in r.get("levels") or []] + [str(r.get("name", ""))])))
+            main, clips = [], []
+            for r in ordered:  # an interview clip (or other) without sections: folded away until asked for
+                cur = seclib.setting_for(project, Path(r["path"]), data, r.get("role") or "session")
+                (clips if cur.get("mode") == "none" and (r.get("role") or "session") != "session" else main).append(r)
+            for r in main:
+                transcript_row(r)
+            st["clip_rows"] = clips
+            if clips:
+                tog = self._label(groups, "", font="small", fg=T["fg_secondary"], bg=bg, cursor="hand2", anchor="w")
+                tog.pack(fill=tk.X, pady=(6, 2))
 
-                def show_parts(*_a, mode=mode, ent=ent, own_btn=own_btn, key=key):
-                    m = LABEL_MODES.get(mode.get(), "day")
-                    ent.pack_forget()
-                    own_btn.pack_forget()
-                    if m == "shift":
-                        ent.pack(side=tk.LEFT)
-                    elif m == "own":
-                        own_btn.pack(side=tk.LEFT)
-                    store_setting(key)
-                    refresh_previews()
-                mode.trace_add("write", show_parts)
-                shift.trace_add("write", lambda *_a, key=key: (store_setting(key), refresh_previews()))
-                show_parts()
+                def show_toggle():
+                    arrow = "▾" if st["show_clips"] else "▸"
+                    tog.config(text=f"{arrow} {len(clips)} interview clip{'s' if len(clips) != 1 else ''} and other "
+                                    f"transcripts (no sections)")
+
+                def toggle(_e=None):
+                    st["show_clips"] = not st["show_clips"]
+                    transcript_rows(day)
+                tog.bind("<Button-1>", toggle)
+                st["toggle_clips"] = toggle
+                show_toggle()
+                if st["show_clips"]:
+                    for r in clips:
+                        transcript_row(r)
+            fit_list()
+
+        def fit_list():
+            """As tall as its rows, up to LIST_MAX_H; beyond that it scrolls."""
+            try:
+                groups.update_idletasks()
+                h = int(groups.winfo_reqheight())
+                sc = st["scroll"]
+                sc.canvas.configure(height=max(20, min(h, LIST_MAX_H)))
+                if h > LIST_MAX_H:  # a scrollbar only when there is something to scroll
+                    if not sc.vsb.winfo_ismapped():
+                        sc.vsb.pack(side=tk.RIGHT, fill=tk.Y, before=sc.canvas)
+                else:
+                    sc.vsb.pack_forget()
+                    sc.canvas.yview_moveto(0)
+            except Exception:  # noqa: BLE001
+                pass
+
+        def transcript_row(r):
+            key = seclib.key_of(project, Path(r["path"]))
+            role = r.get("role") or "session"
+            cur = seclib.setting_for(project, Path(r["path"]), data, role)
+            fr = tk.Frame(groups, bg=bg)
+            fr.pack(fill=tk.X, pady=1)
+            lv = [v for _n, v in r.get("levels") or [] if _n != level]
+            self._label(fr, " · ".join(lv + [str(r.get("name", ""))]), font="small", bg=bg, width=30, anchor="w").pack(side=tk.LEFT)
+            mode = tk.StringVar(value=MODE_LABELS.get(cur.get("mode", "day"), "as the day"))
+            cb = ttk.Combobox(fr, textvariable=mode, values=list(MODE_LABELS.values()), state="readonly", width=12,
+                              font=self.f["small"])
+            cb.pack(side=tk.LEFT, padx=(0, 6))
+            shift = tk.StringVar(value=_fmt_shift(cur.get("shift", 0.0)))
+            ent = tk.Entry(fr, textvariable=shift, width=7, bg=T["bg_input"], fg=T["fg_primary"], relief=tk.FLAT,
+                           insertbackground=T["fg_primary"], font=self.f["small"])
+            own_btn = self._tool(fr, "Times…", lambda key=key, r=r: own_dialog(key, r))
+            cv = tk.Canvas(fr, width=220, height=10, bg=bg, highlightthickness=0, bd=0)
+            cv.pack(side=tk.RIGHT, padx=(6, 0))
+            st["modes"][key] = mode
+            st["shifts"][key] = shift
+            st["previews"][key] = (cv, r)
+
+            def show_parts(*_a, mode=mode, ent=ent, own_btn=own_btn, key=key):
+                m = LABEL_MODES.get(mode.get(), "day")
+                ent.pack_forget()
+                own_btn.pack_forget()
+                if m == "shift":
+                    ent.pack(side=tk.LEFT)
+                elif m == "own":
+                    own_btn.pack(side=tk.LEFT)
+                store_setting(key)
+                refresh_previews()
+            mode.trace_add("write", show_parts)
+            shift.trace_add("write", lambda *_a, key=key: (store_setting(key), refresh_previews()))
+            show_parts()
 
         def store_setting(key):
             m = LABEL_MODES.get(st["modes"][key].get(), "day")
