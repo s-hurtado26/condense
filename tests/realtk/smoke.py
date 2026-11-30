@@ -447,9 +447,9 @@ def main():
     assert len(pt.get("1.0", "end-1c")) == n_before, "delete reached the transcript"
     pt.focus_force()
     pump(app, 0.2)
-    pt.event_generate("<Key>", keysym="section")
+    pt.event_generate("<Key>", keysym="Q")  # (a key every keyboard has: Windows has no keycode for "§")
     pump(app, 0.2)
-    assert "§" not in pt.get("1.0", "end-1c"), "a key typed into the transcript"
+    assert len(pt.get("1.0", "end-1c")) == n_before, "a key typed into the transcript"
     assert str(pt.cget("state")) == "normal"
     app._rerender()
     pump(app, 0.3)
