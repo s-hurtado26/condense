@@ -102,7 +102,7 @@ class SectionsMixin:
             name = tk.StringVar(value=it.get("name", ""))
             a = tk.StringVar(value=_fmt(it["start"]) if "start" in it else "")
             b = tk.StringVar(value=_fmt(it["end"]) if "end" in it else "")
-            sw = tk.Label(fr, text="■", bg=bg, fg=seclib.peek_color(data, it["name"]) if it.get("name") else T["fg_dim"],
+            sw = tk.Label(fr, text="■", bg=bg, fg=seclib.peek_colors(data, [it["name"]])[it["name"]] if it.get("name") else T["fg_dim"],
                           width=2, font=self.f["small"])
             sw.pack(side=tk.LEFT, padx=(0, 4))
             for var, w in ((name, 24), (a, 10), (b, 10)):
@@ -113,10 +113,19 @@ class SectionsMixin:
             self._tool(fr, "×", lambda: (store.remove(entry), fr.destroy(), refresh_previews())).pack(side=tk.LEFT)
             for var in (name, a, b):
                 var.trace_add("write", lambda *_: refresh_previews())
-            name.trace_add("write", lambda *_: sw.config(fg=seclib.peek_color(data, name.get().strip())
-                                                         if name.get().strip() else T["fg_dim"]))
+            name.trace_add("write", lambda *_: recolor(store))
             store.append(entry)
             return entry
+
+        def recolor(store):
+            """Each row's square in the colour its name has, or would get (in the order of the rows)."""
+            names = [n.get().strip() for _fr, n, _a, _b in store]
+            colors = seclib.peek_colors(data, names)
+            for (fr, _n, _a, _b), nm in zip(store, names):
+                try:
+                    fr.winfo_children()[0].config(fg=colors.get(nm, T["fg_dim"]) if nm else T["fg_dim"])
+                except Exception:  # noqa: BLE001
+                    pass
 
         def read(store) -> Tuple[List[Dict], List[str]]:
             items, problems = [], []

@@ -97,13 +97,14 @@ def color_for(data: Dict, name: str) -> str:
     return colors[name]
 
 
-def peek_color(data: Dict, name: str) -> str:
-    """The colour a name has or would get, without giving it one (while it is being typed)."""
-    colors = data.get("colors") or {}
-    if name in colors:
-        return colors[name]
-    used = set(colors.values())
-    return next((c for c in PALETTE if c not in used), PALETTE[len(colors) % len(PALETTE)])
+def peek_colors(data: Dict, names: Sequence[str]) -> Dict[str, str]:
+    """The colours names have or would get, in order, without giving them any (while they are being typed)."""
+    colors = dict(data.get("colors") or {})
+    for name in names:
+        if name and name not in colors:
+            used = set(colors.values())
+            colors[name] = next((c for c in PALETTE if c not in used), PALETTE[len(colors) % len(PALETTE)])
+    return colors
 
 
 def _default_mode(role: Optional[str]) -> str:
