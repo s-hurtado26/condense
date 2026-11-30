@@ -379,6 +379,10 @@ class EditorMixin:
     def _rerender(self, keep_view: bool = True):
         if self.active_doc is None:
             return
+        if self.__dict__.get("tx_mode") == "code" and self._cd_visible():
+            self._tx_stale = True  # hidden while you code: drawn when you go back to Edit mode (it took ~0.5 s each time)
+            return
+        self._tx_stale = False
         keep = None
         if self.current_span is not None and self.current_span < len(self.word_spans):
             sp = self.word_spans[self.current_span]

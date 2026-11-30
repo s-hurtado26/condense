@@ -603,8 +603,32 @@ class TranscriptDocument:
         self.log_edit("remove_episode", id=ep_id)
         return True
 
+    NEAR_PAD = 900.0  # s: no segment is longer (a search starts this much earlier)
+
+    def segment_starts(self) -> List[float]:
+        """The segments' start times, in order — kept until the segments change (count, first start or last end)."""
+        segs = self.segments
+        sig = (id(segs), len(segs), segs[0].get("start") if segs else None, segs[-1].get("end") if segs else None)
+        hit = self.__dict__.get("_starts")
+        if hit is None or hit[0] != sig:
+            starts = [float(s.get("start", 0.0)) for s in segs]
+            ordered = all(starts[i] <= starts[i + 1] for i in range(len(starts) - 1))
+            hit = self._starts = (sig, starts, ordered)
+        return hit[1] if hit[2] else []
+
+    def segments_near(self, a: float, b: float) -> range:
+        """The indices of the segments that may overlap [a, b]: found by binary search, not by going through all."""
+        import bisect
+        starts = self.segment_starts()
+        if not starts and self.segments:
+            return range(len(self.segments))  # (not in time order: all of them)
+        lo = bisect.bisect_left(starts, a - self.NEAR_PAD)
+        hi = bisect.bisect_right(starts, b)
+        return range(lo, hi)
+
     def episode_segments(self, ep: Dict) -> List[int]:
-        return [i for i, seg in enumerate(self.segments) if eplib.segment_in(seg, ep)]
+        segs = self.segments
+        return [i for i in self.segments_near(ep["start"], ep["end"]) if eplib.segment_in(segs[i], ep)]
 
     def segment_episode_types(self, index: int) -> List[str]:
         seg = self.segments[index]

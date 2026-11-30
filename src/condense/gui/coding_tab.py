@@ -331,6 +331,8 @@ class CodingMixin:
             except Exception:
                 pass
         else:
+            if self.__dict__.get("_tx_stale"):  # changed while coding: brought up to date now
+                self._rerender()
             if here is not None:
                 key = (here[0], here[1])
                 i = (self.__dict__.get("span_lookup") or {}).get(key)
@@ -892,8 +894,13 @@ class CodingMixin:
         c = cb.get(r["code"]) if cb else None
         name = c["name"] if c else "?"
         tag = f"MC{r['id']}"
-        self.cd_text.tag_config(tag, foreground=c["color"] if c else THEME["fg_dim"])
-        self.cd_text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"]: self._cd_select_coding(k))
+        col = c["color"] if c else THEME["fg_dim"]
+        known = self.__dict__.setdefault("_cd_moment_tags", {})
+        if known.get(tag) != col:  # once, and when its colour changes: a tag_config on every redraw (200 of them in a
+            self.cd_text.tag_config(tag, foreground=col)  # 5-hour session) took ~1.8 s
+            if tag not in known:
+                self.cd_text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"]: self._cd_select_coding(k))
+            known[tag] = col
         put(f"\n◆ {name}  {short_ts(r['start'])[:-2]} – {short_ts(r['end'])[:-2]}", "MOMENT", tag)
         put(f"   {r['memo']}" if r.get("memo") else "   (by time)", "MOMENT", tag)
         put("\n")
