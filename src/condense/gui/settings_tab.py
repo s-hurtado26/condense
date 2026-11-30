@@ -240,7 +240,16 @@ class SettingsTabMixin:
         except Exception:
             widget = None
         tasks = self.__dict__.get("queue_tree")
-        frames = (self.__dict__.get("settings_scroll"), self.__dict__.get("pp_scroll"), getattr(tasks, "scroller", None))
+        extra = []  # scrolling lists in dialogs (Workshop sections …), while their windows are open
+        for f in list(self.__dict__.get("_extra_scrolls") or []):
+            try:
+                if f.winfo_exists():
+                    extra.append(f)
+                else:
+                    self._extra_scrolls.remove(f)
+            except Exception:  # noqa: BLE001
+                pass
+        frames = (self.__dict__.get("settings_scroll"), self.__dict__.get("pp_scroll"), getattr(tasks, "scroller", None), *extra)
         for frame in frames:
             if frame is None or widget is None or not frame.contains(widget):
                 continue

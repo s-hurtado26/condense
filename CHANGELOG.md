@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.1 — 2026-11-30
+
+- **Workshop sections: Save always in view.** The window grew with every transcript of the day until Save was off the
+  screen. Now the day's sessions come first, and the interview clips (and other transcripts without sections) are
+  folded under one line — *▸ 21 interview clips and other transcripts* — to unfold when you want to give one sections.
+  The list scrolls (also with the mouse wheel or trackpad) once it is long, and Save and Close stay at the bottom.
+
 ## 0.35.0 — 2026-11-30
 
 - **Timeline overview** (*Export ▾ ▸ Timeline overview*): the whole project on one sheet — a column per 5 minutes (or

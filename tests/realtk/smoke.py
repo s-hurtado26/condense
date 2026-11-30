@@ -881,9 +881,21 @@ def main():
         list(sst["shifts"].values())[1].set("+0:04")
     pump(app, 0.4)
     shot(app, "sections", w_sec)
+    # however long the list (many interview clips), Save stays in view: the window squeezed, the list scrolls
+    if sst.get("toggle_clips"):
+        sst["toggle_clips"]()
+        pump(app, 0.3)
+        assert sst["show_clips"], "the clips did not unfold"
+    w_sec.geometry(f"{max(600, w_sec.winfo_width())}x420")
+    pump(app, 0.5)
+    save_btn = next(w for w in w_sec.winfo_children() if isinstance(w, tk.Frame) and any(
+        str(c.cget("text")) == "Save" for c in w.winfo_children() if hasattr(c, "cget") and "text" in c.keys()))
+    bottom_edge = save_btn.winfo_y() + save_btn.winfo_height()
+    assert save_btn.winfo_ismapped() and bottom_edge <= w_sec.winfo_height(), (bottom_edge, w_sec.winfo_height())
+    assert int(sst["scroll"].canvas.cget("height")) <= 300
     assert sst["save"]()
     w_sec.destroy()
-    ok("workshop sections: an agenda for the day, one group shifted")
+    ok("workshop sections: an agenda for the day, one group shifted; Save in view in a 420 px window (the list scrolls)")
     # on the timeline: the band under the ruler, the overview, Section zoom
     app._cdt_zoom("whole")
     pump(app, 0.4)
