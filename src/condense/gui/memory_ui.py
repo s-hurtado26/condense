@@ -51,7 +51,8 @@ class MemoryMixin:
         lvl = memlib.level(u["total"], u["ram"])
         share = f" ({u['total'] / u['ram']:.0%})" if u["ram"] else ""
         mark = {"ok": "", "high": "  ▲", "very_high": "  ⚠"}[lvl]
-        self.lbl_memory.config(text=f"Memory {memlib.fmt(u['total'])}{mark}",
+        kept = self._whisper_worker_text() if hasattr(self, "_whisper_worker_text") else ""
+        self.lbl_memory.config(text=f"Memory {memlib.fmt(u['total'])}{mark}" + (f" · {kept}" if kept else ""),
                                fg={"ok": T["fg_dim"], "high": T["warn"], "very_high": T["err"]}[lvl])
         order = ("ok", "high", "very_high")
         if order.index(lvl) > order.index(self._memory_level):  # tell once each time it gets worse, never a popup

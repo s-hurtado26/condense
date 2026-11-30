@@ -118,4 +118,45 @@ fp = [(round(s["start"], 2), round(s["end"], 2)) for s in doc.segments]
 app._apply_rediarization(doc, {"segments": [dict(s, speaker="SPEAKER_00") for s in doc.segments], "diarization_method": "test"},
                          {"fingerprint": fp + [(9, 9)], "keep_manual": True, "method": "x", "num_speakers": 2})
 ok("result is refused if segments were edited while detection ran")
+print("[5] the Whisper kept loaded between re-runs")
+w = app._worker
+assert w is not None and w.starts == 1 and w.jobs >= 3, (w.starts, w.jobs)  # every re-run above went to the one worker
+pid = w.proc.pid
+assert app._whisper_worker_text() == "Whisper large-v3 loaded", app._whisper_worker_text()
+assert app._launch_retranscription("0:00:01.2", "0:00:02.6", "medium", "de (German)", "Translate to English", "Sam", "") is None
+pump("retranscribe")
+assert w.proc.pid == pid and w.starts == 1 and w.model == "medium"  # the same process, now with medium
+assert app.settings["translate_model"] == "medium" and app._translate_model() == "medium"
+ok(f"{w.jobs} re-runs in one Whisper process (started once); translate remembers its model (medium)")
+# the dialog: translating offers the models that can, re-transcribing the others
+app._retranscribe_dialog() if hasattr(app, "_retranscribe_dialog") else None
+dv = app.__dict__.get("_rerun_dialog_vars")
+if dv is not None:
+    dv["task"].set("Translate to English"); dv["task_changed"]()
+    assert dv["model"].get() == "medium"
+    dv["task"].set("Transcribe (keep the spoken language)"); dv["task_changed"]()
+    assert dv["model"].get() in app.RETRANSCRIBE_MODELS
+    ok("the dialog: Translate offers large-v3 / medium / small and starts with the last one used")
+# off in Settings: a Python of its own each time; and running the tasks frees the kept one
+app._stop_whisper_worker()
+assert not w.alive and app._whisper_worker_text() == ""
+app.var_keep_whisper.set("Off")
+assert app._whisper_worker(w.python) is None
+logs.clear()
+assert app._launch_retranscription("0:00:01.2", "0:00:02.6", "large-v3", "de (German)", "Translate to English", "Sam", "") is None
+pump("retranscribe")
+assert not w.alive and any("FAKE_OPTIONS" in l for l in logs)
+app.var_keep_whisper.set("10 minutes")
+ok("Keep loaded: Off → each re-run in its own Python; stopping frees the model")
+# a worker that dies: the re-run still happens, on its own
+w2 = app._whisper_worker(w.python)
+w2._start(); w2.proc.kill(); w2.proc.wait()
+w2.proc = __import__("subprocess").Popen(["python3", "-c", "import sys; sys.stdin.readline()"], stdin=-1, stdout=-1, stderr=-2, text=True)
+logs.clear()
+assert app._launch_retranscription("0:00:01.2", "0:00:02.6", "large-v3", "de (German)", "Translate to English", "Sam", "") is None
+pump("retranscribe")
+assert any("on its own" in l for l in logs) and any("FAKE_OPTIONS" in l for l in logs), logs[-5:]
+app._stop_whisper_worker(now=True)
+ok("a worker that dies midway: the re-run falls back to a Python of its own")
+
 print("\nALL TESTS PASSED")

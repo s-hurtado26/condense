@@ -790,6 +790,7 @@ class QueueMixin:
         if not self._gpu_preflight(pending):
             self.lbl_status.config(text="Not started. Help ▸ Test GPU shows why the GPU is not available.")
             return
+        self._stop_whisper_worker()  # the tasks get the GPU and memory to themselves
         config = {
             "tasks": json.loads(json.dumps(pending)),
             "output_dir": self.var_output_dir.get(),

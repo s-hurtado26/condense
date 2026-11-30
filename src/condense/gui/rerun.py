@@ -1,5 +1,6 @@
 """Re-transcribe a passage / re-run speaker detection."""
 from condense.gui._common import *  # noqa: F401,F403
+from condense.asr.worker import WhisperWorker, WorkerGone
 
 
 class RerunMixin:
@@ -59,19 +60,34 @@ class RerunMixin:
                     seg_file.write_text(json.dumps(segments_json), encoding="utf-8")
                     env["PIPELINE_SEGMENTS_JSON"] = str(seg_file)
                 env["PYTHONIOENCODING"] = "utf-8"
-                proc = subprocess.Popen([*runner_command(best_py, tmp), str(wav), str(wav), params.get("model", "large-v3"),
-                                         params.get("language", "auto"), str(out), params.get("diarize_mode", "Disabled"),
-                                         str(params.get("num_speakers", 0)), params.get("backend", DEFAULT_BACKEND)],
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                        errors="replace", env=env)
-                self._rerun_proc = proc
+                argv = [str(wav), str(wav), params.get("model", "large-v3"), params.get("language", "auto"), str(out),
+                        params.get("diarize_mode", "Disabled"), str(params.get("num_speakers", 0)),
+                        params.get("backend", DEFAULT_BACKEND)]
                 tail: List[str] = []
-                for line in proc.stdout:
+
+                def on_line(line: str):
+                    nonlocal tail
                     line = line.strip()
                     if line and not is_harmless_output(line):
                         tail = (tail + [line])[-6:]
                         msgq.put({"type": "rerun_progress", "kind": kind, "text": line})
-                if proc.wait() != 0 or not out.exists():
+
+                rc = None
+                worker = self._whisper_worker(best_py)
+                if worker is not None:  # the Whisper kept loaded: no wait for the model after the first re-run
+                    try:
+                        rc = worker.run(argv, env, on_line)
+                    except WorkerGone as exc:
+                        msgq.put({"type": "rerun_progress", "kind": kind, "text": f"{exc}: running Whisper on its own."})
+                        rc = None
+                if rc is None:
+                    proc = subprocess.Popen([*runner_command(best_py, tmp), *argv], stdout=subprocess.PIPE,
+                                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
+                    self._rerun_proc = proc
+                    for line in proc.stdout:
+                        on_line(line)
+                    rc = proc.wait()
+                if rc != 0 or not out.exists():
                     raise RuntimeError("Whisper failed:\n" + "\n".join(tail))
                 msgq.put({"type": "rerun_done", "kind": kind, "params": params, "result": json.loads(out.read_text(encoding="utf-8"))})
             except Exception as exc:
@@ -179,6 +195,7 @@ class RerunMixin:
         v_task = tk.StringVar(value="Transcribe (keep the spoken language)")
         v_spk = tk.StringVar(value="(keep the speakers of the replaced segments)")
         v_prompt = tk.StringVar(value=self.var_whisper_prompt.get())
+        combos = {}
         for label, var, values in (
             ("Model", v_model, self.RETRANSCRIBE_MODELS),
             ("Language", v_lang, WHISPER_LANGUAGES),
@@ -186,14 +203,32 @@ class RerunMixin:
             ("Speaker", v_spk, ["(keep the speakers of the replaced segments)"] + self._roster()),
         ):
             self._label(win, label, font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="w", pady=3)
-            ttk.Combobox(win, textvariable=var, values=values, state="readonly", width=36, font=self.f["small"]).grid(row=r, column=1, columnspan=2, sticky="w", padx=(10, 0), pady=3)
+            combos[label] = ttk.Combobox(win, textvariable=var, values=values, state="readonly", width=36, font=self.f["small"])
+            combos[label].grid(row=r, column=1, columnspan=2, sticky="w", padx=(10, 0), pady=3)
             r += 1
         self._label(win, "Vocabulary", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="w", pady=3)
         self._entry(win, v_prompt, width=40, font="small").grid(row=r, column=1, columnspan=2, sticky="ew", padx=(10, 0), pady=3)
         r += 1
-        self._label(win, "The model is the one chosen in Settings. large-v3 is the most accurate (first use downloads ~3 GB); "
-                         "for an English version large-v3 is used (turbo can't translate well).",
-                    font="small", fg=T["fg_dim"], bg=T["bg_panel"]).grid(row=r, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        hint = self._label(win, "", font="small", fg=T["fg_dim"], bg=T["bg_panel"], wraplength=460, justify=tk.LEFT)
+        hint.grid(row=r, column=0, columnspan=3, sticky="w", pady=(6, 0))
+
+        def task_changed(*_a):
+            """Translating: only the models that can (turbo answers in the spoken language), the last one used."""
+            if v_task.get().startswith("Translate"):
+                combos["Model"].configure(values=self.TRANSLATE_MODELS)
+                if v_model.get() not in self.TRANSLATE_MODELS:
+                    v_model.set(self._translate_model())
+                hint.configure(text="Translating: large-v3 is the best and slowest; medium about twice as fast; small the "
+                                    "fastest and roughest. The model stays loaded for the next one (Settings ▸ Keep loaded).")
+            else:
+                combos["Model"].configure(values=self.RETRANSCRIBE_MODELS)
+                if v_model.get() not in self.RETRANSCRIBE_MODELS:
+                    v_model.set(self._retranscribe_model())
+                hint.configure(text="The model is the one chosen in Settings. large-v3 is the most accurate (first use "
+                                    "downloads ~3 GB). The model stays loaded for the next run (Settings ▸ Keep loaded).")
+        v_task.trace_add("write", task_changed)
+        task_changed()
+        self._rerun_dialog_vars = {"task": v_task, "model": v_model, "task_changed": task_changed}
         msg = self._label(win, "", font="small", fg=T["warn"], bg=T["bg_panel"])
         msg.grid(row=r + 1, column=0, columnspan=3, sticky="w")
         btns = tk.Frame(win, bg=T["bg_panel"])
@@ -210,6 +245,40 @@ class RerunMixin:
         self._tool(btns, "Re-transcribe", run, primary=True).pack(side=tk.RIGHT)
 
     RETRANSCRIBE_MODELS = ["large-v3-turbo", "large-v3", "medium", "small"]
+    TRANSLATE_MODELS = ["large-v3", "medium", "small"]  # turbo can't translate (it answers in the spoken language)
+    KEEP_WHISPER_CHOICES = (("Off", 0), ("5 minutes", 5), ("10 minutes", 10), ("30 minutes", 30), ("1 hour", 60))
+
+    def _translate_model(self) -> str:
+        """The model translations use: the one picked last time, else large-v3."""
+        m = str(self.settings.get("translate_model") or "")
+        return m if m in self.TRANSLATE_MODELS else "large-v3"
+
+    def _whisper_worker(self, python: str):
+        """The Whisper kept loaded between re-runs (asr/worker.py), or None when switched off in Settings."""
+        var = self.__dict__.get("var_keep_whisper")
+        minutes = float(dict(self.KEEP_WHISPER_CHOICES).get(var.get() if var is not None else "", 10))
+        if minutes <= 0:
+            self._stop_whisper_worker(now=False)
+            return None
+        w = self.__dict__.get("_worker")
+        if w is not None and w.python != python:
+            w.stop(now=False)
+            w = None
+        if w is None:
+            w = WhisperWorker(python, idle_s=minutes * 60)
+            self._worker = w
+        w.idle_s = minutes * 60
+        return w
+
+    def _stop_whisper_worker(self, now: bool = False):
+        """Free the kept Whisper's memory (before the task queue runs, when Condense quits, or when switched off)."""
+        w = self.__dict__.get("_worker")
+        if w is not None:
+            w.stop(now=now)
+
+    def _whisper_worker_text(self) -> str:
+        w = self.__dict__.get("_worker")
+        return w.describe() if w is not None else ""
 
     def _retranscribe_model(self) -> str:
         """The Whisper model a re-transcription uses unless picked otherwise: the one chosen in Settings."""
@@ -224,8 +293,10 @@ class RerunMixin:
         if end - start > 30 * 60:
             return "Please pick at most 30 minutes at a time."
         translate = task_label.startswith("Translate")
-        if translate and model == "large-v3-turbo":
-            model = "large-v3"  # turbo was not trained for translation
+        if translate:
+            if model not in self.TRANSLATE_MODELS:
+                model = self._translate_model()  # turbo was not trained for translation
+            self.settings["translate_model"] = model
         lang = lang_label.split()[0]
         pad = 0.3
         params = {

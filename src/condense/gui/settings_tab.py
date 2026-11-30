@@ -131,6 +131,12 @@ class SettingsTabMixin:
         self._row_full(aw, self._wrapping_label(aw.form, "Split at pauses: Whisper transcribes pieces of a few minutes, each started "
                                                           "fresh, so it cannot lose track for long stretches; long silences are left out.",
                                                 font="small", fg=T["fg_dim"]), pady=(0, 4))
+        self.var_keep_whisper = tk.StringVar(value="10 minutes")
+        self._row_combo(aw, "Keep loaded", self.var_keep_whisper, [k for k, _m in self.KEEP_WHISPER_CHOICES], "keep_whisper")
+        self._row_full(aw, self._wrapping_label(aw.form, "After a re-transcription or translation, the model stays loaded this "
+                                                          "long, so the next one starts at once (large-v3 holds about 3–4 GB). "
+                                                          "Running tasks or quitting frees it.",
+                                                font="small", fg=T["fg_dim"]), pady=(0, 4))
         self.var_whisper_prompt = tk.StringVar(value="")
         self._persist["whisper_prompt"] = self.var_whisper_prompt
         self._row_widget(aw, "Vocabulary", self._entry(aw.form, self.var_whisper_prompt, font="small"))

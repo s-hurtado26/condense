@@ -1,0 +1,29 @@
+name: whisper-timing
+# Started by hand (Actions ▸ whisper-timing ▸ Run workflow): times a translation with real Whisper on Apple Silicon,
+# each re-run in its own Python (as before) and through the kept Whisper (asr/worker.py).
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Whisper model"
+        default: "large-v3"
+jobs:
+  mac-mlx:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install mlx-whisper and ffmpeg
+        run: |
+          brew install ffmpeg
+          python -m pip install --upgrade pip
+          python -m pip install mlx-whisper numpy
+      - name: A short German recording (macOS's voice)
+        run: |
+          say -v Anna "Wir haben zuerst den Sensor ausprobiert, aber er ist immer wieder abgedriftet. Dann haben wir den anderen genommen und das Floß noch einmal gebaut. Robin hat die Kalibrierung übernommen, und Sam hat die Moderatorin gefragt, ob das Segel größer sein darf." -o speech.aiff
+          ffmpeg -hide_banner -loglevel error -y -i speech.aiff -ar 16000 -ac 1 -acodec pcm_s16le speech.wav
+      - name: Time it
+        run: python tests/bench/worker_timing.py speech.wav "${{ github.event.inputs.model }}"
