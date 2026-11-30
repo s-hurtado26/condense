@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.34.1 — 2026-11-30
+
+- **Translations and re-transcriptions start at once after the first:** Whisper stays loaded between re-runs instead of
+  loading the model every time (*Settings ▸ Keep loaded*: off, 5 or 10 minutes — the default —, 30 minutes or an hour).
+  Measured on an Apple Silicon Mac, a following large-v3 translation of a short stretch took 7 s instead of 26 s. The
+  memory meter shows *Whisper … loaded* while it holds the model; running the task queue or quitting frees it; if it
+  ever fails, the re-run runs on its own as before.
+- **Translate to English** now offers the models that can translate — large-v3 (best), medium (about twice as fast),
+  small (fastest) — and remembers your choice, instead of quietly swapping turbo for large-v3.
+- **The comment window can go to another screen** (on the Mac it disappeared when dragged there) and opens where you
+  left the last one.
+
 ## 0.34.0 — 2026-11-30
 
 - **Workshop sections** (*Project ▸ Workshop Sections…*): the agenda of a workshop day — named parts with start and

@@ -61,6 +61,7 @@ k1 = max(k for k, w in enumerate(words) if w[3] == 6)
 a, b = words[k0], words[k1]
 app.cd_text.tags["sel"] = (f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
 win, st = app._comment_dialog()
+assert getattr(win, "condense_free", False)  # not tied to the main window: on the Mac it can go to another screen
 st["text"].insert("1.0", "They test the raft together.\nSam leads.")
 kid = st["save"]()
 c = cod.get_coding(TD.load(docs[0].path), kid)

@@ -1083,6 +1083,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         proc = self.__dict__.get("_rerun_proc")
         if proc is not None and proc.poll() is None:
             proc.terminate()
+        self._stop_whisper_worker(now=True)
         self._wait_for_exports()
         self.destroy()
 
