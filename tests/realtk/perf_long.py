@@ -205,6 +205,38 @@ def main():
     timed(app, "an undo step (pack the previous file)", lambda: app._pack_state(text))
     timed(app, "find the codings (coding.resolve)", lambda: cod.resolve(d))
 
+    # what a redraw replaces in the text, and how long Tk takes for each part
+    from condense.gui import textrender as _tr
+    _orig_show = _tr.show_lines
+
+    def traced_show(widget, old, lines):
+        import time as _t
+        n_old = len(old) if old else 0
+        p = 0
+        if old:
+            while p < n_old and p < len(lines) and old[p] == lines[p]:
+                p += 1
+        t0 = _t.perf_counter()
+        _orig_mark = widget.mark_set
+        _orig_delete = widget.delete
+        times = {}
+
+        def mark_set(*a):
+            t = _t.perf_counter(); r = _orig_mark(*a); times["mark"] = times.get("mark", 0) + _t.perf_counter() - t; return r
+
+        def delete(*a):
+            t = _t.perf_counter(); r = _orig_delete(*a); times["delete"] = times.get("delete", 0) + _t.perf_counter() - t; return r
+        widget.mark_set, widget.delete = mark_set, delete
+        try:
+            out = _orig_show(widget, old, lines)
+        finally:
+            del widget.mark_set, widget.delete
+        dt = _t.perf_counter() - t0
+        if dt > 0.05:
+            print(f"      (text: {len(lines)} lines, first change at line {p + 1}; {dt * 1000:.0f} ms — "
+                  + ", ".join(f"{k} {v * 1000:.0f} ms" for k, v in times.items()) + ")", flush=True)
+        return out
+    _tr.show_lines = traced_show
     print("\nEdit mode (the transcript, with sections on the timeline)", flush=True)
     app.notebook.select(app.tab_preview)
     app._set_tx_mode("edit")
