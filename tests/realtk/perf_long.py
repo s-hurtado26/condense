@@ -260,9 +260,9 @@ def main():
     timed(app, "switch to Code mode (first time)", lambda: app._set_tx_mode("code"))
     timed(app, "Code → Edit (⌘E)", lambda: app._set_tx_mode("edit"))
     timed(app, "Edit → Code again", lambda: app._set_tx_mode("code"))
-    timed(app, "a speaker from Code mode (⌃2)", lambda: (app._cd.__setitem__("word", len(app._cd["words"]) // 3),
+    profiled(app, "a speaker from Code mode (⌃2)", lambda: (app._cd.__setitem__("word", len(app._cd["words"]) // 3),
                                                        app._assign_speaker_number(2)))
-    timed(app, "redraw Code mode (_cd_render)", lambda: app._cd_render(app.active_doc))
+    profiled(app, "redraw Code mode (_cd_render)", lambda: app._cd_render(app.active_doc))
     timed(app, "  the coding list (_cd_fill_list)", app._cd_fill_list)
     timed(app, "  the stripes (_cd_draw_stripes)", app._cd_draw_stripes)
     timed(app, "  the timeline (_cdt_draw)", app._cdt_draw)
@@ -279,14 +279,14 @@ def main():
         t.tag_add("sel", f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
         return app._cd_apply(codes[0])
 
-    kid = timed(app, "code selected words (↩)", select_and_code)
+    kid = profiled(app, "code selected words (↩)", select_and_code)
     timed(app, "select a coding (click)", lambda: app._cd_select_coding(kid))
     timed(app, "give it another code", lambda: app._cd_change_code(kid, codes[1]))
     app.play_pos = 9000.0
     app._cdt_set_mark(9000.0, 9020.0)
     kt = timed(app, "code the marked range by time (↩)", lambda: app._cdt_code_mark(codes[2]))
     timed(app, "delete a coding (Del)", lambda: app._cd_remove(kt))
-    timed(app, "undo (⌘Z)", app._undo)
+    profiled(app, "undo (⌘Z)", app._undo)
     timed(app, "timeline: zoom to 2 minutes", lambda: app._cdt_zoom("120"))
     timed(app, "timeline: whole recording", lambda: app._cdt_zoom("whole"))
     profiled(app, "scroll the coded text (page down ×10)", lambda: [t.yview_scroll(1, "pages") or app.update() for _ in range(10)])
