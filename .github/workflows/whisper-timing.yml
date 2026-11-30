@@ -11,7 +11,7 @@ on:
         default: "large-v3"
 jobs:
   mac-mlx:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
