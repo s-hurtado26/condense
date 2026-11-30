@@ -5,7 +5,7 @@
 - **Workshop sections on the timeline** (Transcript tab, Code and Edit mode): a thin band of the sections, with their
   names, right under the time ruler, and a faint line through the lanes where each one starts. Click a name to zoom to
   that section, double-click to play from its start.
-- **Section zoom** beside *Whole / Episode / 10 min / 2 min*: the section at the playhead fills the timeline; **◀ ▶**
+- **Section zoom** beside *Whole / Episode / 10 min / 2 min*: the section at the playhead fills the timeline; **‹ ›**
   go to the one before or after — to work through a long session part by part.
 - **The whole session above the timeline** (when it has sections, or while you are zoomed in): a strip with the
   sections, the part in view outlined and the playhead; click or drag in it to move there.

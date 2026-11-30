@@ -4,7 +4,7 @@ Rows, top to bottom: a time ruler, frames of the video, who speaks (and the epis
 per code — the codes shown on the timeline (codebook: right-click ▸ Show on timeline), or, while none are chosen, the
 codes used in view. Time codings are outlined bars, codings of words solid ones.
 
-Zoom: the buttons (whole recording, this episode, this workshop section — ◀ ▶ to the one before or after —, 10 or 2
+Zoom: the buttons (whole recording, this episode, this workshop section — ‹ › to the one before or after —, 10 or 2
 minutes around the playhead), the mouse wheel (at the mouse), Shift+wheel or dragging the ruler to move along. Click to
 jump there. The workshop sections (Project ▸ Workshop Sections…) run as a thin band under the ruler — click a name to
 zoom to it — with a faint line through the lanes where each starts; above the timeline, a strip of the whole session
@@ -24,7 +24,7 @@ from condense.gui._common import *  # noqa: F401,F403
 
 LABEL_W = 128         # the lane names
 RULER_H = 18
-SECTIONS_H = 15       # the workshop sections: a thin band under the ruler, with their names
+SECTIONS_H = 19       # the workshop sections: a thin band under the ruler, with their names
 OVERVIEW_H = 12       # the whole session above the timeline (its sections, and the part shown)
 FRAMES_H = 40
 SPEAKERS_H = 12
@@ -70,8 +70,8 @@ class CodingTimelineMixin:
             b.pack(side=tk.LEFT)
             self.cdt_zoom_btns[kind] = b
         bar.add(zoom)
-        self.btn_cdt_sec_prev = self._tool(bar, "◀", lambda: self._cdt_step_section(-1))
-        self.btn_cdt_sec_next = self._tool(bar, "▶", lambda: self._cdt_step_section(+1))
+        self.btn_cdt_sec_prev = self._tool(bar, "‹", lambda: self._cdt_step_section(-1))
+        self.btn_cdt_sec_next = self._tool(bar, "›", lambda: self._cdt_step_section(+1))
         for b, tip in ((self.btn_cdt_sec_prev, "The workshop section before"), (self.btn_cdt_sec_next, "The workshop section after")):
             Tooltip(b, tip, font=self.f["small"])
             bar.add(b)
