@@ -259,7 +259,14 @@ class SectionsMixin:
             try:
                 groups.update_idletasks()
                 h = int(groups.winfo_reqheight())
-                st["scroll"].canvas.configure(height=max(20, min(h, LIST_MAX_H)))
+                sc = st["scroll"]
+                sc.canvas.configure(height=max(20, min(h, LIST_MAX_H)))
+                if h > LIST_MAX_H:  # a scrollbar only when there is something to scroll
+                    if not sc.vsb.winfo_ismapped():
+                        sc.vsb.pack(side=tk.RIGHT, fill=tk.Y, before=sc.canvas)
+                else:
+                    sc.vsb.pack_forget()
+                    sc.canvas.yview_moveto(0)
             except Exception:  # noqa: BLE001
                 pass
 
