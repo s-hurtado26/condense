@@ -97,6 +97,15 @@ def color_for(data: Dict, name: str) -> str:
     return colors[name]
 
 
+def peek_color(data: Dict, name: str) -> str:
+    """The colour a name has or would get, without giving it one (while it is being typed)."""
+    colors = data.get("colors") or {}
+    if name in colors:
+        return colors[name]
+    used = set(colors.values())
+    return next((c for c in PALETTE if c not in used), PALETTE[len(colors) % len(PALETTE)])
+
+
 def _default_mode(role: Optional[str]) -> str:
     """Interview clips are not on the workshop's clock: none unless set. Everything else follows its day."""
     return "none" if (role or "").lower() == "interview" else "day"

@@ -102,7 +102,7 @@ class SectionsMixin:
             name = tk.StringVar(value=it.get("name", ""))
             a = tk.StringVar(value=_fmt(it["start"]) if "start" in it else "")
             b = tk.StringVar(value=_fmt(it["end"]) if "end" in it else "")
-            sw = tk.Label(fr, text="■", bg=bg, fg=seclib.color_for(data, it["name"]) if it.get("name") else T["fg_dim"],
+            sw = tk.Label(fr, text="■", bg=bg, fg=seclib.peek_color(data, it["name"]) if it.get("name") else T["fg_dim"],
                           width=2, font=self.f["small"])
             sw.pack(side=tk.LEFT, padx=(0, 4))
             for var, w in ((name, 24), (a, 10), (b, 10)):
@@ -113,6 +113,8 @@ class SectionsMixin:
             self._tool(fr, "×", lambda: (store.remove(entry), fr.destroy(), refresh_previews())).pack(side=tk.LEFT)
             for var in (name, a, b):
                 var.trace_add("write", lambda *_: refresh_previews())
+            name.trace_add("write", lambda *_: sw.config(fg=seclib.peek_color(data, name.get().strip())
+                                                         if name.get().strip() else T["fg_dim"]))
             store.append(entry)
             return entry
 
