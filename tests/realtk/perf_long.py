@@ -81,15 +81,23 @@ def scroll_ablation(app, pt):
     print("  scrolling, ms per wheel step:", flush=True)
     base = _wheel(app, pt)
     print(f"    the transcript, as it is                                  {base:6.1f}", flush=True)
-    tl = app.cd_timeline.master
-    mgr = tl.winfo_manager()
-    info = tl.pack_info() if mgr == "pack" else tl.grid_info() if mgr == "grid" else None
-    if info is not None:
-        tl.pack_forget() if mgr == "pack" else tl.grid_remove()
-        app.update()
-        print(f"    without the timeline below it                             {_wheel(app, pt):6.1f}", flush=True)
-        (tl.pack(**{k: v for k, v in info.items() if k != "in"}, in_=info.get("in")) if mgr == "pack" else tl.grid())
-        app.update()
+    ysc = pt.cget("yscrollcommand")
+    pt.configure(yscrollcommand="")
+    app.update()
+    print(f"    without its scrollbar and checked bar following it            {_wheel(app, pt):6.1f}", flush=True)
+    pt.configure(yscrollcommand=ysc)
+    app.update()
+    extra = [tg for tg in pt.tag_names() if tg != "sel" and pt.tag_ranges(tg)
+             and not any(tg in tags for ln in (app._shown_lines or []) for _, tags in ln)]
+    print(f"    (tags put on after drawing: {', '.join(sorted(extra)) or 'none'})", flush=True)
+    for tg in extra:
+        o = {k: v[-1] for k, v in pt.tag_configure(tg).items() if v[-1] not in ("", None)}
+        print(f"      {tg}: {len(pt.tag_ranges(tg)) // 2} range(s) {o}", flush=True)
+    for name, wdg in (("the timeline", getattr(app, "cd_timeline", None)), ("the video", getattr(app, "video_frame", None)),
+                      ("the check bar", getattr(app, "check_bar", None))):
+        if wdg is not None:
+            print(f"    ({name}: {wdg.winfo_width()}×{wdg.winfo_height()}, in {wdg.winfo_manager() or '-'} of "
+                  f"{wdg.master.winfo_class()} {wdg.master.winfo_manager() or '-'})", flush=True)
     w, h = pt.winfo_width(), pt.winfo_height()
     for label, tagged in (("the same text and tags, in a window of its own", True),
                           ("the same text, plain, in a window of its own", False)):
@@ -110,6 +118,10 @@ def scroll_ablation(app, pt):
                     pass
             from condense.gui import textrender
             textrender.insert_runs(t, "end", [run for ln in lines for run in ln])
+            for tg in pt.tag_names():  # and the tags put on after drawing (checked, uncertain, the open segment …)
+                r = pt.tag_ranges(tg)
+                if tg != "sel" and r and not any(tg in tags for ln in lines for _, tags in ln):
+                    t.tag_add(tg, *r)
         else:
             t.insert("end", "".join(c for ln in lines for c, _ in ln))
         top.update()
