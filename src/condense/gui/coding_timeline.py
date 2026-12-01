@@ -18,6 +18,7 @@ While the video plays, 1–9 with nothing marked starts a coding at the playhead
 import bisect
 
 from condense.core import coding as cod
+from condense.core import videolink
 from condense.core import project as proj
 from condense.core import sections as seclib
 from condense.gui._common import *  # noqa: F401,F403
@@ -29,6 +30,7 @@ OVERVIEW_H = 12       # the whole session above the timeline (its sections, and 
 FRAMES_H = 40
 SPEAKERS_H = 12
 LANE_H = 17
+VIDEO_LANE_H = 11     # a session's videos (when it has more than one): where each has a picture
 MAX_LANES = 14
 MIN_SPAN = 4.0        # seconds: the closest zoom
 EDGE_PX = 5           # how near a bar's edge grabs it
@@ -354,6 +356,22 @@ class CodingTimelineMixin:
         used |= set(self.cdt.get("live") or {})
         return (comments + [c["id"] for _d, c in cb.ordered() if c["id"] in used])[:MAX_LANES]
 
+    def _cdt_video_lanes(self, doc) -> List[Tuple]:
+        """(video id or None for the main one, label, transcript stretches it has a picture for, shown now) — only when
+        the transcript has more than one video."""
+        extras = doc.videos()
+        if not extras:
+            return []
+        dur = self._duration()
+        sel = self._selected_video()
+        out = []
+        if doc.find_video() is not None:
+            out.append((None, self._main_video_label(), videolink.covered(doc.video_pieces(), dur), sel is None))
+        for v in extras:
+            out.append((v["id"], v["label"], videolink.covered(v.get("pieces"), dur) if v.get("pieces") else [],
+                        sel is not None and sel["id"] == v["id"]))
+        return out
+
     def _cdt_rows(self, n_lanes: int) -> Dict[str, Tuple[int, int]]:
         y = 0
         rows = {"ruler": (0, RULER_H)}
@@ -364,6 +382,10 @@ class CodingTimelineMixin:
         if self._cdt_has_video():
             rows["frames"] = (y + 2, y + 2 + FRAMES_H)
             y += FRAMES_H + 4
+        nv = len(self.cdt.get("video_lanes") or [])
+        if nv:
+            rows["videos"] = (y + 1, y + 1 + nv * VIDEO_LANE_H)
+            y += nv * VIDEO_LANE_H + 4
         rows["speakers"] = (y + 1, y + 1 + SPEAKERS_H)
         rows["checked"] = (y + SPEAKERS_H + 2, y + SPEAKERS_H + 5)
         y += SPEAKERS_H + 8
@@ -397,6 +419,7 @@ class CodingTimelineMixin:
         self.cdt["lanes"] = lanes
         secs = self._cdt_sections()
         self.cdt["has_sections"] = bool(secs)
+        self.cdt["video_lanes"] = self._cdt_video_lanes(doc)
         rows = self._cdt_rows(len(lanes))
         self.cdt["rows"] = rows
         items: List[Tuple] = []
@@ -411,6 +434,10 @@ class CodingTimelineMixin:
                 items.append(("section", sx0, sx1, s["color"], s["name"], s["start"] >= a))
                 sec_hits.append((sx0, sx1, s))
         self.cdt["section_hits"] = sec_hits
+        for k, (vid, _label, spans, on) in enumerate(self.cdt["video_lanes"]):  # where each video has a picture
+            for s0, s1 in spans:
+                if s1 >= a and s0 <= b:
+                    items.append(("video", k, max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1))), on))
         for s0, s1 in doc.cuts:                 # cut parts: hatched over everything
             if s1 >= a and s0 <= b:
                 items.append(("cut", max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1)))))
@@ -555,6 +582,10 @@ class CodingTimelineMixin:
                     label = label[:-2] + "…" if len(label) > 3 else ""
                 if label:
                     cv.create_text(sx0 + 3, y0 + 6, anchor="nw", text=label, fill=self._dim(col, 0.85), font=f["small"])
+            elif kind == "video":
+                y0 = rows["videos"][0] + it[1] * VIDEO_LANE_H
+                cv.create_rectangle(it[2], y0 + 2, it[3], y0 + VIDEO_LANE_H - 2, outline="",
+                                    fill="#60a5fa" if it[4] else self._dim("#60a5fa", 0.45))
             elif kind == "cut":
                 cv.create_rectangle(it[1], RULER_H, it[2], height, fill="#000000", stipple="gray50", outline="#f59e0b")
             elif kind == "checked":
@@ -602,6 +633,10 @@ class CodingTimelineMixin:
         cv.create_text(6, (rows["speakers"][0] + rows["speakers"][1]) / 2, anchor="w", text="Speakers", fill=T["fg_dim"], font=f["small"])
         if "sections" in rows:
             cv.create_text(6, (rows["sections"][0] + rows["sections"][1]) / 2, anchor="w", text="Sections", fill=T["fg_dim"], font=f["small"])
+        for k, (_vid, label, _spans, on) in enumerate(self.cdt.get("video_lanes") or []):
+            y0 = rows["videos"][0] + k * VIDEO_LANE_H
+            cv.create_text(6, y0 + VIDEO_LANE_H / 2, anchor="w", text=("▶ " if on else "   ") + label[:16],
+                           fill=T["fg_primary"] if on else T["fg_dim"], font=f["small"])
         drag = self.cdt.get("drag") or {}
         if drag.get("mode") == "edge" and drag.get("t") is not None:
             x = self._cdt_x(drag["t"])
@@ -716,7 +751,7 @@ class CodingTimelineMixin:
         if not missing or not shutil.which("ffmpeg"):
             return missing
         media = self._video_media()
-        mapped = [(t, self._video_map(t)[0]) for t in missing]
+        mapped = [(t, videolink.to_video_time(self._video_pieces(), t)[0]) for t in missing]  # (the main video's pictures)
         q = self.cdt["thumb_q"]
 
         def work():
@@ -916,6 +951,17 @@ class CodingTimelineMixin:
         if event.y < RULER_H and not whole:
             self.cdt["drag"] = {"mode": "pan", "x": event.x, "view": self._cdt_view(), "moved": False}
             return "pan"
+        vrow = (self.cdt.get("rows") or {}).get("videos")
+        if vrow and vrow[0] <= event.y < vrow[1]:  # a video's lane: show that video (here, if clicked on its time)
+            k = int((event.y - vrow[0]) // VIDEO_LANE_H)
+            vl = self.cdt.get("video_lanes") or []
+            if 0 <= k < len(vl):
+                self.cdt["drag"] = None
+                self._select_video(vl[k][0])
+                if event.x >= LABEL_W:
+                    self._cdt_jump(self._cdt_t(event.x))
+                self._cdt_draw()
+                return "video"
         srow = (self.cdt.get("rows") or {}).get("sections")
         if srow and srow[0] <= event.y < srow[1] and event.x >= LABEL_W:
             sec = next((s for x0, x1, s in self.cdt.get("section_hits") or [] if x0 <= event.x <= x1), None)

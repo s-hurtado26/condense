@@ -134,6 +134,7 @@ class EditorMixin:
             ("Go to time…", self._goto_time_dialog),
             ("Link a video…", self._link_video_dialog),
             ("Unlink the video", self._unlink_video),
+            ("Add a video from another device…", self._add_video_dialog),
             ("-",),
             ("Open in QuickTime ↗" if IS_MAC_PLATFORM else "Open in a video player ↗", self._open_in_quicktime),
             ("Keyboard shortcuts…", self._show_shortcuts),

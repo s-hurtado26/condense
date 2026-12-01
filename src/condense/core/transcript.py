@@ -290,6 +290,52 @@ class TranscriptDocument:
         v = self.find_video()
         return v if v is not None and not self.video_pieces() else None
 
+    # ----- more videos of the session (another camera, an iPad's screen, a phone) -----
+    def videos(self) -> List[Dict]:
+        """The other videos shown with this transcript, besides its own (find_video): each
+        {"id", "label", "file", "pieces", "method", "score"?, "linked_at"} — pieces as in video_link (always given)."""
+        return [dict(v) for v in (self.data.get("videos") or []) if isinstance(v, dict) and v.get("id")]
+
+    def video_file(self, v: Dict) -> Optional[Path]:
+        """Where one of videos() is on disk (stored relative to the transcript folder when inside it)."""
+        value = v.get("file")
+        if not value:
+            return None
+        p = Path(value)
+        return p if p.is_absolute() else (self.out_dir / p)
+
+    def add_video(self, path: str, label: str, link: Dict) -> str:
+        """Another video of the session; returns its id."""
+        import uuid
+        p = Path(path)
+        vid = uuid.uuid4().hex[:8]
+        entry = {"id": vid, "label": label or p.stem,
+                 "file": os.path.relpath(p, self.out_dir) if is_within(p, self.out_dir) else str(p.resolve()),
+                 "pieces": [list(map(float, x)) for x in (link.get("pieces") or [])],
+                 "method": link.get("method") or "", "linked_at": now_iso()}
+        if link.get("score") is not None:
+            entry["score"] = round(float(link["score"]), 3)
+        self.data.setdefault("videos", []).append(entry)
+        return vid
+
+    def update_video(self, vid: str, **changes) -> bool:
+        for v in self.data.get("videos") or []:
+            if isinstance(v, dict) and v.get("id") == vid:
+                v.update(changes)
+                return True
+        return False
+
+    def remove_video(self, vid: str) -> bool:
+        vids = self.data.get("videos") or []
+        keep = [v for v in vids if not (isinstance(v, dict) and v.get("id") == vid)]
+        if len(keep) == len(vids):
+            return False
+        if keep:
+            self.data["videos"] = keep
+        else:
+            self.data.pop("videos", None)
+        return True
+
     def video_pieces(self) -> Optional[List[List[float]]]:
         """How the video's time relates to the transcript's (None = the same)."""
         return (self.data.get("video_link") or {}).get("pieces") or None

@@ -81,6 +81,66 @@ def check_video_picture(app, pos=20.0):
     print(f"video picture: still and playing ({w}×{h}) from {media.name}", flush=True)
 
 
+def check_video_sources(app):
+    """Another device's video of the session: an iPad-like clip (lined up by its sound), one without sound (by hand);
+    the chips above the picture, the timeline's lanes, the sync-by-hand window — then removed again."""
+    import subprocess as _sp
+    import tempfile as _tf
+    from tkinter import messagebox as _mb
+    audio = app._media()
+    assert audio is not None
+    tmp = Path(_tf.mkdtemp(prefix="sources_"))
+    ipad, silent = tmp / "iPad screen.mov", tmp / "silent.mov"
+    ff = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    _sp.run(ff + ["-ss", "12", "-t", "20", "-i", str(audio), "-f", "lavfi", "-i", "testsrc2=size=240x320:rate=30:duration=20",
+                  "-map", "1:v", "-map", "0:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(ipad)],
+            check=True, timeout=120)
+    _sp.run(ff + ["-f", "lavfi", "-i", "testsrc2=size=240x320:rate=30:duration=15", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                  str(silent)], check=True, timeout=120)
+    app._select_video(None)
+    app._add_video_dialog(str(ipad), wait=True, label="iPad screen")
+    v = app._selected_video()
+    assert v is not None and v["method"] == "matched by sound" and abs(v["pieces"][0][0] - 12.0) < 0.2, v
+    scr = app._video_screens["tx"]
+    app.play_pos = 18.0
+    app._video_still(18.0)
+    for _ in range(60):
+        pump(app, 0.1)
+        if app._video_img is not None:
+            break
+    assert scr.sources.winfo_ismapped() and len(scr.chips) == 2, "the chips above the picture aren't shown"
+    assert app._video_img is not None, "no picture from the iPad video"
+    app._cdt_draw()
+    pump(app, 0.3)
+    assert "videos" in app.cdt["rows"] and len(app.cdt["video_lanes"]) == 2
+    shot(app, "video_sources")
+    asked = []
+    real = _mb.askyesno
+    import condense.gui.video_sources as _vs
+    _vs.messagebox.askyesno = lambda *a, **k: asked.append(a) or True
+    try:
+        app._add_video_dialog(str(silent), wait=True, label="iPad (no mic)")
+    finally:
+        _vs.messagebox.askyesno = real
+    assert asked and "Sync it by hand" in asked[-1][1], asked
+    st = app._hand_sync
+    st["set_to"](4.0)
+    for _ in range(60):
+        pump(app, 0.1)
+        if st["img"] is not None:
+            break
+    assert st["img"] is not None, "no picture in the sync-by-hand window"
+    shot(app, "video_sync_by_hand", st["win"])
+    st["use"]()
+    pump(app, 0.2)
+    assert not st["win"].winfo_exists()
+    for x in list(app.active_doc.videos()):
+        app._remove_video(x["id"])
+    pump(app, 0.2)
+    assert not scr.sources.winfo_ismapped() and app._selected_video() is None
+    print("video sources: an iPad clip lined up by its sound, a silent one by hand; chips, lanes; removed", flush=True)
+
+
 def pump(app, seconds=0.3):
     end = time.time() + seconds
     while True:
@@ -1004,6 +1064,7 @@ def main():
     w_r.destroy()
     # the picture itself: a still frame, and frames while playing (ffmpeg → PPM → the screen)
     check_video_picture(app)
+    check_video_sources(app)
     # the video in a window of its own is not tied to the main window (on macOS a tied window can't go to another screen)
     pop = app._video_pop_out()
     pump(app, 0.5)
