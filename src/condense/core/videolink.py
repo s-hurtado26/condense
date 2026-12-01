@@ -154,3 +154,119 @@ def find_link(transcript_audio: Path, video: Path, transcript_dur: float, video_
     if r["confident"] and is_same_timeline(r["pieces"], tolerance=0.1):
         r = dict(r, pieces=None, method="same timeline (checked by sound)")
     return r
+
+
+# ----- more videos of the same session (another camera, an iPad's screen recording, a phone) ----------------------
+DRIFT_STEP_S = 600.0   # how often a long video's sync is checked again (two devices' clocks drift apart)
+DRIFT_SEARCH_S = 3.0   # ± around the expected place
+DRIFT_PROBE_S = 20.0   # seconds of sound compared there (their loudness: a stretched clock blurs the samples themselves)
+
+
+def _locate_envelope(long_path: Path, short: np.ndarray, guess: float, window: float, stop=None) -> Tuple[float, float]:
+    """Like _locate, by the loudness every 10 ms instead of the samples: still found when one device's clock runs
+    a little slow or fast (the samples no longer line up over a few seconds; the loudness does)."""
+    start = max(0.0, guess - window)
+    seg = align._decode(long_path, start=start, duration=len(short) / RATE + (guess - start) + window, stop=stop)
+    ncc = align._ncc(align.envelope(seg), align.envelope(short))
+    if len(ncc) == 0:
+        return guess, 0.0
+    i = int(np.argmax(ncc))
+    return start + i * align.HOP / RATE, float(ncc[i])
+
+
+def offset_pieces(offset: float, transcript_dur: float, video_dur: float) -> List[List[float]]:
+    """One piece for a video whose time is transcript time + offset (offset > 0: the video started earlier). Only the
+    stretch both cover; [] when they don't overlap."""
+    t0 = max(0.0, -offset)
+    t1 = min(transcript_dur, video_dur - offset) if video_dur > 0 else transcript_dur
+    if t1 - t0 <= 0.05:
+        return []
+    return [[round(t0, 3), round(t0 + offset, 3), round(t1 - t0, 3)]]
+
+
+def offset_at(pieces: Optional[Sequence[Sequence[float]]], t: float) -> float:
+    """video time - transcript time at transcript time t (the nearest piece's, outside the pieces)."""
+    if not pieces:
+        return 0.0
+    best = min(pieces, key=lambda p: 0.0 if p[0] <= t <= p[0] + p[2] else min(abs(t - p[0]), abs(t - p[0] - p[2])))
+    return float(best[1]) - float(best[0])
+
+
+def shift_pieces(pieces: Sequence[Sequence[float]], delta: float) -> List[List[float]]:
+    """The video shown delta seconds later (delta > 0: what was at transcript time t is now at t + delta). Pieces keep
+    their transcript stretch; a piece that would start before the video's own start is shortened."""
+    out: List[List[float]] = []
+    for ts, vs, ln in pieces:
+        vs2 = float(vs) - delta
+        ts2, ln2 = float(ts), float(ln)
+        if vs2 < 0:
+            ts2, ln2, vs2 = ts2 - vs2, ln2 + vs2, 0.0
+        if ln2 > 0.05:
+            out.append([round(ts2, 3), round(vs2, 3), round(ln2, 3)])
+    return out
+
+
+def covered(pieces: Optional[Sequence[Sequence[float]]], transcript_dur: float) -> List[Tuple[float, float]]:
+    """The stretches of transcript time this video has a picture for (merged, in order)."""
+    if not pieces:
+        return [(0.0, transcript_dur)]
+    spans = sorted((float(p[0]), float(p[0]) + float(p[2])) for p in pieces)
+    out: List[Tuple[float, float]] = []
+    for a, b in spans:
+        if out and a <= out[-1][1] + 0.5:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def follow_drift(transcript_audio: Path, video: Path, pieces: List[List[float]], stop=None,
+                 step: float = DRIFT_STEP_S, on_progress: Optional[Callable[[float], None]] = None) -> Tuple[List[List[float]], List[Dict]]:
+    """A long single-piece link checked again every `step` seconds by the sound; where the devices' clocks drifted apart,
+    the piece is split so each part has its own offset. Returns (pieces, the checks made). Unchanged when the sound
+    can't be found again (an iPad without its microphone, say)."""
+    if len(pieces) != 1 or pieces[0][2] < 2 * step:
+        return pieces, []
+    ts, vs, ln = pieces[0]
+    base = vs - ts
+    anchors = [ts + k * step for k in range(1, int(ln // step))]
+    checks: List[Dict] = []
+    offsets = [(ts, base)]
+    for n, t in enumerate(anchors):
+        if stop is not None and stop.is_set():
+            raise InterruptedError("Cancelled.")
+        if on_progress:
+            on_progress((n + 1) / (len(anchors) + 1))
+        probe = align._decode(transcript_audio, start=t, duration=DRIFT_PROBE_S, stop=stop)
+        if len(probe) < RATE * 4:
+            continue
+        expect = t + offsets[-1][1]
+        found, score = _locate_envelope(video, probe, expect, DRIFT_SEARCH_S, stop)
+        checks.append({"t": round(t, 3), "offset": round(found - t, 3), "score": round(score, 3)})
+        if score >= GOOD_ANCHOR:
+            offsets.append((t, found - t))
+    if len(offsets) < 2 or max(abs(o - base) for _, o in offsets) < 0.08:
+        return pieces, checks  # no drift worth splitting for (under ~2 frames)
+    out: List[List[float]] = []
+    for i, (t, off) in enumerate(offsets):  # each anchor's offset holds from halfway to the previous one
+        a = ts if i == 0 else (offsets[i - 1][0] + t) / 2
+        b = ts + ln if i == len(offsets) - 1 else (t + offsets[i + 1][0]) / 2
+        out.append([round(a, 3), round(a + off, 3), round(b - a, 3)])
+    return [p for p in out if p[1] >= 0 and p[2] > 0.05] or pieces, checks
+
+
+def find_extra_link(transcript_audio: Path, video: Path, transcript_dur: float, video_dur: float, stop=None,
+                    cache_dir=None, on_status: Optional[Callable[[str], None]] = None,
+                    on_progress: Optional[Callable[[float], None]] = None) -> Dict:
+    """Where another device's video of the session sits on the transcript's timeline, by sound: one offset (the video
+    may start earlier or later, and cover only part), then checked again along the way for drift. Returns
+    {"pieces", "method", "score", "confident", "drift_checks"} — pieces always given (never None)."""
+    status = on_status or (lambda s: None)
+    status(f"Comparing the sound of {Path(video).name} with the transcript's…")
+    r = match_whole(transcript_audio, video, transcript_dur, video_dur, stop, cache_dir, on_progress)
+    pieces = offset_pieces(r["pieces"][0][1] - r["pieces"][0][0], transcript_dur, video_dur)
+    checks: List[Dict] = []
+    if r["confident"] and pieces:
+        status(f"Checking {Path(video).name} along the way (devices' clocks drift apart)…")
+        pieces, checks = follow_drift(transcript_audio, video, pieces, stop)
+    return dict(r, pieces=pieces, drift_checks=checks)

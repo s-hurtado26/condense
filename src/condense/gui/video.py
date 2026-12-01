@@ -35,6 +35,7 @@ class VideoMixin:
         if link:
             scr.link = self._tool(frame, "Link a video…", self._link_video_dialog)
         label.bind("<Configure>", lambda e, scr=scr: self._video_resized(scr), add="+")
+        self._build_source_bar(scr)  # (the chips for the session's other videos, when it has some)
         self.__dict__.setdefault("_video_screens", {})[name] = scr
         return scr
 
@@ -183,6 +184,8 @@ class VideoMixin:
     def _preview_media(self) -> Optional[Path]:
         """What the preview decodes: the transcript's video, or with Playback ▸ Sharper preview the original recording
         when it is on the same timeline (not trimmed, not merged, not a linked video)."""
+        if self._selected_video() is not None:  # another device's video, chosen above the picture
+            return self._selected_video_file()
         media = self._video_media()
         doc = self.active_doc
         if media is None or doc is None or not self.var_preview_original.get() or self._video_pieces():
@@ -205,8 +208,11 @@ class VideoMixin:
         return media if media is not None and videolink.is_same_timeline(self._video_pieces()) else None
 
     def _video_map(self, pos: float) -> Tuple[Optional[float], Optional[float]]:
-        """(position in the video for transcript time pos or None, transcript time where that changes or None)."""
-        return videolink.to_video_time(self._video_pieces(), pos)
+        """(position in the shown video for transcript time pos or None, transcript time where that changes or None)."""
+        pieces = self._preview_pieces()
+        if pieces == []:  # another video, not synced yet (or not overlapping the transcript)
+            return None, None
+        return videolink.to_video_time(pieces, pos)
 
     def _video_size(self) -> Tuple[int, int]:
         """The picture's room on the screen in view (even numbers, as video scaling needs)."""
@@ -242,6 +248,7 @@ class VideoMixin:
 
     def _video_start(self, pos: float):
         self._video_stop()
+        self._update_source_bars()
         media = self._preview_media()
         self._video_caption_media = media  # for the caption: not looked up again for every frame (disk checks)
         if media is None or self._video_screen() is None or not shutil.which("ffmpeg"):
@@ -297,6 +304,7 @@ class VideoMixin:
     def _video_still(self, pos: float):
         if self._video_screen() is None:
             return
+        self._update_source_bars()
         media = self._preview_media()
         self._video_caption_media = media
         if media is None:
@@ -349,6 +357,14 @@ class VideoMixin:
     def _show_no_video(self):
         self._video_img = None
         doc = self.active_doc
+        extra = self._selected_video()
+        if extra is not None:
+            scr = self._video_target()
+            scr.label.configure(image="", text=f"The video {extra['label']} was moved or deleted.\n\n⋯ ▸ Remove it, or add it "
+                                               "again from where it is now.")
+            scr.caption.configure(text="")
+            self._set_link_button(False)
+            return
         recorded = doc.media_path("video") if doc is not None else None
         if recorded is not None and not recorded.exists():
             why = f"The video {recorded.name} was moved or deleted."
@@ -364,7 +380,14 @@ class VideoMixin:
         """A linked video that has no picture for this moment (cut out before transcribing, or outside the video)."""
         self._video_img = None
         scr = self._video_target()
-        scr.label.configure(image="", text="The linked video has no picture for this moment.")
+        extra = self._selected_video()
+        if extra is not None and not extra.get("pieces"):
+            text = f"{extra['label']} isn't lined up with the transcript yet.\n\n⋯ ▸ Sync by its sound again, or by hand."
+        elif extra is not None:
+            text = f"{extra['label']} has no picture for this moment (it was recording only part of the session)."
+        else:
+            text = "The linked video has no picture for this moment."
+        scr.label.configure(image="", text=text)
         scr.caption.configure(text="")
         self._set_link_button(False)
 
@@ -446,7 +469,7 @@ class VideoMixin:
 
     def _open_in_quicktime(self):
         """macOS: open the video in QuickTime at the current position. Linux: open it in the default video player."""
-        media = self._video_media()
+        media = self._preview_media() if self._selected_video() is not None else self._video_media()
         pos = self._current_pos()
         if media is not None:
             vpos, _ = self._video_map(pos)

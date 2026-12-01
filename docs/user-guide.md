@@ -148,6 +148,15 @@ re-encoded and the video file is not changed; the link is saved in the transcrip
 it). Where the linked video has no picture for a moment, the panel says so. *Export trimmed video & transcript…* only
 uses a linked video if it is on the transcript's own timeline; otherwise it cuts the transcript's audio.
 
+**More videos of the same session** — an iPad's screen recording, a phone filming an interview, a second camera:
+*Playback ▾ ▸ Add a video from another device…*. Condense lines it up by its sound (it may start later and cover only
+part of the session) and checks it again every ten minutes, because two devices' clocks drift apart over hours. A
+recording without sound (an iPad with its microphone off) is synced by hand: you pick the moment in it that matches where
+the transcript is (a clap, a tap on the screen, someone starting to speak). The chips above the picture switch between
+the videos; **◂ ▸** nudge the shown one by 0.1 s, and **⋯** syncs it again, renames or removes it. The coding timeline
+gets a lane per video showing where each has a picture; click a lane to show that video there. The transcript's own
+video stays the main one (exports, trimming and subtitles use it); the other videos' files are not changed or copied.
+
 **A fast review loop:** click into the transcript, then
 
 | Key | |

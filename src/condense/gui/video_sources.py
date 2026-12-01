@@ -1,0 +1,473 @@
+"""More videos of one session: another camera, an iPad's screen recording, a phone's interview — shown with the
+transcript, each lined up on its timeline.
+
+The transcript's own video (find_video, video_link) stays "the main video": exports, trimming and subtitles use it.
+Other videos are kept in the transcript (doc.videos()), each with pieces like a linked video's. The preview shows the
+one chosen in the bar above the picture; the coding timeline shows a lane per video where it has a picture.
+
+Lining up: by sound (core/videolink.find_extra_link — a single offset, then checked again every 10 minutes for the
+devices' clocks drifting apart), or by hand when there is no sound to compare (an iPad recording without its
+microphone): pick the moment in the other video that matches where the transcript is, then nudge in 0.1 s steps.
+"""
+from types import SimpleNamespace
+
+from condense.core import videolink
+from condense.core.util import read_ppm_frame
+from condense.gui._common import *  # noqa: F401,F403
+from condense.media import trim as trimlib
+
+NUDGE_S = 0.1
+NUDGE_SAVE_MS = 900  # nudges in a row are saved (and undone) as one change
+
+
+class VideoSourcesMixin:
+    # ----- which video the preview shows -----
+    def _main_video_label(self) -> str:
+        doc = self.active_doc
+        main = doc.find_video() if doc is not None else None
+        return (doc.data.get("video_label") if doc is not None else None) or (main.stem if main else "Main video")
+
+    def _selected_video(self) -> Optional[Dict]:
+        """The other video the preview shows, or None for the transcript's own."""
+        sel = self.__dict__.get("_video_sel")
+        doc = self.active_doc
+        if not sel or doc is None or sel[0] is not doc:
+            return None
+        return next((v for v in doc.videos() if v["id"] == sel[1]), None)
+
+    def _select_video(self, vid: Optional[str]):
+        """Show another video (vid) or the transcript's own (None)."""
+        self._video_sel = (self.active_doc, vid) if vid else None
+        self._update_source_bars(force=True)
+        self._video_refresh()
+        v = self._selected_video()
+        if v is not None and not v.get("pieces"):
+            self.lbl_status.config(text=f"{v['label']} isn't lined up with the transcript yet: ⋯ ▸ Sync by hand.")
+
+    def _preview_pieces(self) -> Optional[List[List[float]]]:
+        """How the shown video's time relates to the transcript's ([] = it has no picture for any of it)."""
+        v = self._selected_video()
+        return (v.get("pieces") or []) if v is not None else self._video_pieces()
+
+    def _selected_video_file(self) -> Optional[Path]:
+        v = self._selected_video()
+        if v is None:
+            return None
+        p = self.active_doc.video_file(v)
+        return p if p is not None and p.exists() else None
+
+    # ----- the bar above the picture -----
+    def _build_source_bar(self, scr: SimpleNamespace):
+        scr.sources = tk.Frame(scr.frame, bg="#000000")
+        scr.sources_shown = False
+        scr.sources_sig = None
+        scr.chips = []
+
+    def _source_sig(self):
+        doc = self.active_doc
+        if doc is None:
+            return None
+        v = self._selected_video()
+        return (id(doc), tuple((x["id"], x["label"], bool(x.get("pieces"))) for x in doc.videos()), v["id"] if v else None,
+                self._main_video_label())
+
+    def _update_source_bars(self, force: bool = False):
+        """The chips above each picture: one per video (shown when there is more than one)."""
+        sig = self._source_sig()
+        for scr in list(self.__dict__.get("_video_screens", {}).values()):
+            if getattr(scr, "sources", None) is None or (scr.sources_sig == sig and not force):
+                continue
+            scr.sources_sig = sig
+            for c in scr.sources.winfo_children():
+                c.destroy()
+            scr.chips = []
+            doc = self.active_doc
+            extras = doc.videos() if doc is not None else []
+            if not extras:
+                if scr.sources_shown:
+                    scr.sources.pack_forget()
+                    scr.sources_shown = False
+                continue
+            sel = self._selected_video()
+            items = [(None, self._main_video_label())] + [(v["id"], v["label"] + ("" if v.get("pieces") else " (not synced)"))
+                                                          for v in extras]
+            for vid, label in items:
+                on = (sel is None and vid is None) or (sel is not None and sel["id"] == vid)
+                chip = tk.Label(scr.sources, text=label, font=self.f["small"], padx=8, pady=1, cursor="hand2",
+                                bg=THEME["accent"] if on else "#000000", fg="#ffffff" if on else THEME["fg_secondary"],
+                                highlightthickness=1, highlightbackground=THEME["accent"] if on else "#3a3f4b")
+                chip.pack(side=tk.LEFT, padx=(4, 0), pady=3)
+                chip.bind("<Button-1>", lambda e, vid=vid: self._select_video(vid))
+                chip.vid = vid
+                scr.chips.append(chip)
+            more = self._tool(scr.sources, "⋯", lambda: None)
+            more.configure(command=lambda b=more: self._video_source_menu(b))
+            more.pack(side=tk.RIGHT, padx=2)
+            if sel is not None:
+                self._tool(scr.sources, "▸", lambda: self._nudge_video(+NUDGE_S),
+                           tip="Its picture 0.1 s later (if it's ahead of the sound)").pack(side=tk.RIGHT)
+                self._tool(scr.sources, "◂", lambda: self._nudge_video(-NUDGE_S),
+                           tip="Its picture 0.1 s earlier (if it's behind the sound)").pack(side=tk.RIGHT)
+            if not scr.sources_shown:
+                scr.sources.pack(fill=tk.X, before=scr.label)
+                scr.sources_shown = True
+
+    def _video_source_menu(self, btn=None):
+        v = self._selected_video()
+        items: List[Tuple] = [("Add a video from another device…", self._add_video_dialog)]
+        if v is not None:
+            items += [("-",),
+                      (f"Sync {v['label']} by its sound again", lambda: self._resync_video(v["id"])),
+                      (f"Sync {v['label']} by hand…", lambda: self._sync_by_hand_dialog(v["id"])),
+                      (f"Rename {v['label']}…", lambda: self._rename_video(v["id"])),
+                      (f"Remove {v['label']} from this transcript", lambda: self._remove_video(v["id"]))]
+        else:
+            items += [("-",), ("Rename the main video…", lambda: self._rename_video(None))]
+        menu = self._make_menu(items)
+        if btn is not None:
+            menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+        return menu
+
+    # ----- adding one, lining it up by sound -----
+    def _video_busy(self) -> bool:
+        """A line-up is running: say so, and offer to stop it (True = still busy, do nothing)."""
+        if not self._video_linking:
+            return False
+        run = self.__dict__.get("_video_link_run") or {}
+        done = run.get("progress")
+        name = run.get("video").name if run.get("video") else "a video"
+        if not messagebox.askyesno("Add a video", f"Still lining up {name} with the transcript by its sound"
+                                   f"{f' ({done:.0%} read)' if done else ''}.\n\nStop it?", parent=self):
+            return True
+        if run.get("stop") is not None:
+            run["stop"].set()
+        self._video_linking = False
+        self.lbl_status.config(text="Lining up stopped.")
+        return False
+
+    def _add_video_dialog(self, path: Optional[str] = None, wait: bool = False, label: Optional[str] = None):
+        """Another video of this session (an iPad's screen recording, a phone, a second camera): lined up by its sound,
+        or by hand when there is none to compare. The file is not changed or copied."""
+        doc = self.active_doc
+        if doc is None:
+            self.lbl_status.config(text="Open a transcript first.")
+            return
+        if self._video_busy():
+            return
+        if path is None:
+            path = self._ask_open_file("Another video of this session", self._link_video_start_dir(), MEDIA_FILETYPES)
+            if not path:
+                return
+        video = Path(path)
+        if any(doc.video_file(v) is not None and doc.video_file(v).resolve() == video.resolve() for v in doc.videos()):
+            self.lbl_status.config(text=f"{video.name} is already one of this transcript's videos.")
+            return
+        info = self._probe_video(video)
+        if info is None:
+            return
+        vid = doc.add_video(str(video), label or video.stem, {"pieces": [], "method": "not synced yet"})
+        self._line_up_by_sound(vid, video, info["duration"], wait=wait, added=True)
+
+    def _probe_video(self, video: Path) -> Optional[Dict]:
+        try:
+            info = trimlib.probe(video)
+        except Exception:
+            info = {"video": False, "duration": 0.0}
+        if not info["video"]:
+            messagebox.showerror("Add a video", f"{video.name} has no picture, or could not be read.", parent=self)
+            return None
+        return info
+
+    def _resync_video(self, vid: str, wait: bool = False):
+        doc = self.active_doc
+        v = next((x for x in doc.videos() if x["id"] == vid), None) if doc is not None else None
+        if v is None or self._video_busy():
+            return
+        path = doc.video_file(v)
+        if path is None or not path.exists():
+            messagebox.showerror("Sync by sound", f"{v['label']}: the file was moved or deleted.", parent=self)
+            return
+        info = self._probe_video(path)
+        if info is not None:
+            self._line_up_by_sound(vid, path, info["duration"], wait=wait, added=False)
+
+    def _line_up_by_sound(self, vid: str, video: Path, video_dur: float, wait: bool, added: bool):
+        doc = self.active_doc
+        audio = self._media()
+        transcript_dur = self._duration()
+        try:
+            if audio is not None:
+                transcript_dur = trimlib.probe(audio)["duration"] or transcript_dur
+        except Exception:
+            pass
+        result: Dict = {}
+        run = self._video_link_run = {"video": video, "stop": threading.Event(), "progress": None}
+
+        def work():
+            if audio is None:
+                result["error"] = "the transcript's own audio was not found"
+                return
+            try:
+                result["link"] = videolink.find_extra_link(audio, video, transcript_dur, video_dur, stop=run["stop"],
+                                                           cache_dir=APP_SUPPORT_DIR / "cache" / "audio",
+                                                           on_progress=lambda f: run.__setitem__("progress", f))
+            except InterruptedError:
+                result["stopped"] = True
+            except Exception as exc:  # noqa: BLE001
+                result["error"] = str(exc) or type(exc).__name__
+
+        def finish():
+            if self.__dict__.get("_video_link_run") is not run:
+                return
+            self._video_linking = False
+            if self.active_doc is not doc:
+                return
+            name = next((v["label"] for v in doc.videos() if v["id"] == vid), video.stem)
+            link = result.get("link")
+            if link is not None and link["confident"] and link["pieces"]:
+                doc.update_video(vid, pieces=link["pieces"], method="matched by sound", score=round(link["score"], 3),
+                                 linked_at=now_iso(), drift_checks=link.get("drift_checks") or [])
+                how = self._describe_extra(doc, vid)
+                if self._commit(f"{'Added' if added else 'Synced'} the video {name} ({how}).") is None:
+                    return
+                self._append_log(f"{video} lined up with {doc.path.name} by sound ({how}; match {link['score']:.0%}). "
+                                 "The video was not changed.", "SUCCESS")
+                self._video_sel = (doc, vid)
+                self._update_source_bars(force=True)
+                self._video_refresh()
+                return
+            if "stopped" in result and not added:
+                return
+            why = (f"the sound could not be compared ({result['error']})" if "error" in result else
+                   "lining up was stopped" if "stopped" in result else
+                   f"its sound doesn't match the transcript's (best {max(0.0, link['score']):.0%}) — no microphone, or "
+                   "recorded somewhere else")
+            if added:
+                self._commit(f"Added the video {name} (not synced yet).")
+            self._video_sel = (doc, vid)
+            self._update_source_bars(force=True)
+            self._video_refresh()
+            if messagebox.askyesno("Sync by hand", f"{name}: {why}.\n\nSync it by hand? You pick the moment in it that "
+                                   "matches where the transcript is now (a clap, a tap on the screen, someone speaking).",
+                                   parent=self):
+                self._sync_by_hand_dialog(vid)
+
+        self._video_linking = True
+        self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound — long videos take a minute or more…")
+        if wait:
+            work()
+            finish()
+            return
+
+        def poll():
+            if result:
+                finish()
+                return
+            if self.__dict__.get("_video_link_run") is not run:
+                return
+            done = run.get("progress")
+            if done:
+                self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound… {done:.0%}")
+            self.after(200, poll)
+
+        threading.Thread(target=work, daemon=True).start()
+        self.after(200, poll)
+
+    def _describe_extra(self, doc, vid: str) -> str:
+        v = next((x for x in doc.videos() if x["id"] == vid), None)
+        pieces = (v or {}).get("pieces") or []
+        if not pieces:
+            return "not synced yet"
+        first, last = pieces[0], pieces[-1]
+        off = first[1] - first[0]
+        span = f"{short_ts(first[0])[:-2]}–{short_ts(last[0] + last[2])[:-2]} of the transcript"
+        when = "together with the transcript" if abs(off) < 0.05 else \
+            f"{short_ts(abs(off))[:-2]} {'before' if off > 0 else 'after'} the transcript"
+        drift = abs((last[1] - last[0]) - off)
+        return f"started {when}; shows {span}" + (f"; its clock drifts {drift:.1f} s over that" if drift >= 0.08 else "")
+
+    # ----- by hand -----
+    def _apply_hand_sync(self, vid: str, video_time: float, transcript_time: float, video_dur: Optional[float] = None) -> bool:
+        """video_time in the video shows what happens at transcript_time."""
+        doc = self.active_doc
+        v = next((x for x in doc.videos() if x["id"] == vid), None) if doc is not None else None
+        if v is None:
+            return False
+        if video_dur is None:
+            try:
+                video_dur = trimlib.probe(doc.video_file(v))["duration"]
+            except Exception:
+                video_dur = 0.0
+        pieces = videolink.offset_pieces(video_time - transcript_time, self._duration(), video_dur or 0.0)
+        if not pieces:
+            messagebox.showerror("Sync by hand", f"With that moment, {v['label']} would not overlap the transcript at all.",
+                                 parent=self)
+            return False
+        doc.update_video(vid, pieces=pieces, method="synced by hand", linked_at=now_iso())
+        doc.update_video(vid, score=None) if "score" in v else None
+        if self._commit(f"Synced the video {v['label']} by hand ({self._describe_extra(doc, vid)}).") is None:
+            return False
+        self._video_sel = (doc, vid)
+        self._update_source_bars(force=True)
+        self._video_refresh()
+        return True
+
+    def _sync_by_hand_dialog(self, vid: str):
+        """Find the moment in the other video that matches the transcript's position now; ◂ ▸ steps."""
+        doc = self.active_doc
+        v = next((x for x in doc.videos() if x["id"] == vid), None) if doc is not None else None
+        if v is None:
+            return None
+        path = doc.video_file(v)
+        info = self._probe_video(path) if path is not None and path.exists() else None
+        if info is None:
+            return None
+        self._player_pause()
+        t_now = float(self.__dict__.get("play_pos", 0.0))
+        vdur = float(info["duration"] or 0.0)
+        mapped, _ = videolink.to_video_time(v.get("pieces"), t_now) if v.get("pieces") else (t_now, None)
+        win = tk.Toplevel(self)
+        self._tie(win)
+        win.title(f"Sync {v['label']} by hand")
+        win.configure(bg=THEME["bg_panel"])
+        st = {"win": win, "t": t_now, "vt": max(0.0, min(vdur, mapped if mapped is not None else t_now)), "img": None,
+              "req": 0, "busy": False, "pending": None, "q": queue.Queue(), "vdur": vdur}
+        self._label(win, f"The transcript is at {short_ts(t_now)[:-1]} (where the player is). Find the same moment in "
+                         f"{v['label']} — a clap, a tap on the screen, someone starting to speak — then Use this moment.",
+                    font="small", wraplength=520, justify=tk.LEFT).pack(fill=tk.X, padx=12, pady=(10, 6))
+        pic = tk.Label(win, bg="#000000", width=480, height=270, text="…", fg=THEME["fg_dim"])
+        pic.pack(padx=12)
+        st["pic"] = pic
+        st["time"] = self._label(win, "", font="mono_small")
+        st["time"].pack(pady=(4, 2))
+        var = tk.DoubleVar(value=st["vt"])
+        scale = ttk.Scale(win, from_=0.0, to=max(1.0, vdur), orient=tk.HORIZONTAL, variable=var, length=480,
+                          command=lambda x: set_to(float(x), from_scale=True))
+        scale.pack(padx=12)
+        steps = tk.Frame(win, bg=THEME["bg_panel"])
+        steps.pack(pady=6)
+        for d, txt in ((-10, "−10 s"), (-1, "−1 s"), (-0.1, "−0.1 s"), (-1 / 25, "−1 frame"),
+                       (1 / 25, "+1 frame"), (0.1, "+0.1 s"), (1, "+1 s"), (10, "+10 s")):
+            self._tool(steps, txt, lambda d=d: set_to(st["vt"] + d)).pack(side=tk.LEFT, padx=1)
+        btns = tk.Frame(win, bg=THEME["bg_panel"])
+        btns.pack(fill=tk.X, padx=12, pady=(4, 10))
+
+        def use():
+            if self._apply_hand_sync(vid, st["vt"], st["t"], vdur):
+                win.destroy()
+        self._tool(btns, "Use this moment", use, primary=True).pack(side=tk.RIGHT)
+        self._tool(btns, "Cancel", win.destroy).pack(side=tk.RIGHT, padx=4)
+
+        def grab(req, vt):
+            cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", f"{max(0.0, vt):.3f}", "-i", str(path),
+                   "-an", "-sn", "-frames:v", "1", "-vf", "scale=w=480:h=270:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                   "-f", "image2pipe", "-vcodec", "ppm", "-"]
+            try:
+                import io
+                frame = read_ppm_frame(io.BytesIO(subprocess.run(cmd, capture_output=True, timeout=20).stdout))
+            except Exception:  # noqa: BLE001
+                frame = None
+            st["q"].put((req, frame))
+
+        def request():
+            st["req"] += 1
+            if st["busy"]:
+                st["pending"] = (st["req"], st["vt"])
+                return
+            st["busy"] = True
+            threading.Thread(target=grab, args=(st["req"], st["vt"]), daemon=True).start()
+
+        def pump():
+            if not win.winfo_exists():
+                return
+            try:
+                while True:
+                    req, frame = st["q"].get_nowait()
+                    st["busy"] = False
+                    if frame is not None and req == st["req"]:
+                        w, h, data = frame
+                        st["img"] = tk.PhotoImage(data=b"P6\n%d %d\n255\n" % (w, h) + data, format="ppm")
+                        pic.configure(image=st["img"], text="", width=w, height=h)
+                    if st["pending"] is not None:
+                        _, vt = st["pending"]
+                        st["pending"] = None
+                        st["busy"] = True
+                        threading.Thread(target=grab, args=(st["req"], vt), daemon=True).start()
+            except queue.Empty:
+                pass
+            win.after(60, pump)
+
+        def set_to(vt: float, from_scale: bool = False):
+            st["vt"] = max(0.0, min(vdur, vt))
+            if not from_scale:
+                var.set(st["vt"])
+            off = st["vt"] - st["t"]
+            st["time"].configure(text=f"{v['label']} at {short_ts(st['vt'])[:-1]}   ·   it starts "
+                                      f"{short_ts(abs(off))[:-1]} {'before' if off >= 0 else 'after'} the transcript")
+            request()
+
+        st["set_to"], st["use"] = set_to, use
+        set_to(st["vt"])
+        win.after(60, pump)
+        self._hand_sync = st
+        return st
+
+    def _nudge_video(self, delta: float):
+        """The shown video's picture delta seconds later (+) or earlier (−) against the sound; saved once you stop."""
+        v = self._selected_video()
+        doc = self.active_doc
+        if v is None or not v.get("pieces"):
+            return
+        doc.update_video(v["id"], pieces=videolink.shift_pieces(v["pieces"], delta))
+        tot = self.__dict__.get("_nudge_total", 0.0) + delta
+        self._nudge_total = tot
+        self.lbl_status.config(text=f"{v['label']}: picture {abs(tot):.1f} s {'later' if tot > 0 else 'earlier'} than before.")
+        self._video_refresh()
+        job = self.__dict__.get("_nudge_job")
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+
+        def save():
+            self._nudge_job = None
+            total, self._nudge_total = self.__dict__.get("_nudge_total", 0.0), 0.0
+            if abs(total) >= 1e-6 and self.active_doc is doc:
+                self._commit(f"Nudged the video {v['label']}: picture {abs(total):.1f} s {'later' if total > 0 else 'earlier'}.")
+        self._nudge_job = self.after(NUDGE_SAVE_MS, save)
+        return save
+
+    def _rename_video(self, vid: Optional[str]):
+        doc = self.active_doc
+        if doc is None:
+            return
+        old = self._main_video_label() if vid is None else next((v["label"] for v in doc.videos() if v["id"] == vid), "")
+        new = simpledialog.askstring("Rename the video", "A short name (iPad screen, Phone, Room camera…):",
+                                     initialvalue=old, parent=self)
+        if not new or not new.strip() or new.strip() == old:
+            return
+        if vid is None:
+            doc.data["video_label"] = new.strip()
+        else:
+            doc.update_video(vid, label=new.strip())
+        if self._commit(f"Renamed the video {old} to {new.strip()}.") is not None:
+            self._update_source_bars(force=True)
+            self._cdt_draw_soon()
+
+    def _remove_video(self, vid: str):
+        doc = self.active_doc
+        v = next((x for x in doc.videos() if x["id"] == vid), None) if doc is not None else None
+        if v is None:
+            return
+        doc.remove_video(vid)
+        if self._commit(f"Removed the video {v['label']} from the transcript (the file is not deleted).") is not None:
+            self._video_sel = None
+            self._update_source_bars(force=True)
+            self._video_refresh()
+
+    def _cdt_draw_soon(self):
+        try:
+            self._timeline_redraw()
+        except Exception:  # noqa: BLE001
+            pass

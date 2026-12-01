@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.36.0 — 2026-12-01
+
+- **More videos of one session.** An iPad's screen recording, a phone filming an interview or a second camera can be
+  shown with the transcript (*Playback ▾ ▸ Add a video from another device…*). Each is lined up by its sound (it may
+  start later and cover only part of the session) and checked again every ten minutes for the devices' clocks drifting
+  apart. One without sound (an iPad with its microphone off) is synced by hand: pick the moment in it that matches where
+  the transcript is, then nudge it by 0.1 s. The recordings' own clocks are not used (GoPros' are often wrong).
+- Chips above the picture switch between the videos; the coding timeline shows a lane per video where it has a
+  picture (click one to show that video there). The transcript's own video stays the main one for exports and trimming.
+
 ## 0.35.3 — 2026-11-30
 
 - **Linking a video no longer gets stuck.** Lining a video up by its sound could wait forever when ffmpeg wrote many
