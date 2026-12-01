@@ -9,6 +9,17 @@
   the transcript is, then nudge it by 0.1 s. The recordings' own clocks are not used (GoPros' are often wrong).
 - Chips above the picture switch between the videos; the coding timeline shows a lane per video where it has a
   picture (click one to show that video there). The transcript's own video stays the main one for exports and trimming.
+- **Pictures on the timeline.** *Picture* (under the video) puts this moment of the shown video on the timeline's new
+  Pictures lane — or the stretch marked on the timeline. Only where it is is kept: the image comes from the video at its
+  full size when you open or export it, so marking a moment and taking its picture are one step.
+- **Photos placed by hand** (a Leica, a phone): *Playback ▾ ▸ Add photos to place on the timeline…*, then place each at
+  the playhead or over a marked stretch. Once one is placed, the others from the same camera can follow it by their own
+  times (the camera's clock may be wrong; the time between its photos is right) — only when you say so.
+- A picture's window: its image large, a title and a note, *Go there*, *Move to the playhead*, *Save image as…*.
+- **Export ▾ ▸ Pictures of the session (Word, with the images)**: the pictures in the order of the session, with their
+  times, sections, titles and notes, and a folder of the images at full size.
+- **The timeline's rows fold away:** click a row's name (▾ / ▸) — sections, video frames, videos, pictures — to keep a
+  long session's timeline small. Condense remembers which ones.
 
 ## 0.35.3 — 2026-11-30
 

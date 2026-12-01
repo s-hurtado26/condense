@@ -141,6 +141,63 @@ def check_video_sources(app):
     print("video sources: an iPad clip lined up by its sound, a silent one by hand; chips, lanes; removed", flush=True)
 
 
+def check_pictures(app):
+    """A picture of this moment and of a marked stretch, two photos placed by hand; the timeline's lane, a picture's
+    window, the photos-to-place window (screenshots) — then removed again."""
+    import tempfile as _tf
+    from PIL import Image
+    from condense.core import pictures as _pl
+    tmp = Path(_tf.mkdtemp(prefix="photos_"))
+    for i, col in enumerate(((190, 120, 60), (60, 120, 190))):
+        im = Image.new("RGB", (1200, 800), col)
+        ex = Image.Exif()
+        ex[271], ex[272] = "Leica Camera AG", "LEICA Q2"
+        ex.get_ifd(0x8769)[36867] = f"2025:06:12 10:00:{i * 15:02d}"
+        im.save(tmp / f"L10001{i:02d}.JPG", exif=ex.tobytes())
+    app._select_video(None)
+    app.play_pos = 8.0
+    p1 = app._picture_now(title="First sketch")
+    assert p1, app.lbl_status.cget("text")
+    app.cdt["in"], app.cdt["out"] = 14.0, 22.0
+    assert app._picture_now()
+    app.cdt["in"] = app.cdt["out"] = None
+    import condense.gui.pictures_ui as _pu
+    real = _pu.messagebox.askyesno
+    _pu.messagebox.askyesno = lambda *a, **k: True
+    try:
+        st = app._add_photos_dialog([str(p) for p in sorted(tmp.iterdir())])
+        pump(app, 0.3)
+        shot(app, "pictures_to_place", st["win"])
+        st["choose"](0)
+        app.play_pos = 26.0
+        st["place"]()
+    finally:
+        _pu.messagebox.askyesno = real
+    pump(app, 0.2)
+    st["win"].destroy()
+    assert len(_pl.placed(app.active_doc)) == 4 and not _pl.unplaced(app.active_doc), _pl.all_pictures(app.active_doc)
+    app._cdt_draw()
+    for _ in range(40):  # the lane's small pictures are made in the background
+        pump(app, 0.1)
+        if all(isinstance((app.__dict__.get("_pic_thumbs") or {}).get(p["id"], (0, None))[1], tk.PhotoImage)
+               for p in _pl.placed(app.active_doc)):
+            break
+    assert "pictures" in app.cdt["rows"]
+    assert all(isinstance(app._pic_thumbs[p["id"]][1], tk.PhotoImage) for p in _pl.placed(app.active_doc)), "no small pictures"
+    shot(app, "pictures_timeline")
+    pw = app._open_picture(p1)
+    pump(app, 0.3)
+    assert pw["img"] is not None, "the picture's window shows no image"
+    shot(app, "picture_window", pw["win"])
+    pw["save"](close=True)
+    for p in list(_pl.all_pictures(app.active_doc)):
+        _pl.remove(app.active_doc, p["id"])
+    app._commit("(smoke) pictures removed again")
+    app._cdt_draw()
+    pump(app, 0.2)
+    print("pictures: a moment, a stretch, two Leica photos placed by hand; lane, windows; removed", flush=True)
+
+
 def pump(app, seconds=0.3):
     end = time.time() + seconds
     while True:
@@ -1065,6 +1122,7 @@ def main():
     # the picture itself: a still frame, and frames while playing (ffmpeg → PPM → the screen)
     check_video_picture(app)
     check_video_sources(app)
+    check_pictures(app)
     # the video in a window of its own is not tied to the main window (on macOS a tied window can't go to another screen)
     pop = app._video_pop_out()
     pump(app, 0.5)

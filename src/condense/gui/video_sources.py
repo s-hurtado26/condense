@@ -58,6 +58,8 @@ class VideoSourcesMixin:
 
     # ----- the bar above the picture -----
     def _build_source_bar(self, scr: SimpleNamespace):
+        self._tool(scr.bar, "Picture", lambda: self._picture_now(),
+                   tip="This moment as a picture on the timeline (or the stretch marked there)").pack(side=tk.RIGHT, padx=2, pady=2)
         scr.sources = tk.Frame(scr.frame, bg="#000000")
         scr.sources_shown = False
         scr.sources_sig = None
