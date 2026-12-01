@@ -1,0 +1,157 @@
+"""Pictures on the timeline: frames of the shown video (a moment or a marked stretch, full size when needed), photos
+from a Leica and a phone placed by hand (and the others from the same camera by their own times, when asked), a window
+per picture, the Pictures lane (folding too), and the Word export with the images."""
+import os, subprocess, sys, tempfile, zipfile
+from datetime import datetime
+from pathlib import Path
+sys.path.insert(0, os.environ["CONDENSE_TESTS"])
+import stub_tk2
+HOME = Path(tempfile.mkdtemp(prefix="home_")); (HOME / "Desktop").mkdir(); os.environ["HOME"] = str(HOME)
+from _compat import pipe
+from PIL import Image
+ok = lambda m: print("  ✓", m)
+TD = pipe.TranscriptDocument
+from condense.core import pictures as pl
+media = Path(os.environ["CONDENSE_TEST_MEDIA"])
+W = media / "pictures"
+W.mkdir()
+
+
+def ff(*args):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], check=True)
+
+
+room = W / "GH010007.mp4"
+ff("-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=60", "-f", "lavfi", "-i", "sine=f=330:d=60",
+   "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", room)
+play = W / "GH010007_playback.m4a"
+ff("-i", room, "-vn", "-c:a", "aac", play)
+
+
+def photo(path, when, model, size=(1200, 800), orientation=None):
+    im = Image.new("RGB", size, (200, 120, 40))
+    ex = Image.Exif()
+    ex[271], ex[272] = "Leica Camera AG" if "LEICA" in model.upper() else "Apple", model
+    ex.get_ifd(0x8769)[36867] = when
+    if orientation:
+        ex[274] = orientation
+    im.save(path, exif=ex.tobytes())
+
+
+shots = W / "Leica"
+shots.mkdir()
+photo(shots / "L1000101.JPG", "2025:06:12 10:00:00", "LEICA Q2")
+photo(shots / "L1000102.JPG", "2025:06:12 10:00:20", "LEICA Q2")
+photo(shots / "L1000103.JPG", "2025:06:12 10:00:45", "LEICA Q2")  # 45 s after the first: past this 60 s session's end
+photo(shots / "IMG_4410.JPG", "2025:06:12 09:58:10", "iPhone 14", size=(800, 1200), orientation=6)
+
+print("[1] core: photo times and cameras from EXIF; frames kept as a place, images made when needed")
+info = pl.photo_info(shots / "L1000102.JPG")
+assert info["camera"] == "Leica Camera AG LEICA Q2" and datetime.fromtimestamp(info["taken"]).strftime("%H:%M:%S") == "10:00:20", info
+out = W / "G2"; out.mkdir()
+res = {"segments": [{"start": float(t), "end": float(t) + 4.0, "text": f" Satz {t}.", "speaker": "P01",
+                     "words": [{"word": f" Satz {t}.", "start": float(t), "end": float(t) + 4.0, "probability": 0.95}]}
+                    for t in range(0, 58, 5)]}
+d = TD.create(out, "G2", res, "small", {}, {}, {"playback": str(play), "video": str(room)}, {"inputs": [{"path": str(room)}]})
+pid = pl.add_frame(d, 12.0)
+full = pl.image_bytes(d, pl.get(d, pid), fmt="png")
+assert full and pl.image_size(full) == (640, 360), "a frame is taken full size"
+assert pl.image_size(pl.image_bytes(d, pl.get(d, pid), max_h=30, max_w=60, fmt="jpeg"))[1] <= 30
+ids = pl.add_photos(d, sorted(shots.iterdir()))
+assert len(ids) == 4 and len(pl.unplaced(d)) == 4 and pl.add_photos(d, [shots / "L1000101.JPG"]) == []
+phone = next(p for p in pl.unplaced(d) if p["title"] == "IMG_4410")
+assert pl.image_size(pl.image_bytes(d, phone, fmt="jpeg")) == (1200, 800), "a phone's portrait photo, turned as it was taken"
+pl.remove(d, pid)
+ok("Leica Q2 at 10:00:20; a frame 640×360 at full size; 4 photos to place (not twice); the phone's portrait turned upright")
+
+print("[2] GUI: a picture of this moment, and of a marked stretch")
+d.save()
+holder = {}
+stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
+pipe.launch_gui(); app = holder["app"]
+app._render_doc(TD.load(d.path))
+app.play_pos = 12.0
+p1 = app._picture_now()
+assert p1 and pl.get(app.active_doc, p1)["start"] == 12.0 and pl.get(app.active_doc, p1)["video"] is None
+app.cdt["in"], app.cdt["out"] = 20.0, 31.5
+p2 = app._picture_now()
+q2 = pl.get(TD.load(d.path), p2)
+assert (q2["start"], q2["end"]) == (20.0, 31.5), q2
+app.cdt["in"] = app.cdt["out"] = None
+items = app._cdt_items()
+rows = app.cdt["rows"]
+pics = [it for it in items if it[0] == "picture"]
+assert "pictures" in rows and len(pics) == 2 and [it[4] for it in pics] == [False, True], pics
+ok(f"0:00:12 and 0:00:20–0:00:31 on the Pictures lane ({rows['pictures'][1] - rows['pictures'][0]} px high)")
+
+print("[3] photos placed by hand; the others from the same camera by their own times, when asked")
+asked = []
+stub_tk2.mb.askyesno = lambda *a, **k: asked.append(a) or True
+st = app._add_photos_dialog([])  # (nothing new: the window with the four photos to place)
+assert [p["title"] for p in st["items"]] == ["IMG_4410", "L1000101", "L1000102", "L1000103"], [p["title"] for p in st["items"]]
+st["choose"](1)
+app.play_pos = 30.0
+placed_id = st["place"]()
+dd = TD.load(d.path)
+by = {p["title"]: p for p in pl.all_pictures(dd)}
+assert by["L1000101"]["start"] == 30.0 and asked and "2 more photo(s)" in asked[-1][1], asked
+assert by["L1000102"]["start"] == 50.0, by["L1000102"]
+assert by["L1000103"]["start"] is None and by["IMG_4410"]["start"] is None   # past the end; another camera
+assert [p["title"] for p in st["items"]] == ["IMG_4410", "L1000103"]
+ok("L1000101 at the playhead (0:30); L1000102 20 s later by the Leica's own times; L1000103 (past the end) and the phone's wait")
+stub_tk2.mb.askyesno = lambda *a, **k: False
+app.cdt["in"], app.cdt["out"] = 2.0, 6.0
+st["choose"](0)
+st["place"](True)
+app.cdt["in"] = app.cdt["out"] = None
+phone = next(p for p in pl.all_pictures(TD.load(d.path)) if p["title"] == "IMG_4410")
+assert (phone["start"], phone["end"]) == (2.0, 6.0)
+ok("the phone's photo over a marked stretch (0:02–0:06)")
+
+print("[4] a picture's window: title, note, move, remove, undo")
+pw = app._open_picture(p1)
+pw["title"].set("Prototype, first version")
+pw["note"].insert("1.0", "They start from the cardboard model.")
+pw["save"]()
+q = pl.get(TD.load(d.path), p1)
+assert q["title"] == "Prototype, first version" and q["note"] == "They start from the cardboard model."
+app.play_pos = 40.0
+pw["move_here"]()
+assert pl.get(TD.load(d.path), p1)["start"] == 40.0
+pw["delete"]()
+assert pl.get(TD.load(d.path), p1) is None
+app._undo()
+assert pl.get(app.active_doc, p1)["start"] == 40.0
+ok("titled and noted, moved to 0:40, removed, and undo brings it back")
+app._render_doc(TD.load(d.path))
+app._cdt_items()
+r = app.cdt["rows"]["pictures"]
+hit = next(x for x in app.cdt["picture_hits"] if x[2] == p2)
+assert app._cdt_press(type("E", (), {"x": hit[0] + 4, "y": r[0] + 10})()) == "picture" and app._picture_win["pid"] == p2
+ok("a click on the lane opens that picture")
+
+print("[5] folding the lane")
+app.settings["timeline_folded"] = []
+app._cdt_items()
+h = app.cdt["rows"]["pictures"]
+assert app._cdt_press(type("E", (), {"x": 4, "y": h[0] + 3})()) == "fold"
+app._cdt_items()
+h2 = app.cdt["rows"]["pictures"]
+assert h2[1] - h2[0] < h[1] - h[0]
+app._cdt_toggle_fold("pictures")
+ok(f"{h[1] - h[0]} → {h2[1] - h2[0]} px, and open again")
+
+print("[6] export: a Word document with the pictures in time order, and the images full size")
+target = W / "G2_pictures.docx"
+r = app._pictures_export_dialog(str(target), wait=True)
+assert r and r["pictures"] == 5 and r["missing"] == 0, r
+with zipfile.ZipFile(target) as z:
+    media_files = [n for n in z.namelist() if n.startswith("word/media/")]
+    body = z.read("word/document.xml").decode()
+assert len(media_files) == 5, media_files
+order = [body.index(t) for t in ("0:00:02", "0:00:20", "0:00:30", "0:00:40", "0:00:50")]
+assert order == sorted(order) and "Prototype, first version" in body and "cardboard model" in body
+imgs = sorted(p.name for p in (W / "G2_pictures_images").iterdir())
+assert len(imgs) == 5 and pl.image_size((W / "G2_pictures_images" / imgs[3]).read_bytes()) == (640, 360), imgs
+ok(f"{target.name}: 5 pictures in time order with titles and notes; images: {imgs[:2]}…")
+print("\nALL TESTS PASSED")

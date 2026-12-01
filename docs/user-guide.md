@@ -157,6 +157,18 @@ the videos; **◂ ▸** nudge the shown one by 0.1 s, and **⋯** syncs it again
 gets a lane per video showing where each has a picture; click a lane to show that video there. The transcript's own
 video stays the main one (exports, trimming and subtitles use it); the other videos' files are not changed or copied.
 
+**Pictures on the timeline.** *Picture* under the video puts this moment of the shown video on the coding timeline's
+Pictures lane; with a stretch marked on the timeline, the picture covers the stretch (a moment of interaction, say).
+Condense keeps only where it is and takes the image from the video, at full size, when you open or export it. Photos from
+a camera or a phone are placed by hand: *Playback ▾ ▸ Add photos to place on the timeline…* opens a window with the
+photos not placed yet — find the moment, then *Place at the playhead* (or *over the marked stretch*). Condense then offers
+to place the other photos from the same camera by their own times, relative to that one: a camera's clock is often wrong,
+but the time between its photos is right. Click a picture on the lane for its window: a title, a note, *Go there*,
+*Move to the playhead*, *Save image as…*, *Remove*. *Export ▾ ▸ Pictures of the session* writes them as a Word document
+in the order of the session (time, section, title, note) with a folder of the images.
+
+**A long timeline:** click a row's name (▾ / ▸) to fold it — sections, video frames, videos, pictures.
+
 **A fast review loop:** click into the transcript, then
 
 | Key | |

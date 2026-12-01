@@ -136,6 +136,10 @@ class EditorMixin:
             ("Unlink the video", self._unlink_video),
             ("Add a video from another device…", self._add_video_dialog),
             ("-",),
+            ("Picture of this moment (from the video)", self._picture_now),
+            ("Add photos to place on the timeline…", self._add_photos_dialog),
+            ("Photos to place…", self._photos_to_place),
+            ("-",),
             ("Open in QuickTime ↗" if IS_MAC_PLATFORM else "Open in a video player ↗", self._open_in_quicktime),
             ("Keyboard shortcuts…", self._show_shortcuts),
         ]))

@@ -18,6 +18,7 @@ While the video plays, 1–9 with nothing marked starts a coding at the playhead
 import bisect
 
 from condense.core import coding as cod
+from condense.core import pictures as piclib
 from condense.core import videolink
 from condense.core import project as proj
 from condense.core import sections as seclib
@@ -31,8 +32,10 @@ FRAMES_H = 40
 SPEAKERS_H = 12
 LANE_H = 17
 VIDEO_LANE_H = 11     # a session's videos (when it has more than one): where each has a picture
+THUMB_W_MAX = 60      # a picture's thumbnail on the timeline: at most this wide
 COLLAPSED_H = 12      # a row folded away by clicking its name: a thin strip (its colours, no names or pictures)
-FOLDABLE = ("sections", "frames", "videos")
+FOLDABLE = ("sections", "frames", "videos", "pictures")
+PICTURES_H = 36       # photos and video frames placed on the timeline (see core/pictures.py)
 MAX_LANES = 14
 MIN_SPAN = 4.0        # seconds: the closest zoom
 EDGE_PX = 5           # how near a bar's edge grabs it
@@ -406,6 +409,10 @@ class CodingTimelineMixin:
             else:
                 rows["frames"] = (y + 2, y + 2 + FRAMES_H)
                 y += FRAMES_H + 4
+        if self.cdt.get("n_pictures"):
+            h = COLLAPSED_H if "pictures" in folded else PICTURES_H
+            rows["pictures"] = (y + 1, y + 1 + h)
+            y += h + 3
         nv = len(self.cdt.get("video_lanes") or [])
         if nv:
             rows["videos_head"] = (y, y + COLLAPSED_H)
@@ -447,6 +454,8 @@ class CodingTimelineMixin:
         secs = self._cdt_sections()
         self.cdt["has_sections"] = bool(secs)
         self.cdt["video_lanes"] = self._cdt_video_lanes(doc)
+        pics = piclib.placed(doc)
+        self.cdt["n_pictures"] = len(pics)
         rows = self._cdt_rows(len(lanes))
         self.cdt["rows"] = rows
         items: List[Tuple] = []
@@ -461,6 +470,14 @@ class CodingTimelineMixin:
                 items.append(("section", sx0, sx1, s["color"], s["name"], s["start"] >= a))
                 sec_hits.append((sx0, sx1, s))
         self.cdt["section_hits"] = sec_hits
+        pic_hits = []
+        for p in pics:                          # photos and frames placed on the timeline
+            s0, s1 = p["start"], p.get("end") or p["start"]
+            if s1 >= a and s0 <= b:
+                px0, px1 = max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1)))
+                items.append(("picture", px0, px1, p["id"], s1 - s0 >= 1.0))
+                pic_hits.append((px0 - 3, px1 + (THUMB_W_MAX if "pictures" not in rows["folded"] else 3), p["id"]))
+        self.cdt["picture_hits"] = pic_hits
         for k, (vid, _label, spans, on) in enumerate(self.cdt["video_lanes"]):  # where each video has a picture
             for s0, s1 in spans:
                 if s1 >= a and s0 <= b:
@@ -595,6 +612,7 @@ class CodingTimelineMixin:
             pass
         x0p, x1p = self._cdt_plot()
         f = self.f
+        last_thumb_x = -1e9
         for it in items:
             kind = it[0]
             if kind == "episode":
@@ -614,6 +632,22 @@ class CodingTimelineMixin:
                     label = label[:-2] + "…" if len(label) > 3 else ""
                 if label:
                     cv.create_text(sx0 + 3, y0 + 6, anchor="nw", text=label, fill=self._dim(col, 0.85), font=f["small"])
+            elif kind == "picture":
+                y0, y1 = rows["pictures"]
+                _k, px0, px1, pid, stretch = it
+                if stretch:
+                    cv.create_rectangle(px0, y0 + 1, px1, y0 + 4, fill="#f59e0b", outline="")
+                cv.create_line(px0, y0, px0, y1, fill="#f59e0b")
+                if "pictures" in rows["folded"]:
+                    continue
+                p = piclib.get(self.active_doc, pid)
+                img = self._picture_thumb(p) if p is not None else None
+                if img and px0 + 2 >= last_thumb_x:  # (zoomed out, a picture over the one before shows as its line)
+                    cv.create_image(px0 + 2, y0 + 5, image=img, anchor="nw")
+                    last_thumb_x = px0 + 2 + int(img.width()) + 2
+                elif img is None and px0 + 2 >= last_thumb_x:
+                    cv.create_rectangle(px0 + 2, y0 + 5, px0 + 30, y1 - 1, fill="#0b0d13", outline=T["border"])
+                    last_thumb_x = px0 + 32
             elif kind == "videohead":
                 y0, y1 = rows["videos_head"]
                 cv.create_rectangle(it[1], y0 + 3, it[2], y1 - 3, outline="", fill=self._dim("#60a5fa", 0.7))
@@ -671,6 +705,9 @@ class CodingTimelineMixin:
         if "sections" in rows:
             cv.create_text(6, (rows["sections"][0] + rows["sections"][1]) / 2, anchor="w", text=fold("sections") + "Sections",
                            fill=T["fg_dim"], font=f["small"])
+        if "pictures" in rows:
+            cv.create_text(6, (rows["pictures"][0] + rows["pictures"][1]) / 2, anchor="w",
+                           text=fold("pictures") + f"Pictures ({self.cdt.get('n_pictures', 0)})", fill=T["fg_dim"], font=f["small"])
         if "videos_head" in rows:
             nv = len(self.cdt.get("video_lanes") or [])
             cv.create_text(6, (rows["videos_head"][0] + rows["videos_head"][1]) / 2, anchor="w",
@@ -995,12 +1032,19 @@ class CodingTimelineMixin:
             return "pan"
         rows_now = self.cdt.get("rows") or {}
         if event.x < LABEL_W:  # a row's name: fold it away, or open it again
-            for key, rk in (("sections", "sections"), ("frames", "frames"), ("videos", "videos_head")):
+            for key, rk in (("sections", "sections"), ("frames", "frames"), ("videos", "videos_head"), ("pictures", "pictures")):
                 r = rows_now.get(rk)
                 if r and r[0] <= event.y < r[1]:
                     self.cdt["drag"] = None
                     self._cdt_toggle_fold(key)
                     return "fold"
+        prow = rows_now.get("pictures")
+        if prow and prow[0] <= event.y < prow[1] and event.x >= LABEL_W:  # a picture: open it
+            hit = [pid for x0, x1, pid in self.cdt.get("picture_hits") or [] if x0 <= event.x <= x1]
+            if hit:
+                self.cdt["drag"] = None
+                self._open_picture(hit[-1])
+                return "picture"
         vrow = rows_now.get("videos")
         if vrow and vrow[0] <= event.y < vrow[1]:  # a video's lane: show that video (here, if clicked on its time)
             k = int((event.y - vrow[0]) // VIDEO_LANE_H)
