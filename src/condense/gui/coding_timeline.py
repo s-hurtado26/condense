@@ -31,6 +31,8 @@ FRAMES_H = 40
 SPEAKERS_H = 12
 LANE_H = 17
 VIDEO_LANE_H = 11     # a session's videos (when it has more than one): where each has a picture
+COLLAPSED_H = 12      # a row folded away by clicking its name: a thin strip (its colours, no names or pictures)
+FOLDABLE = ("sections", "frames", "videos")
 MAX_LANES = 14
 MIN_SPAN = 4.0        # seconds: the closest zoom
 EDGE_PX = 5           # how near a bar's edge grabs it
@@ -372,20 +374,45 @@ class CodingTimelineMixin:
                         sel is not None and sel["id"] == v["id"]))
         return out
 
+    def _cdt_folded(self) -> set:
+        """The rows folded away (clicking a row's name folds it, or opens it again): kept between sessions."""
+        return set(self.settings.get("timeline_folded") or [])
+
+    def _cdt_toggle_fold(self, key: str):
+        folded = self._cdt_folded()
+        folded ^= {key}
+        self.settings["timeline_folded"] = sorted(folded)
+        self._cdt_draw()
+        if key == "frames" and key not in folded:
+            try:
+                self._cdt_request_frames()
+            except Exception:  # noqa: BLE001
+                pass
+
     def _cdt_rows(self, n_lanes: int) -> Dict[str, Tuple[int, int]]:
         y = 0
         rows = {"ruler": (0, RULER_H)}
         y = RULER_H
+        folded = self._cdt_folded()
+        rows["folded"] = folded  # (not a row: which rows are folded)
         if self.cdt.get("has_sections"):
-            rows["sections"] = (y, y + SECTIONS_H)
-            y += SECTIONS_H
+            h = COLLAPSED_H if "sections" in folded else SECTIONS_H
+            rows["sections"] = (y, y + h)
+            y += h
         if self._cdt_has_video():
-            rows["frames"] = (y + 2, y + 2 + FRAMES_H)
-            y += FRAMES_H + 4
+            if "frames" in folded:
+                rows["frames"] = (y + 1, y + COLLAPSED_H - 1)
+                y += COLLAPSED_H
+            else:
+                rows["frames"] = (y + 2, y + 2 + FRAMES_H)
+                y += FRAMES_H + 4
         nv = len(self.cdt.get("video_lanes") or [])
         if nv:
-            rows["videos"] = (y + 1, y + 1 + nv * VIDEO_LANE_H)
-            y += nv * VIDEO_LANE_H + 4
+            rows["videos_head"] = (y, y + COLLAPSED_H)
+            y += COLLAPSED_H
+            if "videos" not in folded:
+                rows["videos"] = (y, y + nv * VIDEO_LANE_H)
+                y += nv * VIDEO_LANE_H + 3
         rows["speakers"] = (y + 1, y + 1 + SPEAKERS_H)
         rows["checked"] = (y + SPEAKERS_H + 2, y + SPEAKERS_H + 5)
         y += SPEAKERS_H + 8
@@ -437,7 +464,10 @@ class CodingTimelineMixin:
         for k, (vid, _label, spans, on) in enumerate(self.cdt["video_lanes"]):  # where each video has a picture
             for s0, s1 in spans:
                 if s1 >= a and s0 <= b:
-                    items.append(("video", k, max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1))), on))
+                    if "videos" in rows:
+                        items.append(("video", k, max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1))), on))
+                    elif on:  # folded: only the shown one, in the group's line
+                        items.append(("videohead", max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1)))))
         for s0, s1 in doc.cuts:                 # cut parts: hatched over everything
             if s1 >= a and s0 <= b:
                 items.append(("cut", max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1)))))
@@ -447,7 +477,7 @@ class CodingTimelineMixin:
             if t >= a:
                 items.append(("tick", X(t), tick_label(t, step)))
             t += step
-        if "frames" in rows:
+        if "frames" in rows and "frames" not in rows["folded"]:
             n = max(1, int((x1p - x0p) // 72))
             w = (x1p - x0p) / n
             span = (b - a) / max(x1p - x0p, 1)
@@ -575,6 +605,8 @@ class CodingTimelineMixin:
                 y0, y1 = rows["sections"]
                 _k, sx0, sx1, col, name, starts_here = it
                 cv.create_rectangle(sx0, y0 + 1, sx1, y0 + 5, fill=col, outline="")
+                if "sections" in rows["folded"]:
+                    continue  # folded: only their colours
                 if starts_here and sx0 > x0p + 1:  # a faint line through every lane where it starts
                     cv.create_line(sx0, RULER_H, sx0, height, fill=self._dim("#e6e9f0", 0.28))
                 label, room = name, sx1 - sx0 - 6
@@ -582,6 +614,9 @@ class CodingTimelineMixin:
                     label = label[:-2] + "…" if len(label) > 3 else ""
                 if label:
                     cv.create_text(sx0 + 3, y0 + 6, anchor="nw", text=label, fill=self._dim(col, 0.85), font=f["small"])
+            elif kind == "videohead":
+                y0, y1 = rows["videos_head"]
+                cv.create_rectangle(it[1], y0 + 3, it[2], y1 - 3, outline="", fill=self._dim("#60a5fa", 0.7))
             elif kind == "video":
                 y0 = rows["videos"][0] + it[1] * VIDEO_LANE_H
                 cv.create_rectangle(it[2], y0 + 2, it[3], y0 + VIDEO_LANE_H - 2, outline="",
@@ -628,12 +663,19 @@ class CodingTimelineMixin:
             cv.create_text(LABEL_W + 6, (lanes_y[0] + lanes_y[1]) / 2, anchor="w", fill=T["fg_dim"], font=f["small"],
                            text="Drag here to mark a range, then press ↩ or 1–9 to code it")
         cv.create_text(6, 2, anchor="nw", text="", fill=T["fg_dim"])
+        fold = lambda key: "▸ " if key in rows["folded"] else "▾ "
         if "frames" in rows:
-            cv.create_text(6, (rows["frames"][0] + rows["frames"][1]) / 2, anchor="w", text="Video", fill=T["fg_dim"], font=f["small"])
+            cv.create_text(6, (rows["frames"][0] + rows["frames"][1]) / 2, anchor="w", text=fold("frames") + "Video",
+                           fill=T["fg_dim"], font=f["small"])
         cv.create_text(6, (rows["speakers"][0] + rows["speakers"][1]) / 2, anchor="w", text="Speakers", fill=T["fg_dim"], font=f["small"])
         if "sections" in rows:
-            cv.create_text(6, (rows["sections"][0] + rows["sections"][1]) / 2, anchor="w", text="Sections", fill=T["fg_dim"], font=f["small"])
-        for k, (_vid, label, _spans, on) in enumerate(self.cdt.get("video_lanes") or []):
+            cv.create_text(6, (rows["sections"][0] + rows["sections"][1]) / 2, anchor="w", text=fold("sections") + "Sections",
+                           fill=T["fg_dim"], font=f["small"])
+        if "videos_head" in rows:
+            nv = len(self.cdt.get("video_lanes") or [])
+            cv.create_text(6, (rows["videos_head"][0] + rows["videos_head"][1]) / 2, anchor="w",
+                           text=fold("videos") + f"Videos ({nv})", fill=T["fg_dim"], font=f["small"])
+        for k, (_vid, label, _spans, on) in enumerate(self.cdt.get("video_lanes") if "videos" in rows else []):
             y0 = rows["videos"][0] + k * VIDEO_LANE_H
             cv.create_text(6, y0 + VIDEO_LANE_H / 2, anchor="w", text=("▶ " if on else "   ") + label[:16],
                            fill=T["fg_primary"] if on else T["fg_dim"], font=f["small"])
@@ -951,7 +993,15 @@ class CodingTimelineMixin:
         if event.y < RULER_H and not whole:
             self.cdt["drag"] = {"mode": "pan", "x": event.x, "view": self._cdt_view(), "moved": False}
             return "pan"
-        vrow = (self.cdt.get("rows") or {}).get("videos")
+        rows_now = self.cdt.get("rows") or {}
+        if event.x < LABEL_W:  # a row's name: fold it away, or open it again
+            for key, rk in (("sections", "sections"), ("frames", "frames"), ("videos", "videos_head")):
+                r = rows_now.get(rk)
+                if r and r[0] <= event.y < r[1]:
+                    self.cdt["drag"] = None
+                    self._cdt_toggle_fold(key)
+                    return "fold"
+        vrow = rows_now.get("videos")
         if vrow and vrow[0] <= event.y < vrow[1]:  # a video's lane: show that video (here, if clicked on its time)
             k = int((event.y - vrow[0]) // VIDEO_LANE_H)
             vl = self.cdt.get("video_lanes") or []

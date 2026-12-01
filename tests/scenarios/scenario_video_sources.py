@@ -154,4 +154,25 @@ assert (silent).exists()
 app._undo()
 assert any(v["label"] == "Tablet" for v in app.active_doc.videos())
 ok("renamed, removed (the file stays), and undo brings it back")
+
+print("[9] the timeline's rows fold away: click a row's name")
+app.settings["timeline_folded"] = []
+app._cdt_items()
+full = app.cdt["rows"]["bottom"][1]
+head = app.cdt["rows"]["videos_head"]
+assert app._cdt_press(type("E", (), {"x": 4, "y": head[0] + 3})()) == "fold"
+items = app._cdt_items()
+rows = app.cdt["rows"]
+assert "videos" not in rows and rows["bottom"][1] < full and [it for it in items if it[0] == "videohead"], rows
+assert not [it for it in items if it[0] == "video"]
+fr = rows["frames"]
+assert app._cdt_press(type("E", (), {"x": 4, "y": fr[0] + 2})()) == "fold"
+items = app._cdt_items()
+assert not [it for it in items if it[0] == "frame"] and app.cdt["rows"]["frames"][1] - app.cdt["rows"]["frames"][0] < 15
+assert set(app.settings["timeline_folded"]) == {"videos", "frames"}
+small = app.cdt["rows"]["bottom"][1]
+app._cdt_toggle_fold("videos"); app._cdt_toggle_fold("frames")
+app._cdt_items()
+assert app.cdt["rows"]["bottom"][1] == full and "videos" in app.cdt["rows"]
+ok(f"videos and video frames folded: {full} → {small} px; open again by the same click (kept in the settings)")
 print("\nALL TESTS PASSED")
