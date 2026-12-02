@@ -141,3 +141,18 @@ def test_compatible_goal_and_maxqda_copy(tmp_path, camera):
     subprocess.run(c.maxqda_command(camera, copy, max_h=720), check=True, capture_output=True)
     info = c.probe(copy)
     assert info["codec"] == "h264" and (info["width"], info["height"]) == (1280, 720) and abs(info["duration"] - 14) < 0.5
+
+
+@needs_svt
+def test_comparison_pairs_frames_at_5994_fps(tmp_path):
+    """GoPros and phones record at 59.94 fps: the samples' rounded times paired each frame with its neighbour, so the
+    comparison said "looks different" at any setting, the search fell to the best quality and nothing was ever
+    compressed ("a copy would not be smaller"). Frames are paired in order now."""
+    src = tmp_path / "gopro.mp4"
+    ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=60000/1001:d=10", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12",
+       "-pix_fmt", "yuv420p", str(src))
+    out = tmp_path / "s.mkv"
+    subprocess.run(c.encode_command("libsvtav1", src, out, 32, start=2.0, duration=4.0, progress=False), check=True,
+                   capture_output=True)
+    ssim = c.compare(src, out, 2.0, 4.0, False)
+    assert ssim is not None and ssim > 0.99, ssim  # (paired by time: ~0.977 — a frame off whenever there is motion)

@@ -94,6 +94,20 @@ if has_pad:
 for k, (moved, ys) in results.items():
     print(f"  scroll {k:<22} {'moved' if moved else 'DID NOT MOVE'} {ys}", flush=True)
 failed = [k for k, (moved, _ys) in results.items() if not moved]
+# the coding timeline zooms with the wheel and with two fingers on the trackpad (Tk 9: <TouchpadScroll>), sideways pans
+zooms, pans = [], []
+app._cdt_zoom_at = lambda t, f: zooms.append(round(f, 3))
+app._cdt_set_view = lambda a, b, zoom=None: pans.append((round(a, 3), round(b, 3)))
+tl = app.cd_timeline
+for ev in ([DOWN_WHEEL] + ([DOWN_PAD, dict(name="<TouchpadScroll>", delta=(30 << 16))] if has_pad else [])):
+    ev = dict(ev)
+    name = ev.pop("name")
+    tl.event_generate(name, x=200, y=30, rootx=tl.winfo_rootx() + 200, rooty=tl.winfo_rooty() + 30, **ev)
+    pump(app, 0.2)
+print(f"  timeline: zoom steps {zooms}, moves {pans}", flush=True)
+if not zooms or (has_pad and (len(zooms) < 2 or not pans)):
+    failed.append("the coding timeline didn't zoom (or move) with the wheel or the trackpad")
+del app._cdt_zoom_at, app._cdt_set_view
 # on the Mac no window is tied to the main one (a tied window can't go to another screen); the Window menu lists them
 before = set(str(w) for w in app.winfo_children())
 app._memory_dialog()

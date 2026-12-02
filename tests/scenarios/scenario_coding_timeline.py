@@ -274,12 +274,12 @@ app.low_conf = [5]
 app._cdt_zoom("whole")
 items = app._cdt_items()
 kinds = {i[0] for i in items}
-assert {"checked", "cut", "lowconf", "speaker"} <= kinds, kinds
+assert {"checked", "cut", "speaker"} <= kinds and "lowconf" not in kinds, kinds
 stale = dict(app._cd); app._cd["resolved"] = []                 # what the Coding tab worked out last: out of date
 bars = [i for i in items if i[0] == "bar"]
 assert bars and len([i for i in app._cdt_items() if i[0] == "bar"]) == len(bars)  # codings come from the transcript itself
 app._cd.update(stale); app._cd_visible = cd_visible
-ok("the timeline is shown for the Transcript tab only (both modes); checked, uncertain words, cuts and codings")
+ok("the timeline is shown for the Transcript tab only (both modes); checked, cuts and codings (no uncertain-word ticks)")
 print("[14] workshop sections on the timeline: a band under the ruler, Section zoom, ◀ ▶, the overview strip")
 from condense.core import sections as seclib
 app._cdt_zoom("whole")
