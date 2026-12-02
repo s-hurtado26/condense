@@ -173,6 +173,9 @@ class PicturesMixin:
         row.pack(fill=tk.X, padx=12)
         self._label(row, "Title", font="small").pack(side=tk.LEFT)
         self._entry(row, st["title"], width=50).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 0))
+        codes_row = tk.Frame(win, bg=THEME["bg_panel"])
+        codes_row.pack(fill=tk.X, padx=12, pady=(6, 0))
+        st["codes_row"] = codes_row
         note = tk.Text(win, height=4, wrap=tk.WORD, bg=THEME["bg_card"], fg=THEME["fg_primary"], insertbackground=THEME["fg_primary"],
                        relief=tk.FLAT, font=self.f["body"])
         note.insert("1.0", p.get("note") or "")
@@ -193,6 +196,65 @@ class PicturesMixin:
                 pic.configure(image=st["img"], text="")
             else:
                 pic.configure(image="", text="No image: the video or photo was not found here.")
+
+        def fill_codes():
+            for c in codes_row.winfo_children():
+                c.destroy()
+            self._label(codes_row, "Codes", font="small").pack(side=tk.LEFT, padx=(0, 6))
+            cb = self._cd_codebook()
+            st["code_chips"] = []
+            for c in piclib.codes_of(doc, pid):
+                code = cb.get(c["code"]) if cb else None
+                chip = tk.Frame(codes_row, bg=THEME["bg_card"], highlightthickness=1,
+                                highlightbackground=(code or {}).get("color", THEME["border"]))
+                chip.pack(side=tk.LEFT, padx=(0, 4))
+                tk.Label(chip, text=(code or {}).get("name", "?"), font=self.f["small"], bg=THEME["bg_card"],
+                         fg=(code or {}).get("color", THEME["fg_dim"]), padx=6).pack(side=tk.LEFT)
+                x = tk.Label(chip, text="×", font=self.f["small"], bg=THEME["bg_card"], fg=THEME["fg_dim"], cursor="hand2", padx=3)
+                x.pack(side=tk.LEFT)
+                x.bind("<Button-1>", lambda e, k=c["code"]: uncode(k))
+                st["code_chips"].append(c["code"])
+            if piclib.get(doc, pid).get("start") is None:
+                self._label(codes_row, "(place it on the timeline to code it)", font="small", fg=THEME["fg_dim"]).pack(side=tk.LEFT)
+                return
+            if cb is None:
+                self._label(codes_row, "(codes come from the project's codebook: open the transcript in a project)",
+                            font="small", fg=THEME["fg_dim"]).pack(side=tk.LEFT)
+                return
+            add = self._tool(codes_row, "+ Code ▾", lambda: None)
+            add.configure(command=lambda b=add: code_menu(b))
+            add.pack(side=tk.LEFT)
+
+        def code_menu(btn=None):
+            items = [(name, lambda k=cid: code(k)) for cid, name in self._cd_code_choices()]
+            items += [("-",), ("New code…", lambda: code(self._cd_new_code()))]
+            menu = self._make_menu(items)
+            if btn is not None:
+                menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+            return menu
+
+        def code(cid: Optional[str]):
+            cb = self._cd_codebook()
+            if not cid or cb is None or cb.get(cid) is None:
+                return None
+            before = len(piclib.codes_of(doc, pid))
+            kid = piclib.code_picture(doc, pid, cid)
+            if kid and len(piclib.codes_of(doc, pid)) > before:
+                q = piclib.get(doc, pid)
+                self._cd_commit(f"Coded the picture {q.get('title') or piclib.when(q)}: “{cb.get(cid)['name']}”")
+                self._cd_count(cid, +1)
+                self._cd_use_recent(cid)
+                self._after_picture_codes()
+            fill_codes()
+            return kid
+
+        def uncode(cid: str):
+            if piclib.uncode_picture(doc, pid, cid):
+                cb = self._cd_codebook()
+                self._cd_commit(f"Removed the code “{(cb.get(cid) or {}).get('name', cid) if cb else cid}” from the picture")
+                self._cd_count(cid, -1)
+                self._after_picture_codes()
+            fill_codes()
 
         def save(close: bool = False):
             q = piclib.get(doc, pid)
@@ -253,10 +315,23 @@ class PicturesMixin:
         self._tool(btns, "Remove", delete).pack(side=tk.LEFT, padx=4)
         self._tool(btns, "Close", lambda: save(close=True), primary=True).pack(side=tk.RIGHT)
         win.protocol("WM_DELETE_WINDOW", lambda: save(close=True))
-        st.update(show=show, save=save, go=go, move_here=move_here, save_as=save_as, delete=delete)
+        st.update(show=show, save=save, go=go, move_here=move_here, save_as=save_as, delete=delete, code=code, uncode=uncode,
+                  code_menu=code_menu, fill_codes=fill_codes)
         show()
+        fill_codes()
         self._picture_win = st
         return st
+
+    def _after_picture_codes(self):
+        """A picture's codes changed: the Code mode's list and text, the codebook's counts, the timeline."""
+        doc = self.active_doc
+        try:
+            if self._cd_visible():
+                self._cd_render(doc)
+            self._cd_fill_codebook()
+        except Exception:  # noqa: BLE001
+            pass
+        self._timeline_redraw()
 
     def _section_name_at(self, t: float) -> str:
         try:
@@ -346,11 +421,13 @@ class PicturesMixin:
         images = target.with_name(target.stem + "_images")
         out: Dict = {}
         stop = threading.Event()
+        cb = self._cd_codebook()
+        names = {c["id"]: c["name"] for _d, c in cb.ordered()} if cb else {}
 
         def work():
             try:
                 out["res"] = piclib.export(doc, target, images, section_at=self._section_name_at,
-                                           progress=lambda f: out.__setitem__("progress", f), stop=stop)
+                                           progress=lambda f: out.__setitem__("progress", f), stop=stop, code_names=names)
             except Exception as exc:  # noqa: BLE001
                 out["error"] = str(exc) or type(exc).__name__
 

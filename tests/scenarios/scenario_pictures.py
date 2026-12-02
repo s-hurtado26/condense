@@ -154,4 +154,49 @@ assert order == sorted(order) and "Prototype, first version" in body and "cardbo
 imgs = sorted(p.name for p in (W / "G2_pictures_images").iterdir())
 assert len(imgs) == 5 and pl.image_size((W / "G2_pictures_images" / imgs[3]).read_bytes()) == (640, 360), imgs
 ok(f"{target.name}: 5 pictures in time order with titles and notes; images: {imgs[:2]}…")
+
+print("[7] coding pictures: a time coding over the picture's moment or stretch, moving and going with it")
+from condense.core import project as proj
+from condense.core import coding as cod
+proj.create_project(W)
+app._render_doc(TD.load(d.path))
+cb = app._cd_codebook()
+assert cb is not None
+k_build = cb.add("Building"); k_tool = cb.add("Tools in use"); cb.save()
+pw = app._open_picture(p2)  # the stretch 0:20–0:31.5
+kid = pw["code"](k_build)
+pw["code"](k_tool)
+assert pw["code"](k_build) == kid, "the same code twice is one coding"
+dd = TD.load(d.path)
+cs = pl.codes_of(dd, p2)
+assert sorted(c["code"] for c in cs) == sorted([k_build, k_tool]) and all(c["kind"] == "time" for c in cs)
+assert all((c["start"], c["end"]) == (20.0, 31.5) for c in cs) and pw["code_chips"] == [k_build, k_tool]
+assert cod.counts(W).get(k_build) == 1, cod.counts(W)
+ok("two codes on the stretch: time codings 0:20–0:31.5, counted in the codebook")
+pt = app._open_picture(p1)           # a moment (0:40): a coding of no length, at the moment
+pt["code"](k_tool)
+c1 = pl.codes_of(app.active_doc, p1)[0]
+assert (c1["start"], c1["end"]) == (40.0, 40.0) and c1["memo"] == "▣ Prototype, first version"
+app.play_pos = 44.0
+pt["move_here"]()
+assert [(c["start"], c["end"]) for c in pl.codes_of(TD.load(d.path), p1)] == [(44.0, 44.0)]
+pt["title"].set("Prototype v1"); pt["save"]()
+assert pl.codes_of(TD.load(d.path), p1)[0]["memo"] == "▣ Prototype v1"
+ok("a moment's coding moves with the picture, and its label follows the title")
+pw["uncode"](k_tool)
+assert [c["code"] for c in pl.codes_of(TD.load(d.path), p2)] == [k_build]
+pw["delete"]()
+dd = TD.load(d.path)
+assert pl.get(dd, p2) is None and not [c for c in dd.data.get("codings", []) if c.get("picture") == p2]
+app._undo()
+assert [c["code"] for c in pl.codes_of(app.active_doc, p2)] == [k_build]
+ok("a code removed; removing the picture removes its codes, undo brings both back")
+app._render_doc(TD.load(d.path))
+bars = [it for it in app._cdt_items() if it[0] == "bar"]
+assert len(bars) >= 1 or not app.cdt.get("lanes"), bars
+r = app._pictures_export_dialog(str(W / "G2_codes.docx"), wait=True)
+with zipfile.ZipFile(W / "G2_codes.docx") as z:
+    body = z.read("word/document.xml").decode()
+assert "Codes: " in body and "Building" in body and "Tools in use" in body
+ok("the Word export lists each picture's codes")
 print("\nALL TESTS PASSED")

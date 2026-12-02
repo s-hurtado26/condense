@@ -124,8 +124,40 @@ def update(doc, pid: str, **changes) -> bool:
     if "start" in changes or "end" in changes:
         s, e = _span(changes.pop("start", p.get("start")), changes.pop("end", p.get("end")))
         p["start"], p["end"] = s, e
+        for c in codes_of(doc, pid):  # its codes move with it
+            c["start"], c["end"] = (s, e) if s is not None else (c["start"], c["end"])
+    if "title" in changes and changes["title"] != p.get("title"):
+        for c in codes_of(doc, pid):  # (their memo names the picture)
+            if str(c.get("memo", "")).startswith("▣ "):
+                c["memo"] = f"▣ {changes['title'] or 'picture'}"
     p.update(changes)
     return True
+
+
+# ----- codes: a picture coded like a stretch of the session (a time coding linked to it) -----------------------------
+def codes_of(doc, pid: str) -> List[Dict]:
+    """The codings of a picture (the transcript's own coding dicts)."""
+    return [c for c in doc.data.get("codings") or [] if c.get("picture") == pid]
+
+
+def code_picture(doc, pid: str, code: str) -> Optional[str]:
+    """Code a placed picture: a time coding over its moment or stretch, so it counts wherever codings count (the
+    codebook, the coding list, the timeline's lanes, the exports). Returns the coding's id."""
+    from condense.core import coding as cod
+    p = get(doc, pid)
+    if p is None or p.get("start") is None:
+        return None
+    for c in codes_of(doc, pid):
+        if c["code"] == code:
+            return c["id"]
+    label = p.get("title") or (p.get("camera") if p.get("kind") == "photo" else "") or "picture"
+    return cod.add_coding(doc, code, p["start"], p.get("end") or p["start"], memo=f"▣ {label}", picture=pid)
+
+
+def uncode_picture(doc, pid: str, code: str) -> bool:
+    from condense.core import coding as cod
+    hit = [c["id"] for c in codes_of(doc, pid) if c["code"] == code]
+    return any([cod.remove_coding(doc, k) for k in hit])
 
 
 def place(doc, pid: str, start: float, end: Optional[float] = None) -> bool:
@@ -133,6 +165,10 @@ def place(doc, pid: str, start: float, end: Optional[float] = None) -> bool:
 
 
 def remove(doc, pid: str) -> bool:
+    """The picture and its codes (the photo file is not deleted)."""
+    from condense.core import coding as cod
+    for c in codes_of(doc, pid):
+        cod.remove_coding(doc, c["id"])
     pics = doc.data.get("pictures") or []
     keep = [p for p in pics if not (isinstance(p, dict) and p.get("id") == pid)]
     if len(keep) == len(pics):
@@ -261,7 +297,7 @@ def when(p: Dict) -> str:
 
 def export(doc, target: Path, images_dir: Optional[Path] = None, title: str = "",
            section_at: Optional[Callable[[float], str]] = None, progress: Optional[Callable[[float], None]] = None,
-           stop=None) -> Dict:
+           stop=None, code_names: Optional[Dict[str, str]] = None) -> Dict:
     """A Word document with the placed pictures in time order (time, section, source, title, image, note), and with
     images_dir the images themselves (full size, named by their time). Returns {"path", "pictures", "missing", "images"}."""
     from condense.core import docx
@@ -298,6 +334,9 @@ def export(doc, target: Path, images_dir: Optional[Path] = None, title: str = ""
         else:
             missing.append(p)
             d.paragraph([("(no image: the video or photo was not found)", {"color": "b91c1c"})], after=3)
+        codes = [(code_names or {}).get(c["code"], c["code"]) for c in codes_of(doc, p["id"])]
+        if codes:
+            d.paragraph([("Codes: ", {"color": "777777", "size": 9}), (", ".join(codes), {"size": 9})], after=3)
         if p.get("note"):
             d.paragraph([(p["note"], None)], after=6)
     path = d.save(Path(target))
