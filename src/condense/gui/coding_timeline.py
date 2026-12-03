@@ -118,7 +118,11 @@ class CodingTimelineMixin:
                             "to scroll. Right-click a code ▸ Show on timeline to choose the lanes.", font=self.f["small"])
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
             cv.bind(seq, self._cdt_menu)
-        cv.bind("<MouseWheel>", lambda e: self._cdt_wheel(e, -1 if e.delta > 0 else +1))
+        cv.bind("<MouseWheel>", self._cdt_mousewheel)
+        try:  # Tk 9 on the Mac: two fingers on the trackpad are their own event, never the wheel (zoom did nothing)
+            cv.bind("<TouchpadScroll>", self._cdt_touchpad)
+        except tk.TclError:
+            pass  # (Tk 8.6 sends the trackpad as the wheel)
         cv.bind("<Shift-MouseWheel>", lambda e: self._cdt_pan_steps(-1 if e.delta > 0 else +1))
         cv.bind("<Button-4>", lambda e: self._cdt_wheel(e, -1))
         cv.bind("<Button-5>", lambda e: self._cdt_wheel(e, +1))
@@ -285,6 +289,37 @@ class CodingTimelineMixin:
         f = (t - a) / max(b - a, 1e-6)
         span = (b - a) * factor
         return self._cdt_set_view(t - f * span, t - f * span + span)
+
+    def _cdt_mousewheel(self, event):
+        d = int(getattr(event, "delta", 0) or 0)
+        if not d:
+            return "break"
+        if IS_MAC and abs(d) < 120:  # the Mac's wheel (and Tk 8.6's trackpad): small steps, many of them
+            t = self._cdt_t(event.x) if event.x >= LABEL_W else sum(self._cdt_view()) / 2
+            self._cdt_zoom_at(t, 1.07 ** max(-6, min(6, -d)))
+            return "break"
+        self._cdt_wheel(event, -1 if d > 0 else +1)
+        return "break"
+
+    @staticmethod
+    def _touchpad_deltas(delta: int) -> Tuple[int, int]:
+        """Tk 9's <TouchpadScroll>: dx and dy, two signed 16-bit numbers in one (high and low)."""
+        d = int(delta) & 0xFFFFFFFF
+        dx, dy = d >> 16, d & 0xFFFF
+        return (dx - 0x10000 if dx >= 0x8000 else dx), (dy - 0x10000 if dy >= 0x8000 else dy)
+
+    def _cdt_touchpad(self, event):
+        """Two fingers on the trackpad: up and down zoom at the pointer, sideways moves the timeline."""
+        dx, dy = self._touchpad_deltas(getattr(event, "delta", 0) or 0)
+        if abs(dx) > abs(dy):
+            a, b = self._cdt_view()
+            x0, x1 = self._cdt_plot()
+            step = -dx * (b - a) / max(1, x1 - x0)
+            self._cdt_set_view(a + step, b + step)
+        elif dy:
+            t = self._cdt_t(event.x) if event.x >= LABEL_W else sum(self._cdt_view()) / 2
+            self._cdt_zoom_at(t, 1.012 ** max(-40, min(40, -dy)))
+        return "break"
 
     def _cdt_wheel(self, event, direction: int):
         t = self._cdt_t(event.x) if event is not None and event.x >= LABEL_W else sum(self._cdt_view()) / 2
@@ -542,14 +577,8 @@ class CodingTimelineMixin:
             else:
                 merged.append(["speaker", c, c + 1, col])
         items += [tuple(m) for m in merged] + [tuple(c) for c in checks]
-        spans = self.__dict__.get("word_spans") or []
-        seen_px = set()
-        for i in self.__dict__.get("low_conf") or []:   # words Whisper was unsure of: red ticks over the speakers
-            if i < len(spans):
-                t_w = float(spans[i]["start"])
-                if a <= t_w <= b and int(X(t_w)) not in seen_px:
-                    seen_px.add(int(X(t_w)))
-                    items.append(("lowconf", X(t_w)))
+        # (words Whisper was unsure of are no longer ticked here: in most sessions that was every sentence, and the
+        # ticks hid the speakers. The transcript still marks them, and ◀ ▶ (← →) in the review bar go through them.)
         ly0 = rows["lanes"][0]
         hits = []
         lane_of = {cid: k for k, cid in enumerate(lanes)}
@@ -660,9 +689,6 @@ class CodingTimelineMixin:
             elif kind == "checked":
                 y0, y1 = rows["checked"]
                 cv.create_rectangle(it[1], y0, it[2], y1, fill=T["ok"], outline="")
-            elif kind == "lowconf":
-                y0, _y1 = rows["speakers"]
-                cv.create_line(it[1], y0 - 1, it[1], y0 + 5, fill="#f87171")
             elif kind == "tick":
                 cv.create_line(it[1], RULER_H - 5, it[1], height, fill=T["border"])
                 cv.create_text(it[1] + 3, 2, anchor="nw", text=it[2], fill=T["fg_dim"], font=f["mono_small"])

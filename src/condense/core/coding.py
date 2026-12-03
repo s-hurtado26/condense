@@ -176,7 +176,9 @@ def codings(doc) -> List[Dict]:
 
 
 def add_coding(doc, code: str, start: float, end: float, start_wid: Optional[str] = None, end_wid: Optional[str] = None,
-               memo: str = "") -> str:
+               memo: str = "", picture: Optional[str] = None) -> str:
+    """picture: the id of a picture on the timeline (core/pictures.py) this coding codes — a time coding over the
+    picture's moment or stretch, which moves and goes with the picture."""
     if end < start:
         start, end = end, start
     c = {"id": "k" + uuid.uuid4().hex[:10], "code": code, "start": round(float(start), 3), "end": round(float(end), 3),
@@ -185,12 +187,15 @@ def add_coding(doc, code: str, start: float, end: float, start_wid: Optional[str
         c["start_wid"], c["end_wid"] = start_wid, end_wid
     else:
         c["kind"] = "time"  # a moment without speech
+    if picture:
+        c["picture"] = picture
     memo = clean_memo(memo)
     if memo:
         c["memo"] = memo
     # the same code on exactly the same stretch twice is one coding
     for other in codings(doc) if code != COMMENT else ():  # (two comments on one stretch are two comments)
         if other["code"] == code and other.get("start_wid") == c.get("start_wid") and other.get("end_wid") == c.get("end_wid") \
+                and other.get("picture") == c.get("picture") \
                 and abs(other["start"] - c["start"]) < 1e-3 and abs(other["end"] - c["end"]) < 1e-3:
             return other["id"]
     codings(doc).append(c)

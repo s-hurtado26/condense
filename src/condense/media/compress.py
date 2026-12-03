@@ -170,8 +170,11 @@ def compare(src: Path, sample: Path, start: float, length: float, use_vmaf: bool
     if not w or not h:
         return None
     metric = "libvmaf" if use_vmaf else "ssim"
-    graph = (f"[0:v]scale={w}:{h}:flags=bicubic,format=yuv420p,setpts=PTS-STARTPTS[ref];"
-             f"[1:v]format=yuv420p,setpts=PTS-STARTPTS[dist];[dist][ref]{metric}")
+    # frames paired in order, not by their times: a sample's times are rounded (MKV keeps milliseconds), and at 59.94
+    # fps (GoPro, phones) that paired a frame with its neighbour — VMAF then never reached the target, the search fell
+    # to the best quality, and the estimate came out "not smaller", so nothing was ever compressed
+    graph = (f"[0:v]scale={w}:{h}:flags=bicubic,format=yuv420p,settb=1/1000,setpts=N[ref];"
+             f"[1:v]format=yuv420p,settb=1/1000,setpts=N[dist];[dist][ref]{metric}")
     try:
         res = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(src),
                               "-i", str(sample), "-lavfi", graph, "-f", "null", "-"], capture_output=True, text=True, timeout=600)
@@ -249,6 +252,9 @@ def search_quality(src: Path, codec: str, work_dir: Path, target: str = TARGETS[
         if best is None:
             best = lo                       # nothing passed: the best quality there is
             trial(best)
+            top = max((sc for sc, _k in tried.values() if sc is not None), default=None)
+            log(f"No sample reached VMAF {need:.0f}" + (f" (the best was {top:.1f})" if top is not None else "")
+                + f": {codec} {lo}, the best quality, is used.")
     else:
         best = same if target == TARGETS[0] else smaller
         trial(best)

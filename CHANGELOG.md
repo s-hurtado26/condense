@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.37.0 — 2026-12-02
+
+- **Coding pictures.** A picture's window has a Codes row: *+ Code ▾* codes the picture with any code of the codebook
+  (or a new one). It is a coding over the picture's moment or stretch, so it counts wherever codings count — the
+  codebook's numbers, the coding list, the timeline's lanes, the exports — and moves with the picture, goes when it is
+  removed, and is listed with it in *Pictures of the session*.
+- **The timeline zooms on the Mac:** two fingers up and down on the trackpad zoom at the pointer, sideways moves the
+  timeline (Tk 9 sends the trackpad as its own event, which the timeline didn't listen to); the Mac's mouse wheel zooms
+  in smaller steps.
+- **No more red ticks for uncertain words on the timeline** — in most sessions there was one in every sentence, and
+  they hid the speakers. The transcript still marks those words, and ◀ ▶ go through them.
+- **Compression works again for GoPro and phone videos.** The quality check paired each frame of a sample with its
+  neighbour at 59.94 fps, so no setting ever "looked the same", the best quality was chosen, and the copy was judged
+  not smaller — nothing was compressed. Frames are now compared in order.
+
 ## 0.36.0 — 2026-12-01
 
 - **More videos of one session.** An iPad's screen recording, a phone filming an interview or a second camera can be

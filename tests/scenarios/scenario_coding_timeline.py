@@ -274,12 +274,12 @@ app.low_conf = [5]
 app._cdt_zoom("whole")
 items = app._cdt_items()
 kinds = {i[0] for i in items}
-assert {"checked", "cut", "lowconf", "speaker"} <= kinds, kinds
+assert {"checked", "cut", "speaker"} <= kinds and "lowconf" not in kinds, kinds
 stale = dict(app._cd); app._cd["resolved"] = []                 # what the Coding tab worked out last: out of date
 bars = [i for i in items if i[0] == "bar"]
 assert bars and len([i for i in app._cdt_items() if i[0] == "bar"]) == len(bars)  # codings come from the transcript itself
 app._cd.update(stale); app._cd_visible = cd_visible
-ok("the timeline is shown for the Transcript tab only (both modes); checked, uncertain words, cuts and codings")
+ok("the timeline is shown for the Transcript tab only (both modes); checked, cuts and codings (no uncertain-word ticks)")
 print("[14] workshop sections on the timeline: a band under the ruler, Section zoom, ◀ ▶, the overview strip")
 from condense.core import sections as seclib
 app._cdt_zoom("whole")
@@ -321,6 +321,7 @@ assert a < 91 < b, (a, b)  # the part shown moved to the middle of the session
 ok("a band of named sections under the ruler; Section zooms to the one at the playhead, ◀ ▶ step; the overview moves the view")
 
 from condense.gui._common import SPEAKER_COLORS
+from condense.gui import coding_timeline as coding_timeline_mod
 print("[15] zoomed out, the speakers' bar is one shape per run of pixels — not one per segment")
 dd = app.active_doc
 saved_segs = dd.result["segments"]
@@ -346,4 +347,24 @@ try:
 finally:
     dd.result["segments"] = saved_segs
 ok(f"4,000 alternating segments over {x1p - x0p} px: {len(sp)} shape(s), the main speaker of each pixel")
+print("[16] the trackpad (Tk 9 on the Mac): two fingers up/down zoom at the pointer, sideways moves")
+assert app._touchpad_deltas((-40) & 0xFFFF) == (0, -40) and app._touchpad_deltas(30 << 16) == (30, 0)
+assert app._touchpad_deltas(((-12) & 0xFFFF) << 16 | 5) == (-12, 5)
+app._cdt_zoom("whole")
+a0, b0 = app._cdt_view()
+x0p, x1p = app._cdt_plot()
+ev = type("E", (), {"x": (x0p + x1p) // 2, "y": 30, "delta": 40})()  # fingers up 40 px: zoom in
+assert app._cdt_touchpad(ev) == "break"
+a1, b1 = app._cdt_view()
+assert b1 - a1 < b0 - a0, ((a0, b0), (a1, b1))
+ev.delta = (-25 & 0xFFFF) << 16                                 # sideways
+app._cdt_touchpad(ev)
+a2, b2 = app._cdt_view()
+assert abs((b2 - a2) - (b1 - a1)) < 1e-6 and a2 != a1
+ev.delta = 3
+IS_MAC_BEFORE = coding_timeline_mod.IS_MAC
+coding_timeline_mod.IS_MAC = True
+assert app._cdt_mousewheel(ev) == "break" and app._cdt_view()[1] - app._cdt_view()[0] < b2 - a2  # the Mac's wheel: small steps
+coding_timeline_mod.IS_MAC = IS_MAC_BEFORE
+ok("zoom with two fingers, move sideways, and the Mac's small wheel steps")
 print("\nALL TESTS PASSED")

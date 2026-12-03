@@ -95,7 +95,7 @@ ok("the Coding tab: first draw in a few inserts, a change redraws one line")
 print("[3] timeline and exports")
 items = app._cdt_items()
 print(f"    {len(items)} timeline shapes for {len(app.active_doc.segments)} segments and {len(app.low_conf)} uncertain words")
-assert len(items) < len(app.active_doc.segments) + 1000 and sum(1 for i in items if i[0] == "lowconf") <= 1001
+assert len(items) < len(app.active_doc.segments) + 1000 and not any(i[0] == "lowconf" for i in items)
 ok("timeline: shapes on the same pixels are merged")
 app._select_span(app.span_lookup[(mid + 30, 0)])
 app.edit_text.content = "exported later"
