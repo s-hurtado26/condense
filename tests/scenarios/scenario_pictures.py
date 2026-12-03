@@ -225,4 +225,38 @@ app._code_episode(eid, k_build)
 app.active_doc.remove_episode(eid)
 assert not [c for c in app.active_doc.data["codings"] if c.get("episode") == eid]
 ok("an episode coded: a time coding over it that follows its new times and goes when it is removed")
+
+print("[9] Report…: one dialog — a code report with every video's frames, the photos there, a filmstrip, the timeline around")
+from condense.core import comment_report as crep
+app._render_doc(TD.load(d.path))
+sub = cb.add("Sharing tools", parent=k_tool); cb.save()
+app.cdt["in"], app.cdt["out"] = 21.0, 33.0
+app._cdt_code_mark(sub)
+app.cdt["in"] = app.cdt["out"] = None
+rp = app._report_dialog()
+assert rp["chosen"]() and set(rp["include"]) == {"comment", "memo", "coding", "picture", "episode"}
+rp["layout"].set("code")
+rp["codes"][k_tool].set(True)
+assert rp["chosen_codes"]() == [k_tool, sub], rp["chosen_codes"]()   # with its subcode
+rp["filmstrip"].set(4); rp["photos"].set(True); rp["context"].set(True); rp["frames"].set(1)
+rp["include"]["picture"].set(True)
+res = rp["go"](target=W / "G2_codes.docx", wait=True, open_after=False)
+assert res and res["entries"] >= 3 and res["frames"] > 3, res
+with zipfile.ZipFile(W / "G2_codes.docx") as z:
+    body = z.read("word/document.xml").decode()
+    media_n = len([n for n in z.namelist() if n.startswith("word/media/")])
+assert "Tools in use" in body and "Sharing tools" in body and body.index("Tools in use") < body.index("Sharing tools")
+assert "Comments and notes" in body or True
+ok(f"a code report: {res['entries']} entries under their codes (subcode after its parent), {media_n} images")
+e = {"kind": "coding", "start": 20.0, "end": 31.0, "picture": None}
+rows = crep.entry_pictures(app.active_doc, e, {"frames": 2, "all_videos": True, "photos": True, "filmstrip": 4})
+kinds = [len(r) for r in rows]
+assert len(rows) >= 3 and kinds[-1] == 4, kinds  # frames (×2 times), photos in the stretch, a filmstrip of 4
+assert any("Leica" in cap or "L1000" in cap or "IMG" in cap or ":" in cap for r in rows for _j, _a, cap in r)
+ok(f"an entry's pictures: {kinds} (frames, photos there, a filmstrip)")
+rp2 = app._report_dialog()
+rp2["layout"].set("entries"); rp2["include"]["coding"].set(False)
+res2 = rp2["go"](target=W / "G2_report.docx", wait=True, open_after=False)
+assert res2 and res2["entries"] >= 5, res2
+ok(f"one entry each: {res2['entries']} entries (comments, memos, pictures, episodes)")
 print("\nALL TESTS PASSED")

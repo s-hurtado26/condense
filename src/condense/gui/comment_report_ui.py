@@ -133,7 +133,7 @@ class CommentReportMixin:
         return win, st
 
     def _comment_report_export(self, sessions, target: Path, include, frames: int, passage: str, repl, order, sheet,
-                               attrs, title: str = "", label=None, wait: bool = False, open_after: bool = True):
+                               attrs, title: str = "", label=None, wait: bool = False, open_after: bool = True, **more):
         """Write it in the background (each frame takes ffmpeg a moment); the status line and the bar say how far."""
         msgs: "queue.Queue" = queue.Queue()
         cb = self._cd_codebook()
@@ -142,7 +142,7 @@ class CommentReportMixin:
         def work():
             try:
                 out["res"] = crep.export(sessions, target, cb, include, frames, passage, repl, order, sheet, attrs, title,
-                                         progress=lambda m: msgs.put(("progress", m)), project=self._cd_project())
+                                         progress=lambda m: msgs.put(("progress", m)), project=self._cd_project(), **more)
             except Exception as exc:  # noqa: BLE001  (e.g. the file is open in Word: Windows locks it)
                 out["error"] = str(exc)
             msgs.put(("done", None))

@@ -2,6 +2,15 @@
 
 ## 0.38.0 — 2026-12-03
 
+- **One Report dialog** (*Export ▾ ▸ Report…*) instead of four: which transcripts (this one, or the project's ticked
+  by Day, Group, Type), what goes in (comments, coding memos, the codings of chosen codes with or without subcodes,
+  pictures, episodes), and how it is laid out — one entry each (Word), **by code: a code report** (Word, a heading per
+  code with its codings from every transcript), in blocks of a few minutes (spreadsheet), or the overview of days,
+  sections and episodes (spreadsheet).
+- **More screenshots** in the Word reports: frames from **every video of the session side by side** (the room, an iPad,
+  a phone), **the photos and pictures placed** in each entry's stretch, a **filmstrip** of 4–8 small frames across a
+  long entry, and each entry's **timeline strip with the rest of the timeline** around it — sections, episodes, the
+  codes, the pictures. A picture's entry shows the picture itself.
 - **Videos & clips** (*Playback ▾*, the ⋯ above the picture, or right-click a session in the project panel): the
   transcript's own video, the session's other videos and the interview clips cut out of it, in one window — how each
   is linked or synced, what part of the session it shows, a clock's drift, a moved file (*Locate…* keeps its sync) —

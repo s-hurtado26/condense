@@ -137,18 +137,30 @@ def overview(length: float, sections: Sequence[Dict], marks: Sequence[Tuple[floa
 
 
 def entry(length: float, sections: Sequence[Dict], start: float, end: float,
-          episodes: Sequence[Tuple[float, float]] = (), width: int = 2000, scale: int = 2) -> Tuple[bytes, float]:
-    """The same bar, thin, with one comment highlighted: where it sits in the session. Returns (png, height/width)."""
+          episodes: Sequence[Tuple[float, float]] = (), width: int = 2000, scale: int = 2,
+          codes: Sequence[Tuple[float, float, str]] = (), pictures: Sequence[float] = ()) -> Tuple[bytes, float]:
+    """The same bar, thin, with one entry highlighted: where it sits in the session. With codes [(start, end, colour)]
+    a thin lane of the session's codings under it, and pictures [time] small ticks above it — the rest of the timeline
+    around the entry. Returns (png, height/width)."""
     from PIL import Image, ImageDraw
     length = max(1.0, float(length))
     bar_h, over = 6 * scale, 3 * scale
-    h = bar_h + 2 * over + (3 * scale if episodes else 0)
+    code_h = 3 * scale if codes else 0
+    h = bar_h + 2 * over + (3 * scale if episodes else 0) + (code_h + scale if codes else 0)
     img = Image.new("RGB", (width, h), (255, 255, 255))
     d = ImageDraw.Draw(img)
     x0, w = 2 * scale, width - 4 * scale
     _bar(img, x0, over, w, bar_h, length, sections, radius=bar_h // 2)
     if episodes:
         _episodes(d, x0, over + bar_h + over, w, length, episodes, scale)
+    if codes:
+        y = h - code_h
+        for a, b, col in codes:
+            xa = x0 + int(w * max(0.0, a) / length)
+            d.rectangle((xa, y, max(xa + scale, x0 + int(w * min(length, b) / length)), y + code_h - 1), fill=_rgb(col))
+    for t in pictures:
+        xt = x0 + int(w * max(0.0, min(length, t)) / length)
+        d.polygon([(xt - 2 * scale, 0), (xt + 2 * scale, 0), (xt, over)], fill=(245, 158, 11))
     xa = x0 + int(w * max(0.0, start) / length)
     xb = max(xa + 4 * scale, x0 + int(w * min(length, end) / length))
     # the comment: a blue frame, see-through inside (the section under it still shows)

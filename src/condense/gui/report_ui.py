@@ -1,0 +1,202 @@
+"""Export ▾ ▸ Report…: one dialog for every report of what you wrote and coded —
+
+- which transcripts: this one, or the project's ticked by Day, Group, Type (the shared picker);
+- what goes in: comments, coding memos, the codings of chosen codes, pictures, episodes;
+- how it is laid out: one entry each (Word), by code — a code report (Word), in blocks of a few minutes (spreadsheet),
+  or the overview of days, sections and episodes (spreadsheet);
+- the screenshots of each entry: 1–3 frames, from every video of the session side by side, the photos placed in its
+  stretch, a filmstrip across a long one, and the timeline around it (sections, episodes, codes, pictures).
+
+The Word layouts are written by core/comment_report.py, the blocks by core/commentary.py, the overview by
+core/timeline_export.py (its own dialog, which has the overview's options).
+"""
+from condense.core import commentary as cm
+from condense.gui._common import *  # noqa: F401,F403
+from condense.gui.widgets import ScrollFrame
+
+LAYOUTS = (("entries", "One entry each (Word)"), ("code", "By code — a code report (Word)"),
+           ("blocks", "In blocks of a few minutes (spreadsheet)"), ("overview", "Overview: days, sections, episodes (spreadsheet)"))
+KINDS = (("comment", "comments"), ("memo", "coding memos"), ("coding", "codings of the codes ticked below"),
+         ("picture", "pictures"), ("episode", "episodes"))
+FILMSTRIP = ((0, "no filmstrip"), (4, "4"), (6, "6"), (8, "8 small frames across a long entry"))
+
+
+class ReportMixin:
+    def _report_dialog(self):
+        doc = self.active_doc
+        project = self._cd_project()
+        if doc is None and project is None:
+            self.lbl_status.config(text="Open a transcript (or a project) first.")
+            return None
+        T = THEME
+        bg = T["bg_panel"]
+        s = self.settings
+        win = tk.Toplevel(self)
+        self._tie(win)
+        win.title("Report")
+        win.configure(bg=bg, padx=16, pady=14)
+        st: Dict = {"win": win}
+        outer = ScrollFrame(win, bg=bg, height=560)
+        outer.pack(fill=tk.BOTH, expand=True)
+        box = outer.inner
+        self._label(box, "What you wrote and coded, with screenshots: as a Word document to read and share, or as a "
+                         "spreadsheet to sort.", font="small", fg=T["fg_secondary"], bg=bg, wraplength=600,
+                    justify=tk.LEFT, anchor="w").pack(fill=tk.X)
+        st.update(self._transcript_picker(box, bg, order_key="report_order"))
+        # what goes in
+        inc = s.get("report_include") or ["comment"]
+        st["include"] = {}
+        self._label(box, "With", font="small", bg=bg).pack(anchor="w", pady=(10, 0))
+        line = tk.Frame(box, bg=bg)
+        line.pack(fill=tk.X)
+        for key, label in KINDS:
+            v = tk.BooleanVar(value=key in inc)
+            st["include"][key] = v
+            self._check(line, label, v, bg=bg, font="small").pack(side=tk.LEFT, padx=(0, 10))
+        # codes (for "codings of the codes ticked")
+        cb = self._cd_codebook()
+        st["codes"] = {}
+        st["subcodes"] = tk.BooleanVar(value=bool(s.get("report_subcodes", True)))
+        if cb is not None and cb.codes:
+            cbox = tk.Frame(box, bg=bg)
+            cbox.pack(fill=tk.X, padx=(22, 0), pady=(2, 0))
+            saved = set(s.get("report_codes") or [])
+            for depth, c in cb.ordered():
+                v = tk.BooleanVar(value=c["id"] in saved)
+                st["codes"][c["id"]] = v
+                self._check(cbox, ("    " * depth) + c["name"], v, bg=bg, font="small").pack(anchor="w")
+            self._check(cbox, "with their subcodes", st["subcodes"], bg=bg, font="small").pack(anchor="w", pady=(2, 0))
+        # layout
+        st["layout"] = tk.StringVar(value=s.get("report_layout") or "entries")
+        self._label(box, "Laid out", font="small", bg=bg).pack(anchor="w", pady=(10, 0))
+        for key, label in LAYOUTS:
+            self._radio(box, label, st["layout"], key).pack(anchor="w")
+        st["minutes"] = tk.IntVar(value=int(s.get("commentary_minutes", 5)))
+        # screenshots
+        self._label(box, "Screenshots (Word)", font="small", bg=bg).pack(anchor="w", pady=(10, 0))
+        st["frames"] = tk.IntVar(value=int(s.get("comment_report_frames", 2)))
+        frow = tk.Frame(box, bg=bg)
+        frow.pack(fill=tk.X)
+        from condense.gui.comment_report_ui import FRAME_CHOICES, PASSAGE_CHOICES
+        for n, label in FRAME_CHOICES:
+            self._radio(frow, label, st["frames"], n).pack(side=tk.LEFT, padx=(0, 8))
+        st["all_videos"] = tk.BooleanVar(value=bool(s.get("report_all_videos", False)))
+        st["photos"] = tk.BooleanVar(value=bool(s.get("report_photos", True)))
+        st["context"] = tk.BooleanVar(value=bool(s.get("report_context", True)))
+        n_extra = len(doc.videos()) if doc is not None else 0
+        self._check(box, "from every video of the session, side by side (the room, an iPad, a phone …)"
+                    + (f" — this transcript has {n_extra + 1}" if n_extra else ""), st["all_videos"], bg=bg,
+                    font="small").pack(anchor="w")
+        self._check(box, "the photos and pictures placed in each entry's stretch", st["photos"], bg=bg, font="small").pack(anchor="w")
+        self._check(box, "the timeline around each entry: sections, episodes, codes, pictures", st["context"], bg=bg,
+                    font="small").pack(anchor="w")
+        st["filmstrip"] = tk.IntVar(value=int(s.get("report_filmstrip", 0)))
+        frow2 = tk.Frame(box, bg=bg)
+        frow2.pack(fill=tk.X)
+        self._label(frow2, "Filmstrip", font="small", bg=bg).pack(side=tk.LEFT, padx=(0, 6))
+        for n, label in FILMSTRIP:
+            self._radio(frow2, label, st["filmstrip"], n).pack(side=tk.LEFT, padx=(0, 6))
+        st["passage"] = tk.StringVar(value=s.get("comment_report_passage") or "short")
+        prow = tk.Frame(box, bg=bg)
+        prow.pack(fill=tk.X, pady=(8, 0))
+        self._label(prow, "Transcript of the stretch", font="small", bg=bg).pack(side=tk.LEFT)
+        for key, label in PASSAGE_CHOICES:
+            self._radio(prow, label, st["passage"], key).pack(side=tk.LEFT, padx=(8, 0))
+        repl = self._comment_report_pseudonyms(project)
+        st["pseudo"] = tk.BooleanVar(value=bool(repl) and bool(s.get("comment_report_pseudonyms", True)))
+        cb_pseudo = self._check(box, f"With pseudonyms ({len(repl)} set in Project ▸ Names)" if repl
+                                else "With pseudonyms (none set yet: Project ▸ Names)", st["pseudo"], bg=bg, font="small")
+        cb_pseudo.pack(anchor="w", pady=(8, 0))
+        if not repl:
+            cb_pseudo.configure(state=tk.DISABLED)
+        st["sheet"] = tk.BooleanVar(value=bool(s.get("comment_report_sheet", True)))
+        self._check(box, "Also a spreadsheet with the same entries, beside the Word file", st["sheet"], bg=bg,
+                    font="small").pack(anchor="w")
+        st["progress"] = self._label(win, "", font="small", fg=T["fg_secondary"], bg=bg)
+        st["progress"].pack(anchor="w", pady=(8, 0))
+        brow = tk.Frame(win, bg=bg)
+        brow.pack(fill=tk.X, pady=(8, 0))
+
+        def chosen_codes() -> List[str]:
+            ids = [cid for cid, v in st["codes"].items() if v.get()]
+            if st["subcodes"].get() and cb is not None:
+                kids = {c["id"]: c.get("parent") for c in cb.codes}
+                more = set(ids)
+                changed = True
+                while changed:
+                    changed = False
+                    for cid, parent in kids.items():
+                        if parent in more and cid not in more:
+                            more.add(cid)
+                            changed = True
+                ids = [c["id"] for _d, c in cb.ordered() if c["id"] in more]
+            return ids
+
+        def remember(include, layout):
+            s.update(report_include=list(include), report_layout=layout, report_codes=[c for c, v in st["codes"].items() if v.get()],
+                     report_subcodes=st["subcodes"].get(), report_all_videos=st["all_videos"].get(),
+                     report_photos=st["photos"].get(), report_context=st["context"].get(),
+                     report_filmstrip=st["filmstrip"].get(), comment_report_frames=st["frames"].get(),
+                     comment_report_passage=st["passage"].get(), comment_report_sheet=st["sheet"].get(),
+                     comment_report_pseudonyms=st["pseudo"].get(), report_order=st["order"].get())
+
+        def go(target: Optional[Path] = None, wait: bool = False, open_after: bool = True):
+            layout = st["layout"].get()
+            include = [k for k, v in st["include"].items() if v.get()]
+            codes = chosen_codes()
+            if layout == "code" and "coding" not in include:
+                include.append("coding")
+            if layout == "overview":
+                remember(include, layout)
+                win.destroy()
+                return self._timeline_export_dialog()
+            if not include:
+                st["progress"].config(text="Tick at least one of comments, memos, codings, pictures, episodes.")
+                return None
+            if "coding" in include and not codes:
+                st["progress"].config(text="Tick the codes whose codings go in (under “codings of the codes ticked”).")
+                return None
+            sessions = st["chosen"]()
+            if not sessions:
+                st["progress"].config(text="No transcript is ticked.")
+                return None
+            remember(include, layout)
+            scope = st["scope"].get()
+            base = (doc.base_name if scope == "doc" and doc is not None else (project.name if project else "report"))
+            folder = (Path(doc.path).parent if scope == "doc" and doc is not None else project) or Path.home()
+            pseudo = st["pseudo"].get() and bool(repl)
+            if layout == "blocks":
+                if target is None:
+                    target = filedialog.asksaveasfilename(parent=win, title="Report in blocks (spreadsheet)", initialdir=str(folder),
+                                                          initialfile=f"{base}_commentary.xlsx", defaultextension=".xlsx",
+                                                          filetypes=[("Excel", "*.xlsx"), ("CSV", "*.csv")])
+                    if not target:
+                        return None
+                res = cm.export(sessions, Path(target), st["minutes"].get(), cb,
+                                tuple(k for k in include if k in ("comment", "memo")), bool(st["frames"].get()),
+                                False, st.get("attributes") or [])
+                st["progress"].config(text=f"Wrote {Path(target).name}: {res.get('rows', 0)} rows.")
+                return res
+            if target is None:
+                suffix = "_codes" if layout == "code" else "_report"
+                target = filedialog.asksaveasfilename(parent=win, title="Report (Word)", initialdir=str(folder),
+                                                      initialfile=f"{base}{suffix}.docx", defaultextension=".docx",
+                                                      filetypes=[("Word", "*.docx")])
+                if not target:
+                    return None
+            target = Path(target)
+            sheet = target.with_suffix(".xlsx" if cm.can_write_xlsx() else ".csv") if st["sheet"].get() else None
+            shots = {"frames": st["frames"].get(), "all_videos": st["all_videos"].get(), "photos": st["photos"].get(),
+                     "filmstrip": st["filmstrip"].get(), "context": st["context"].get()}
+            title = ("Codes" if layout == "code" else "Report") + (f" — {base}" if base else "")
+            return self._comment_report_export(sessions, target, tuple(include), st["frames"].get(), st["passage"].get(),
+                                               repl if pseudo else {}, st["levels"] if st["order"].get() == "project"
+                                               else list(reversed(st["levels"])), sheet, st.get("attributes") or [], title,
+                                               label=st["progress"], wait=wait, open_after=open_after, shots=shots,
+                                               codes=codes, group_by="code" if layout == "code" else "transcript")
+
+        self._tool(brow, "Write the report…", lambda: go(), primary=True).pack(side=tk.RIGHT)
+        self._tool(brow, "Close", win.destroy).pack(side=tk.RIGHT, padx=6)
+        st["go"], st["chosen_codes"] = go, chosen_codes
+        self._report_win = st
+        return st
