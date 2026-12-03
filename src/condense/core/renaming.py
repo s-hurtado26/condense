@@ -28,7 +28,8 @@ from condense.core.transcript import TranscriptDocument
 
 DEFAULT_PATTERNS = {"session": "G{group}_Day{day}_{date}_{type}{part}", "interview": ""}  # "": the project's clip pattern
 TYPE_WORD = {"session": "Session", "interview": "Interview", "other": "Recording"}
-_TOKEN = re.compile(r"\{([A-Za-z][A-Za-z0-9_ ]*)\}")
+from condense.core import patterns as patlib
+_TOKEN = patlib.TOKEN  # (the placeholders: core/patterns.py, shared with the folder template)
 _BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 SKIP_KEYS = ("whisper_result", "edit_history")
 DERIVED = ("_MAXQDA", "_compressed", "_trimmed", "_subtitled", "_playback", "_audio", "_16k_mono")
@@ -43,17 +44,8 @@ def clean_name(name: str) -> str:
 
 def fill(pattern: str, tokens: Dict[str, str]) -> Tuple[str, List[str]]:
     """The name, and the tokens that had no value (the name is then not usable as it is)."""
-    missing: List[str] = []
-
-    def one(m):
-        key = m.group(1)
-        v = tokens.get(key)
-        if v is None or v == "":
-            if key not in ("part",):
-                missing.append(key)
-            return ""
-        return str(v)
-    return clean_name(_TOKEN.sub(one, pattern)), missing
+    name, missing = patlib.fill(pattern, tokens)
+    return clean_name(name), missing
 
 
 def dotted(date_iso: str) -> str:

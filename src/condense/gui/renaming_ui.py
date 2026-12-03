@@ -6,11 +6,10 @@ import threading
 from condense.core import project as proj
 from condense.core import renaming as rn
 from condense.core.transcript import TranscriptDocument
+from condense.core import patterns as patlib
 from condense.gui._common import *  # noqa: F401,F403
 
-TOKENS_HELP = ("{group} {day}: the numbers of the folders  ·  {Group} {Day}: their names  ·  {date}: 2026.08.10 (from the "
-               "folder names, else the video)  ·  {type}: Session / Interview  ·  {n}: the interview number  ·  {part}: "
-               "_part1, _part2 … when a session has several recordings  ·  {name}: the current name")
+TOKENS_HELP = patlib.HELP  # (core/patterns.py: the same placeholders as the study's folder template)
 
 
 class RenamingMixin:

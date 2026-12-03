@@ -404,7 +404,8 @@ class ProjectMixin:
         grid_rows = [("Name", v_name, ""),
                      ("Session folders", v_sess, "Where session recordings are. {Day}, {Group} … are your folder levels."),
                      ("Interview clips", v_int, "Folder and name of cut-out interviews. {group}, {day} … are the levels' numbers; "
-                                                "{n} counts a group's interviews across all days."),
+                                                "{n} counts a group's interviews across all days — the same placeholders as "
+                                                "Project ▸ Name Recordings by Pattern…"),
                      ("Skip folders", v_skip, "Never opened or listed (consent forms, unsorted material). * matches anything."),
                      ("Episode types", v_types, "Kinds of episodes, e.g. Interview, Phase, Plenary. Each gets its own colour."),
                      ("Episode names", v_names, "Optional: names for other types, numbered per group like interviews, e.g. "
