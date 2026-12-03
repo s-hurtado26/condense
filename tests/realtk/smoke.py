@@ -703,7 +703,7 @@ def main():
     app._goto_segment(7)
     app.var_seg_note.set("Robin shows the drawing to the group")
     app._save_segment_edit()
-    assert TD.load(docs[0].path).segments[7].get("note")
+    assert TD.load(docs[0].path).segment_note(7)  # (a note on a segment: a comment on its words since 0.38)
     app._goto_segment(8)
     app._toggle_cut()
     pump(app)
