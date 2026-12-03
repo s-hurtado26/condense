@@ -771,6 +771,7 @@ class ProjectPanelMixin:
         if first and first.get("row"):
             m.add_command(label="Open Transcript", command=lambda: self._pp_activate(first))
             if first["role"] == "session":
+                m.add_command(label="Videos & Clips…", command=lambda: (self._pp_activate(first), self._videos_window()))
                 m.add_command(label="Find Interview Clips in This Session…",
                               command=lambda: (self._pp_activate(first), self._link_clips_dialog()))
         done = [s["transcript"] for s in sel if s.get("row") and "error" not in s["row"] and not s.get("episode")]

@@ -514,20 +514,8 @@ class VideoMixin:
         if doc is None:
             self.lbl_status.config(text="Open a transcript first.")
             return
-        if self._video_linking:  # (it said nothing, and looked broken: a 5-hour video takes minutes to line up)
-            run = self.__dict__.get("_video_link_run") or {}
-            done = run.get("progress")
-            name = run.get("video").name if run.get("video") else "the video"
-            if not messagebox.askyesno(
-                    "Link a video", f"Still lining up {name} with the transcript by its sound"
-                    f"{f' ({done:.0%} read)' if done else ''}.\n\nStop it, to link another video?", parent=self):
-                return
-            if run.get("stop") is not None:
-                run["stop"].set()
-            self._video_linking = False
-            self.lbl_status.config(text="Lining up stopped.")
-            if path is None:
-                return
+        if self._video_busy():  # (one line-up at a time: says it's still running, offers to stop it)
+            return
         if path is None:
             path = self._ask_open_file("Video for this transcript", self._link_video_start_dir(), MEDIA_FILETYPES)
             if not path:
@@ -551,23 +539,11 @@ class VideoMixin:
             transcript_dur = trimlib.probe(audio)["duration"] or self._duration()
         except Exception:
             transcript_dur = self._duration()
-        result: Dict = {}
-        run = self._video_link_run = {"video": video, "stop": threading.Event(), "progress": None}
+        def job(stop, on_progress):
+            return videolink.find_link(audio, video, transcript_dur, info["duration"], doc.data.get("provenance"),
+                                       stop=stop, cache_dir=APP_SUPPORT_DIR / "cache" / "audio", on_progress=on_progress)
 
-        def work():
-            try:
-                result["link"] = videolink.find_link(audio, video, transcript_dur, info["duration"], doc.data.get("provenance"),
-                                                     stop=run["stop"], cache_dir=APP_SUPPORT_DIR / "cache" / "audio",
-                                                     on_progress=lambda f: run.__setitem__("progress", f))
-            except InterruptedError:
-                result["stopped"] = True
-            except Exception as exc:
-                result["error"] = str(exc) or type(exc).__name__
-
-        def finish():
-            if self.__dict__.get("_video_link_run") is not run:
-                return  # stopped (another video is being linked now)
-            self._video_linking = False
+        def done(result):
             if "stopped" in result:
                 return
             if self.active_doc is not doc:
@@ -588,26 +564,7 @@ class VideoMixin:
             else:
                 self.lbl_status.config(text="No video linked.")
 
-        self._video_linking = True
-        self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound — long videos take a minute or more…")
-        if wait:
-            work()
-            finish()
-            return
-
-        def poll():
-            if result:
-                finish()
-                return
-            if self.__dict__.get("_video_link_run") is not run:
-                return
-            done = run.get("progress")
-            if done:
-                self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound… {done:.0%}")
-            self.after(200, poll)
-
-        threading.Thread(target=work, daemon=True).start()
-        self.after(200, poll)
+        self._lineup(video, job, done, wait=wait)
 
     @staticmethod
     def _describe_video_link(link: Optional[Dict]) -> str:

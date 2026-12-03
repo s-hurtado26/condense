@@ -175,4 +175,28 @@ app._cdt_toggle_fold("videos"); app._cdt_toggle_fold("frames")
 app._cdt_items()
 assert app.cdt["rows"]["bottom"][1] == full and "videos" in app.cdt["rows"]
 ok(f"videos and video frames folded: {full} → {small} px; open again by the same click (kept in the settings)")
+print("[10] Videos & clips: one window for the transcript's own video, the session's others and its clips")
+app._render_doc(TD.load(d.path))
+st = app._videos_window()
+rows = st["rows"]
+vids = app.active_doc.videos()
+assert "main" in rows and "GH010042" in rows["main"]["title"] and "Show" in rows["main"]["actions"], rows.get("main")
+for v in vids:
+    r = rows[f"video:{v['id']}"]
+    assert {"Show", "By sound", "By hand…", "Remove"} <= set(r["actions"]), r
+ipad_row = next(r for k, r in rows.items() if k.startswith("video:") and "iPad screen" in r["title"])
+assert "matched by sound" in ipad_row["info"] and "0:00:2" in ipad_row["info"], ipad_row["info"]
+tab = next(v for v in vids if v["label"] == "Tablet")
+moved = W / "moved" / "silent_renamed.mov"
+moved.parent.mkdir()
+silent.rename(moved)
+st["refresh"]()
+r = st["rows"][f"video:{tab['id']}"]
+assert r["warn"] and "Locate…" in r["actions"] and "moved or deleted" in r["info"], r
+assert app._locate_video(tab["id"], str(moved))
+st["refresh"]()
+r = st["rows"][f"video:{tab['id']}"]
+assert not r["warn"] and "synced by hand" in r["info"] and app.active_doc.video_file(next(
+    v for v in app.active_doc.videos() if v["id"] == tab["id"])).resolve() == moved.resolve()
+ok("rows for the main video and each other video (how synced, what it shows); a moved file found again, its sync kept")
 print("\nALL TESTS PASSED")
