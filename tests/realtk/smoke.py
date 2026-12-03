@@ -1105,6 +1105,38 @@ def main():
     assert out_cr.with_suffix(".xlsx").exists()
     w_cr.destroy()
     ok(f"comment report: {res_cr['entries']} entries with {res_cr['frames']} frames in Word, and a spreadsheet")
+    # coded passages across the project: the table, a row chosen, the overview, a click on a count, the workbook
+    before = toplevels(app)
+    rv = app._retrieval_window()
+    pump(app, 0.4)
+    assert rv["shown"] and len(rv["tree"].get_children()) == len(rv["shown"]), "no coded passages in the table"
+    first = rv["tree"].get_children()[0]
+    rv["tree"].selection_set(first)
+    pump(app, 0.2)
+    assert rv["memo"].get("1.0", "end-1c") == rv["shown"][0]["memo"] and rv["detail"].cget("text")
+    shot(app, "coded-passages", rv["win"])
+    rv["view"].set("overview")
+    pump(app, 0.3)
+    ovt = rv["overview_tree"]
+    assert ovt.winfo_ismapped() and not rv["tree"].winfo_ismapped() and ovt.get_children()
+    shot(app, "codes-overview", rv["win"])
+    hit = next(c for c in rv["chosen_codes"]() if rv["ov"]["totals"].get(c))
+    key0 = next(k for k, _h in rv["ov"]["columns"] if rv["ov"]["counts"][hit].get(k))
+    n_cell = rv["open_cell"](hit, key0)
+    pump(app, 0.2)
+    assert n_cell == rv["ov"]["counts"][hit][key0], (n_cell, rv["ov"]["counts"][hit], key0, rv["column"] if "column" in rv else None)
+    assert rv["tree"].winfo_ismapped(), "the table is not back after a click on a count"
+    rp = rv["to_report"]()
+    pump(app, 0.3)
+    shot(app, "report-codes-workbook", rp["win"])
+    res_wb = rp["go"](target=WORK / "codes.xlsx", wait=True, open_after=False)
+    assert (WORK / "codes.xlsx").exists() and res_wb["rows"] == n_cell, res_wb
+    rp["win"].destroy()
+    rv["win"].destroy()
+    pump(app, 0.2)
+    assert len(toplevels(app)) == len(before)
+    ok(f"coded passages: {len(rv['rows'])} in a table, the overview by transcript, a count opens its passages, "
+       f"Report… as the codes workbook of what is shown")
     # naming recordings by a pattern: the preview, and (if the demo study has recordings to rename) rename + undo
     w_r, rst = app._rename_dialog()
     n_r = rst["preview"](wait=True)

@@ -15,6 +15,7 @@ from condense.gui._common import *  # noqa: F401,F403
 from condense.gui.widgets import ScrollFrame
 
 LAYOUTS = (("entries", "One entry each (Word)"), ("code", "By code — a code report (Word)"),
+           ("workbook", "Codes workbook — every coded passage, counts per transcript, Group, Day …, co-occurrence (spreadsheet)"),
            ("blocks", "In blocks of a few minutes (spreadsheet)"), ("overview", "Overview: days, sections, episodes (spreadsheet)"))
 KINDS = (("comment", "comments"), ("memo", "coding memos"), ("coding", "codings of the codes ticked below"),
          ("picture", "pictures"), ("episode", "episodes"))
@@ -22,7 +23,9 @@ FILMSTRIP = ((0, "no filmstrip"), (4, "4"), (6, "6"), (8, "8 small frames across
 
 
 class ReportMixin:
-    def _report_dialog(self):
+    def _report_dialog(self, preset: Optional[Dict] = None):
+        """preset (from Coded passages): {"layout", "codes", "scope", "filters": {level: {value: bool}}, "only": (rows
+        → the rows shown there, a description)} — the dialog opened as it was chosen there."""
         doc = self.active_doc
         project = self._cd_project()
         if doc is None and project is None:
@@ -112,6 +115,25 @@ class ReportMixin:
         st["sheet"] = tk.BooleanVar(value=bool(s.get("comment_report_sheet", True)))
         self._check(box, "Also a spreadsheet with the same entries, beside the Word file", st["sheet"], bg=bg,
                     font="small").pack(anchor="w")
+        st["only"] = None
+        if preset:
+            if preset.get("layout"):
+                st["layout"].set(preset["layout"])
+            if preset.get("codes") is not None:
+                for cid, v in st["codes"].items():
+                    v.set(cid in set(preset["codes"]))
+                st["subcodes"].set(False)  # (the codes as chosen there, subcodes included if they were)
+            if preset.get("scope"):
+                st["scope"].set(preset["scope"])
+            for level, vals in (preset.get("filters") or {}).items():
+                for val, on in vals.items():
+                    if val in st["filters"].get(level, {}):
+                        st["filters"][level][val].set(on)
+            if preset.get("only"):
+                st["only_var"] = tk.BooleanVar(value=True)
+                st["only"] = preset["only"][0]
+                self._check(box, f"Only the passages shown in Coded passages ({preset['only'][1]})", st["only_var"], bg=bg,
+                            font="small").pack(anchor="w", pady=(8, 0))
         st["progress"] = self._label(win, "", font="small", fg=T["fg_secondary"], bg=bg)
         st["progress"].pack(anchor="w", pady=(8, 0))
         brow = tk.Frame(win, bg=bg)
@@ -144,7 +166,7 @@ class ReportMixin:
             layout = st["layout"].get()
             include = [k for k, v in st["include"].items() if v.get()]
             codes = chosen_codes()
-            if layout == "code" and "coding" not in include:
+            if layout in ("code", "workbook") and "coding" not in include:
                 include.append("coding")
             if layout == "overview":
                 remember(include, layout)
@@ -165,6 +187,8 @@ class ReportMixin:
             base = (doc.base_name if scope == "doc" and doc is not None else (project.name if project else "report"))
             folder = (Path(doc.path).parent if scope == "doc" and doc is not None else project) or Path.home()
             pseudo = st["pseudo"].get() and bool(repl)
+            if layout == "workbook":
+                return write_workbook(sessions, codes, base, folder, pseudo, target)
             if layout == "blocks":
                 if target is None:
                     target = filedialog.asksaveasfilename(parent=win, title="Report in blocks (spreadsheet)", initialdir=str(folder),
@@ -194,6 +218,27 @@ class ReportMixin:
                                                else list(reversed(st["levels"])), sheet, st.get("attributes") or [], title,
                                                label=st["progress"], wait=wait, open_after=open_after, shots=shots,
                                                codes=codes, group_by="code" if layout == "code" else "transcript")
+
+        def write_workbook(sessions, codes, base, folder, pseudo, target):
+            from condense.core import retrieval as rt
+            if not cm.can_write_xlsx():
+                st["progress"].config(text="The codes workbook needs openpyxl (pip install openpyxl).")
+                return None
+            if target is None:
+                target = filedialog.asksaveasfilename(parent=win, title="Codes workbook (spreadsheet)", initialdir=str(folder),
+                                                      initialfile=f"{base}_codes.xlsx", defaultextension=".xlsx",
+                                                      filetypes=[("Excel", "*.xlsx")])
+                if not target:
+                    return None
+            st["progress"].config(text="Reading the transcripts…")
+            rows = rt.collect(sessions, project, self.__dict__.setdefault("_retrieval_cache", rt.RowsCache()))
+            rows = rt.filter_rows(rows, codes)
+            if st["only"] is not None and st["only_var"].get():
+                rows = st["only"](rows)
+            path = rt.write_workbook(Path(target), rows, cb, codes, st["levels"], repl if pseudo else {})
+            st["progress"].config(text=f"Wrote {path.name}: {len(rows)} coded passage(s) in {len({r['path'] for r in rows})} "
+                                       f"transcript(s), their counts, co-occurrence and the codebook.")
+            return {"path": path, "rows": len(rows)}
 
         self._tool(brow, "Write the report…", lambda: go(), primary=True).pack(side=tk.RIGHT)
         self._tool(brow, "Close", win.destroy).pack(side=tk.RIGHT, padx=6)
