@@ -42,55 +42,8 @@ class CommentReportMixin:
                     justify=tk.LEFT, anchor="w").pack(fill=tk.X)
         s = self.settings
         st: Dict = {"win": win}
-        st["scope"] = tk.StringVar(value="doc" if doc is not None else "project")
-        box = tk.Frame(win, bg=bg)
-        box.pack(fill=tk.X, pady=(10, 0))
-        rb1 = self._radio(box, f"This transcript ({doc.base_name})" if doc is not None else "This transcript", st["scope"], "doc")
-        rb1.pack(anchor="w")
-        rb2 = self._radio(box, f"The project ({project.name}), the transcripts ticked below" if project
-                          else "The project (open a project first)", st["scope"], "project")
-        rb2.pack(anchor="w")
-        if doc is None:
-            rb1.configure(state=tk.DISABLED)
-        if project is None:
-            rb2.configure(state=tk.DISABLED)
-        # the project's Days, Groups, … and Types, each a row of boxes to tick
-        sessions, attrs = self._commentary_sessions("project") if project is not None else ([], [])
-        levels: List[str] = []
-        values: Dict[str, List[str]] = {}
-        for sess in sessions:
-            for n, v in sess.get("levels") or []:
-                if n not in levels:
-                    levels.append(n)
-                values.setdefault(n, [])
-                if v not in values[n]:
-                    values[n].append(v)
-            values.setdefault("Type", [])
-            if sess.get("type") and sess["type"] not in values["Type"]:
-                values["Type"].append(sess["type"])
-        st["filters"] = {}
-        st["filter_box"] = tk.Frame(win, bg=bg)
-        if project is not None:
-            st["filter_box"].pack(fill=tk.X, pady=(4, 0), padx=(22, 0))
-        for name in levels + (["Type"] if values.get("Type") else []):
-            row = tk.Frame(st["filter_box"], bg=bg)
-            row.pack(fill=tk.X, pady=(2, 0))
-            self._label(row, name, font="small", fg=T["fg_secondary"], bg=bg, width=7, anchor="w").pack(side=tk.LEFT, anchor="n")
-            flow = FlowFrame(row, padx=6, pady=2, bg=bg)
-            flow.pack(side=tk.LEFT, fill=tk.X, expand=True)
-            st["filters"][name] = {}
-            for v in sorted(values.get(name) or [], key=lambda x: (len(str(x)), str(x))):
-                var = tk.BooleanVar(value=True)
-                st["filters"][name][v] = var
-                flow.add(self._check(flow, str(v) or "(none)", var, bg=bg, font="small"))
-        st["order"] = tk.StringVar(value=s.get("comment_report_order") or "project")
-        if len(levels) > 1:
-            orow = tk.Frame(st["filter_box"], bg=bg)
-            orow.pack(fill=tk.X, pady=(4, 0))
-            self._label(orow, "Headings", font="small", fg=T["fg_secondary"], bg=bg, width=7, anchor="w").pack(side=tk.LEFT)
-            self._radio(orow, " ▸ ".join(levels), st["order"], "project").pack(side=tk.LEFT)
-            self._radio(orow, " ▸ ".join(reversed(levels)), st["order"], "reversed").pack(side=tk.LEFT, padx=(10, 0))
-        st["levels"] = levels
+        st.update(self._transcript_picker(win, bg, order_key="comment_report_order"))
+        sessions, levels, attrs = st["sessions"], st["levels"], st["attributes"]
         # what goes in
         inc = s.get("comment_report_include") or ["comment"]
         st["include"] = {}
@@ -133,17 +86,8 @@ class CommentReportMixin:
         brow.pack(fill=tk.X, pady=(10, 0))
 
         def chosen_sessions(scope: str) -> List[Dict]:
-            if scope == "doc":
-                return self._commentary_sessions("doc")[0]
-            out = []
-            for sess in sessions:
-                lv = dict(sess.get("levels") or [])
-                ok = all(st["filters"].get(n, {}).get(lv.get(n), tk.BooleanVar(value=True)).get() for n in levels)
-                if ok and "Type" in st["filters"] and sess.get("type"):
-                    ok = st["filters"]["Type"].get(sess["type"], tk.BooleanVar(value=True)).get()
-                if ok:
-                    out.append(sess)
-            return out
+            st["scope"].set(scope)
+            return st["chosen"]()
 
         def go(target: Optional[Path] = None, wait: bool = False, open_after: bool = True):
             scope = st["scope"].get()

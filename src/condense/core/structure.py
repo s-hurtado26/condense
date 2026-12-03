@@ -27,7 +27,8 @@ PRESETS: Dict[str, Dict[str, str]] = {
 }
 CUSTOM = "Custom"
 MOVES_FILE = "condense-moves.json"
-_PH = re.compile(r"\{([A-Za-z][A-Za-z0-9_ ]*)\}")
+from condense.core import patterns as patlib
+_PH = patlib.TOKEN  # (the placeholders: core/patterns.py, shared with naming recordings)
 
 
 def folder_number(name: str) -> Optional[int]:
@@ -266,7 +267,7 @@ def _ungroup(name: str) -> str:
 
 
 def _fill(template: str, vals: Dict) -> str:
-    return _PH.sub(lambda m: str(vals.get(m.group(1), m.group(0))), template)
+    return patlib.fill(template, vals, keep_unknown=True)[0]
 
 
 def suggest(project: Path, levels: List[str]) -> Dict[str, str]:

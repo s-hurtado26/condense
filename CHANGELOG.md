@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.2 — 2026-12-03
+
+Tidying (from the feature review):
+- *View ▸ Transcript Text Size ▸* Larger / Smaller / Default — one submenu instead of three lines beside the window's
+  text size.
+- Choosing transcripts (this one, or the project's ticked by Day, Group and Type) is one shared piece now, used by the
+  comment report and by the coming report and video-export dialogs.
+- The folder template and *Name Recordings by Pattern* use one set of placeholders, explained the same way in both.
+
 ## 0.37.1 — 2026-12-03
 
 - **Add an iPad recording (or a phone's, a second camera's) from the project panel:** right-click it ▸ *Add to the

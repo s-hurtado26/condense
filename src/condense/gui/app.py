@@ -24,6 +24,7 @@ from condense.gui.coding_timeline import CodingTimelineMixin
 from condense.gui.video import VideoMixin
 from condense.gui.video_sources import VideoSourcesMixin
 from condense.gui.pictures_ui import PicturesMixin
+from condense.gui.transcript_picker import TranscriptPickerMixin
 from condense.gui.subtitles_ui import SubtitlesMixin
 from condense.gui.maxqda_copy import MaxqdaCopyMixin
 from condense.gui.comments import CommentsMixin
@@ -37,7 +38,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoSourcesMixin, PicturesMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, TimelineExportMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, TimelineExportMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -624,11 +625,13 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         v.add_command(label="Smaller Text", accelerator=f"{acc}-", command=lambda: self._set_zoom(self.ui_scale - 0.1))
         v.add_command(label="Actual Size", accelerator=f"{acc}0", command=lambda: self._set_zoom(1.0))
         v.add_separator()
-        v.add_command(label="Larger Transcript Text", accelerator=f"{acc}Option-+" if IS_MAC else "Ctrl+Alt++",
-                      command=lambda: self._transcript_size_step(+1))
-        v.add_command(label="Smaller Transcript Text", accelerator=f"{acc}Option--" if IS_MAC else "Ctrl+Alt+-",
-                      command=lambda: self._transcript_size_step(-1))
-        v.add_command(label="Default Transcript Text", command=lambda: self._set_transcript_size(1.0))
+        tv = tk.Menu(v, tearoff=0)  # (the transcript's own size, on top of the text size above — one submenu, not three lines)
+        tv.add_command(label="Larger", accelerator=f"{acc}Option-+" if IS_MAC else "Ctrl+Alt++",
+                       command=lambda: self._transcript_size_step(+1))
+        tv.add_command(label="Smaller", accelerator=f"{acc}Option--" if IS_MAC else "Ctrl+Alt+-",
+                       command=lambda: self._transcript_size_step(-1))
+        tv.add_command(label="Default", command=lambda: self._set_transcript_size(1.0))
+        v.add_cascade(label="Transcript Text Size", menu=tv)
         v.add_separator()
         self.var_show_pct = tk.BooleanVar(value=False)
         v.add_checkbutton(label="Show % on Uncertain Words", variable=self.var_show_pct, command=self._rerender)
