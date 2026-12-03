@@ -27,6 +27,7 @@ from condense.gui.pictures_ui import PicturesMixin
 from condense.gui.transcript_picker import TranscriptPickerMixin
 from condense.gui.videos_window import VideosWindowMixin
 from condense.gui.report_ui import ReportMixin
+from condense.gui.video_export_ui import VideoExportMixin
 from condense.gui.subtitles_ui import SubtitlesMixin
 from condense.gui.maxqda_copy import MaxqdaCopyMixin
 from condense.gui.comments import CommentsMixin
@@ -40,7 +41,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, TimelineExportMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, TimelineExportMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -772,10 +773,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         return [
             ("Report… (comments, codes, pictures, episodes — Word or spreadsheet)", "Report…", self._report_dialog),
             ("-", "-", None),
-            ("Trimmed video & transcript…", "Trimmed Video & Transcript…", self._export_trimmed_dialog),
-            ("Video with subtitles…", "Video with Subtitles…", self._subtitles_dialog),
-            ("Copy for MAXQDA (H.264 MP4)…", "Copy for MAXQDA (H.264 MP4)…", self._maxqda_copy_dialog),
-            ("Interview and phase clips (Episodes)…", "Interview and Phase Clips (Episodes)…", self._episodes_dialog),
+            ("Video… (for MAXQDA, with subtitles, trimmed, episode clips)", "Video…", self._video_export_dialog),
             ("-", "-", None),
             ("Transcripts with pseudonyms…", "Transcripts with Pseudonyms…", names),
             ("The open transcript's files again (TXT, RTF, SRT…)", "Re-export Open Transcript (TXT, RTF, SRT…)", self._reexport_open_transcript),
