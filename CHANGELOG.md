@@ -8,6 +8,13 @@
   says what that means ("it started 0:11:17 after the transcript"). Then it offers a second moment near the end, with
   both pictures there as synced, to correct how the recording's clock drifts — or *Done*.
 - **"not synced — sync…"** under a video that isn't lined up yet: click it for *By its sound* or *By hand…*.
+- **Subtitles no longer make the video lag:** they were a text box over the picture, drawn again with every frame
+  (on the Mac, the slowest thing Tk draws) and rebuilt at every word; now a few plain labels, changed only when the
+  words do, looked up at most 12 times a second.
+- **Side by side, smoother:** beside the transcript (a column taller than wide) the two are one above the other, each
+  the column's width — next to each other they were half of it; a small video clicked goes into the second big place;
+  a video beside the big one, or in the grid, gets its pictures at its real size when its place changes (it could
+  stay as small as when it was first put there).
 - **Two videos big, the ones you choose:** a video's menu has *Show it big beside …* (Side by side, with that one
   beside the big one; kept per transcript) and, on the one beside, *Back to small*.
 

@@ -62,14 +62,25 @@ class VideoStageMixin:
         scr.snd_chip = self._chip(scr.chips, "♪", lambda: self._toggle_sound_of(self._stage_big()))
         scr.snd_chip.pack(side=tk.LEFT, padx=(4, 0))
         scr.nudge_chips = [self._chip(scr.chips, "‹", lambda: self._nudge_big(-1)), self._chip(scr.chips, "›", lambda: self._nudge_big(+1))]
+        # subtitles: a few plain labels (speaker, the words before, the word now, after) on a line or two — cheap to
+        # draw over a picture that changes 25 times a second (a Text there made playing lag on the Mac)
         scr.sub_font = tkfont.Font(family=FONT_UI, size=13)
-        scr.sub = tk.Text(scr.frame, height=2, wrap=tk.WORD, bg=CHIP_BG, fg="#e5e7eb", relief=tk.FLAT, bd=0,
-                          highlightthickness=0, padx=12, pady=4, font=scr.sub_font, cursor="arrow", takefocus=0)
-        scr.sub.tag_configure("all", justify=tk.CENTER)
-        scr.sub.tag_configure("spk", foreground=T["fg_secondary"], font=self.f["small"])
-        scr.sub.tag_configure("cur", foreground="#ffffff", underline=1)
+        scr.sub_font_cur = tkfont.Font(family=FONT_UI, size=13, underline=1)
+        scr.sub_size = 13
+        scr.sub = tk.Frame(scr.frame, bg=CHIP_BG, padx=12, pady=4)
+        scr.sub_lines = []
+        for n in range(2):
+            line = tk.Frame(scr.sub, bg=CHIP_BG)
+            parts = {"frame": line}
+            for name, font, fg in (("spk", self.f["small"], T["fg_secondary"]), ("pre", scr.sub_font, "#e5e7eb"),
+                                   ("cur", scr.sub_font_cur, "#ffffff"), ("post", scr.sub_font, "#e5e7eb")):
+                parts[name] = tk.Label(line, text="", font=font, bg=CHIP_BG, fg=fg, bd=0, padx=0, pady=0)
+                parts[name].pack(side=tk.LEFT)
+            scr.sub_lines.append(parts)
         scr.sub_key = None
         scr.sub_shown = False
+        scr.sub_texts = None
+        scr.sub_checked = 0.0
         scr.tiles: Dict[str, SimpleNamespace] = {}
         scr.decoders: Dict[str, Decoder] = {}
         scr.frames: Dict[str, Tuple] = {}  # (size, PhotoImage): a tile's last picture, while the tiles are made again
@@ -270,7 +281,7 @@ class VideoStageMixin:
             pass
         return (id(doc), vids, bool(doc.find_video()), self._stage_big(), self._video_layout(), self._sound_choice(),
                 self._main_video_label(), repr(self._reference()), width, getattr(scr, "strip_beside", False),
-                self._video_beside())
+                self._video_beside(), self._video_layout() == "side" and self._side_stacked(scr))
 
     def _update_source_bars(self, force: bool = False):
         """(the old name, called wherever the videos or the one shown may have changed)"""
@@ -306,13 +317,18 @@ class VideoStageMixin:
             scr.stage.grid_rowconfigure(i, weight=0, uniform="")
         in_stage: List[str] = []
         cols = 1
+        stacked = False
         if lay == "side" and others:
             beside = self._video_beside()
             in_stage, cols = [beside if beside in others else others[0]], 2
+            stacked = self._side_stacked(scr)
+            if stacked:
+                cols = 1
         elif lay == "grid" and others:
             in_stage = list(others)
             cols = 2 if len(others) <= 3 else 3
         rows = (len(in_stage) + 1 + cols - 1) // cols
+        scr.side_stacked = stacked
         for c in range(cols):
             scr.stage.grid_columnconfigure(c, weight=1, uniform="cell")
         for r in range(rows):
@@ -380,6 +396,17 @@ class VideoStageMixin:
             scr.strip.pack(fill=tk.X, padx=10, pady=(8, 8))
         return True
 
+    def _side_stacked(self, scr: SimpleNamespace) -> bool:
+        """Side by side in a column taller than wide (beside the transcript): one above the other, each the column's
+        width — next to each other they would be half of it."""
+        if scr.window:
+            return False
+        try:
+            w, h = int(scr.frame.winfo_width()), int(scr.frame.winfo_height())
+        except Exception:  # noqa: BLE001
+            return False
+        return w > 100 and h > w * 1.1
+
     def _stage_fit(self, scr: SimpleNamespace):
         """Beside the transcript the stage is as tall as the layout needs for the column's width (the small videos and
         the reference under it); in its own window it takes the room there is. A column too short for the small videos
@@ -407,7 +434,9 @@ class VideoStageMixin:
             return
         lay = self._video_layout()
         n = 1 + len([k for k in self._stage_sources() if k != self._stage_big()])
-        if lay == "side" and n > 1:
+        if lay == "side" and n > 1 and self._side_stacked(scr):
+            h = 2 * (w * 9 // 16) + 30
+        elif lay == "side" and n > 1:
             h = w // 2 * 9 // 16
         elif lay == "grid" and n > 1:
             cols = 2 if n <= 4 else 3
@@ -442,10 +471,10 @@ class VideoStageMixin:
         img = tk.Label(box, bg=STAGE_BG, fg=T["fg_dim"], font=self.f["small"], text="…", bd=0, cursor="hand2",
                        wraplength=max(100, width - 10))
         img.pack(fill=tk.BOTH, expand=True)
-        img.bind("<Button-1>", lambda e, k=key: self._select_video(k or None))
+        img.bind("<Button-1>", lambda e, k=key, c=cell: self._tile_clicked(k, c))
         name = tk.Label(row, text=self._source_label(key), font=self.f["small"], bg=bg, fg=T["fg_primary"], cursor="hand2", anchor="w")
         name.pack(side=tk.LEFT)
-        name.bind("<Button-1>", lambda e, k=key: self._select_video(k or None))
+        name.bind("<Button-1>", lambda e, k=key, c=cell: self._tile_clicked(k, c))
         tile = SimpleNamespace(key=key, frame=frame, box=box, img=img, name=name, row=row, cell=cell, image=None, size=None)
         media, pieces, why = self._tile_source(key)
         status, color = "", T["fg_secondary"]
@@ -473,6 +502,8 @@ class VideoStageMixin:
                               command=lambda k=key: self._toggle_sound_of(k))
         self._tip(tile.snd, "Play its sound" if not on else "Its sound plays (click: the transcript's audio)")
         tile.snd.pack(side=tk.RIGHT, padx=(0, 2))
+        if cell:
+            box.bind("<Configure>", lambda e, t=tile: self._tile_resized(t), add="+")
         if key not in scr.decoders:
             scr.decoders[key] = Decoder(CELL_FPS if cell else TILE_FPS)
         else:
@@ -484,6 +515,44 @@ class VideoStageMixin:
             img.configure(image=last[1], text="")
         scr.tiles[key] = tile
         return tile
+
+    def _tile_clicked(self, key: str, cell: bool):
+        """A small video clicked: show it big — in Side by side, in the second big place (beside the big one)."""
+        if self._video_layout() == "side" and not cell:
+            return self._show_beside(key)
+        return self._select_video(key or None)
+
+    def _tile_resized(self, tile: SimpleNamespace):
+        """A video beside the big one or in the grid got a new size: its pictures again at that size, once it settles."""
+        job = getattr(tile, "resize_job", None)
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:  # noqa: BLE001
+                pass
+
+        def settle():
+            tile.resize_job = None
+            try:
+                if not tile.box.winfo_exists():
+                    return
+            except Exception:  # noqa: BLE001
+                return
+            size = self._tile_size(tile)
+            if tile.size is not None and abs(size[0] - tile.size[0]) < 8 and abs(size[1] - tile.size[1]) < 8:
+                return
+            pos = self._current_pos()
+            media, vpos, change_at = self._tile_map(tile, pos)
+            if media is None:
+                return
+            tile.size = size
+            if self.__dict__.get("playing"):
+                tile.dec.start(media, vpos, pos, size, (change_at - pos) if change_at is not None else None)
+                tile.dec.seg_end = change_at
+            else:
+                tile.dec.still(media, vpos, pos, size)
+        tile.resize_settle = settle
+        tile.resize_job = self.after(250, settle)
 
     def _sync_menu_popup(self, key: str, at=None):
         v = next((x for x in self.active_doc.videos() if x["id"] == key), None) if self.active_doc else None
@@ -646,13 +715,19 @@ class VideoStageMixin:
                 btn.configure(style=rounded.style_for(btn.master, "SegOn" if on else "Tool"))
             if getattr(scr, "sub", None) is not None:
                 scr.sub_key = None
-        self._subtitles_update(self._current_pos())
+        self._subtitles_update(self._current_pos(), force=True)
         return bool(on)
 
-    def _subtitles_update(self, pos: float):
+    def _subtitles_update(self, pos: float, force: bool = False):
+        """The words said now on the big picture (looked up at most 12 times a second; labels changed only when the
+        words do)."""
         scr = self._video_screen()
         if scr is None or getattr(scr, "sub", None) is None:
             return None
+        now = time.monotonic()
+        if not force and now - scr.sub_checked < 0.08:
+            return None
+        scr.sub_checked = now
         doc = self.active_doc
         cap = caplib.caption_at(doc, pos) if doc is not None and self._subtitles_on() and str(scr.label.cget("image") or "") else None
         if cap is None:
@@ -669,28 +744,54 @@ class VideoStageMixin:
             w = int(scr.label.winfo_width())
         except Exception:  # noqa: BLE001
             h, w = 270, 480
-        size = max(11, min(28, h // 22))
-        try:
-            scr.sub_font.configure(size=size)
-        except Exception:  # noqa: BLE001
-            pass
-        t = scr.sub
-        t.configure(state=tk.NORMAL)
-        t.delete("1.0", tk.END)
-        if cap["speaker"]:
-            t.insert(tk.END, cap["speaker"] + "  ", ("spk", "all"))
-        for i, word in enumerate(cap["words"]):
-            t.insert(tk.END, word, ("cur", "all") if i == cap["cur"] else ("all",))
-            if i < len(cap["words"]) - 1:
-                t.insert(tk.END, " ", ("all",))
-        chars = len(cap["speaker"]) + 2 + sum(len(x) + 1 for x in cap["words"])
-        lines = 1 if chars * size * 0.55 < max(100, w * 0.86 - 30) else 2
-        t.configure(height=lines, state=tk.DISABLED)
+        size = max(11, min(26, h // 22))
+        if size != scr.sub_size:
+            scr.sub_size = size
+            for font in (scr.sub_font, scr.sub_font_cur):
+                try:
+                    font.configure(size=size)
+                except Exception:  # noqa: BLE001
+                    pass
+        per_line = max(16, int(max(160, w * 0.86 - 30) / (size * 0.56)))
+        words, cur = cap["words"], cap["cur"]
+        lines: List[List[int]] = [[]]
+        n = len(cap["speaker"]) + 2 if cap["speaker"] else 0
+        for i, word in enumerate(words):
+            if lines[-1] and n + len(word) + 1 > per_line and len(lines) < 2:
+                lines.append([])
+                n = 0
+            lines[-1].append(i)
+            n += len(word) + 1
+        texts = []
+        for k, idx in enumerate(lines):
+            spk = (cap["speaker"] + "  ") if k == 0 and cap["speaker"] else ""
+            if cur in idx:
+                c = idx.index(cur)
+                pre = " ".join(words[j] for j in idx[:c]) + (" " if c else "")
+                post = (" " if c < len(idx) - 1 else "") + " ".join(words[j] for j in idx[c + 1:])
+                texts.append((spk, pre, words[cur], post))
+            else:
+                texts.append((spk, " ".join(words[j] for j in idx), "", ""))
+        if texts != scr.sub_texts:
+            scr.sub_texts = texts
+            for k, parts in enumerate(scr.sub_lines):
+                if k < len(texts):
+                    for name, text in zip(("spk", "pre", "cur", "post"), texts[k]):
+                        if parts[name].cget("text") != text:
+                            parts[name].configure(text=text)
+                    parts["frame"].pack(anchor="center")
+                else:
+                    parts["frame"].pack_forget()
         if not scr.sub_shown:
-            t.place(in_=scr.label, relx=0.5, rely=1.0, y=-10, anchor="s", relwidth=0.86)
-            t.lift()
+            scr.sub.place(in_=scr.label, relx=0.5, rely=1.0, y=-10, anchor="s")
+            scr.sub.lift()
             scr.sub_shown = True
         return cap
+
+    def _subtitle_text(self, scr=None) -> str:
+        """(what the subtitles say now, as text)"""
+        scr = scr or self._video_screen()
+        return " / ".join("".join(t) for t in (scr.sub_texts or [])) if scr is not None and scr.sub_shown else ""
 
     # ================================================================== the reference picture
     def _reference(self) -> Dict:
