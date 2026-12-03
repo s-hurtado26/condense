@@ -48,6 +48,21 @@ def play(app, start: float, seconds: float):
     app._play_from, app._play_t0, app._play_speed, app._play_until = start, time.monotonic(), 1.0, None
     app._video_start(start)
     gaps = []
+    counts = {}
+    names = ("_stage_relayout", "_stage_fit", "_stage_update", "_video_resized", "_video_refresh", "_video_start",
+             "_tiles_start", "_tiles_still", "_video_still", "_subtitles_update", "_stage_pack")
+    for n in names:
+        real = getattr(app, n)
+
+        def counted(*a, _n=n, _real=real, **k):
+            counts[_n] = counts.get(_n, 0) + 1
+            return _real(*a, **k)
+        setattr(app, n, counted)
+    import cProfile
+    import io
+    import pstats
+    prof = cProfile.Profile()
+    prof.enable()
     last = time.perf_counter()
     end = time.time() + seconds
     while time.time() < end:
@@ -56,6 +71,15 @@ def play(app, start: float, seconds: float):
         gaps.append((now - last) * 1000)
         last = now
         time.sleep(0.005)
+    prof.disable()
+    for n in names:
+        app.__dict__.pop(n, None)
+    print("    calls:", ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])), flush=True)
+    if max(gaps[5:] or [0.0]) > 300:
+        out = io.StringIO()
+        pstats.Stats(prof, stream=out).sort_stats("cumulative").print_stats(25)
+        print("    where the time went (cumulative):\n" + "\n".join("      " + ln for ln in out.getvalue().splitlines()[-34:]),
+              flush=True)
     app.playing = False
     app.play_pos = start + seconds
     app._video_stop()
