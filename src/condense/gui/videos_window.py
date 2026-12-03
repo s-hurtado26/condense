@@ -117,6 +117,12 @@ class VideosWindowMixin:
                     ([("Show", lambda vid=vid: (self._select_video(vid), refresh()))] if not gone else [])
                 if self._sound_choice() == vid:
                     info = "♪ Its sound plays (the transcript's audio where it has none). " + info
+                ep = self._episode_of_video(vid)
+                if ep is not None:
+                    info += f" · the episode {ep['type']} {ep.get('label') or ''}, with its own transcript"
+                    acts.append(("Open its transcript", lambda e=ep: self._open_episode_transcript(e["id"])))
+                elif v.get("pieces") and not gone:
+                    acts.append(("Make it an episode…", lambda vid=vid: self._video_episode_dialog(vid)))
                 if gone:
                     acts.append(("Locate…", lambda vid=vid: (self._locate_video(vid), refresh())))
                 else:
@@ -128,18 +134,33 @@ class VideosWindowMixin:
                          ("Remove", lambda vid=vid: (self._remove_video(vid), refresh()))]
                 row(f"video:{vid}", f"{'▶ ' if sel is not None and sel['id'] == vid else ''}{v['label']}  "
                                     f"({f.name if f else '?'})", info, acts, warn=gone or not v.get("pieces"))
-            # interview clips
-            heading("INTERVIEW CLIPS CUT OUT OF THIS RECORDING")
-            clips = [e for e in doc.episodes if (e.get("source") or {}).get("clip")]
-            if not clips:
-                self._label(body, "None linked: Find interview clips… looks for the project's clips in this recording by "
-                                  "their sound.", font="small", fg=T["fg_dim"], bg=bg, anchor="w").pack(fill=tk.X)
-            for e in clips:
+            # episodes with a video and a transcript of their own
+            heading("EPISODES WITH A VIDEO AND A TRANSCRIPT OF THEIR OWN")
+            own = [e for e in doc.episodes if (e.get("source") or {}).get("clip") or (e.get("source") or {}).get("video")]
+            if not own:
+                self._label(body, "None yet: make an episode of a video above (a phone filming an interview), export an "
+                                  "episode as a clip, or Find interview clips… cut out before. Each gets its own transcript, "
+                                  "kept in step with this one.", font="small", fg=T["fg_dim"], bg=bg, wraplength=600,
+                            justify=tk.LEFT, anchor="w").pack(fill=tk.X)
+            for e in own:
                 src = e.get("source") or {}
-                state = cl.clip_state(e) if src.get("transcript") else "not taken over"
-                row(f"clip:{e['id']}", f"{e['type']} {e.get('label') or ''}  ({Path(src['clip']).name})",
-                    f"at {short_ts(e['start'])[:-2]}–{short_ts(e['end'])[:-2]} · {state}",
-                    [("Go there", lambda e=e: self._cdt_jump(e["start"]))], warn=state in ("missing", "clip changed"))
+                vv = cl.video_of(doc, e)
+                what = (vv["label"] if vv else "?") if src.get("video") else Path(src["clip"]).name
+                state = cl.clip_state(e) if src.get("transcript") else "no transcript of its own yet"
+                acts = [("Go there", lambda e=e: self._cdt_jump(e["start"]))]
+                if src.get("transcript") and state != "missing":
+                    acts.append(("Open its transcript", lambda e=e: self._open_episode_transcript(e["id"])))
+                if state == "clip changed":
+                    acts.append(("Write this transcript into it", lambda e=e: (self._push_episode(e["id"]), refresh())))
+                if src.get("video"):
+                    acts.append(("Not its video", lambda e=e: (self._unlink_episode_video(e["id"]), refresh())))
+                row(f"clip:{e['id']}", f"{e['type']} {e.get('label') or ''}  ({what})",
+                    f"at {short_ts(e['start'])[:-2]}–{short_ts(e['end'])[:-2]} · "
+                    + {"in step": "its transcript is in step with this one", "clip changed":
+                       "its transcript was changed on its own, so corrections here don't go into it",
+                       "missing": "its transcript was moved or deleted"}.get(state, state)
+                    + (f" ({Path(src['transcript']).name})" if src.get("transcript") else ""), acts,
+                    warn=state in ("missing", "clip changed"))
 
         st["refresh"] = refresh
         refresh()

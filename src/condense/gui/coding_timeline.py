@@ -1472,6 +1472,20 @@ class CodingTimelineMixin:
                         cname = (cb.get(c["code"]) or {}).get("name", "?") if cb else "?"
                         m.add_command(label=f"Remove “{cname}” from the episode “{name}”",
                                       command=lambda k=c["code"], eid=e["id"]: self._uncode_episode(eid, k))
+                    src = e.get("source") or {}
+                    if src.get("transcript"):
+                        m.add_command(label=f"Open its transcript (the episode “{name}”)",
+                                      command=lambda eid=e["id"]: self._open_episode_transcript(eid))
+                    vids = [v for v in doc.videos() if v.get("pieces")]
+                    if vids and not src.get("clip"):
+                        sub = PopupMenu(self, parent=m)
+                        for v in vids:
+                            sub.add_command(label=v["label"] + ("  ✓" if src.get("video") == v["id"] else ""),
+                                            command=lambda vid=v["id"], eid=e["id"]: self._link_episode_video(eid, vid))
+                        if src.get("video"):
+                            sub.add_separator()
+                            sub.add_command(label="None", command=lambda eid=e["id"]: self._unlink_episode_video(eid))
+                        m.add_cascade(label=f"Its own video (the episode “{name}”)", menu=sub)
                     m.add_separator()
             bm = self._comment_minutes() * 60
             ba = int(t // bm) * bm

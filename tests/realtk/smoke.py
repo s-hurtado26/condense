@@ -134,6 +134,22 @@ def check_video_sources(app):
     st["use"]()
     pump(app, 0.2)
     assert not st["win"].winfo_exists()
+    # the iPad's video as an episode: the Episodes dialog with its stretch; its own transcript, kept in step
+    w_ep, ed = app._video_episode_dialog(v["id"])
+    pump(app, 0.2)
+    ep_id = ed["apply"]()
+    pump(app, 0.2)
+    own = tmp / "iPad screen" / f"iPad screen{TD.SUFFIX}"
+    assert own.exists() and app._episode_of_video(v["id"])["id"] == ep_id, "no transcript of the episode's own video"
+    assert TD.load(own).segments, "the episode's own transcript is empty"
+    vw = app._videos_window()
+    pump(app, 0.3)
+    assert "Open its transcript" in vw["rows"][f"video:{v['id']}"]["actions"]
+    shot(app, "video_episode", vw["win"])
+    vw["win"].destroy()
+    w_ep.destroy()
+    app.active_doc.remove_episode(ep_id)
+    app._commit("Removed the test episode")
     for x in list(app.active_doc.videos()):
         app._remove_video(x["id"])
     pump(app, 0.2)

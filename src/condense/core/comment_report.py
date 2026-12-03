@@ -37,6 +37,19 @@ def duration_text(seconds: float) -> str:
     return f"{s // 3600} h {s // 60 % 60:02d} min"
 
 
+def _key(path) -> str:
+    try:
+        return str(Path(path).resolve())
+    except OSError:
+        return str(path)
+
+
+def copy_of(doc) -> Optional[str]:
+    """The session transcript a linked episode transcript is kept in step with (core/cliplink.py), if it is one."""
+    src = (doc.data.get("linked_session") or {}).get("transcript")
+    return _key(src) if src else None
+
+
 def _replace_names(text: str, repl: Dict[str, str]) -> str:
     for name in sorted(repl, key=len, reverse=True):
         text = re.sub(r"(?<![\w])" + re.escape(name) + r"(?![\w])", repl[name], text)
@@ -158,10 +171,13 @@ def export(sessions: Sequence[Dict], target: Path, cb=None, include: Iterable[st
     order = [n for n in (order or level_names) if n in level_names]
     sec_data = seclib.load(project) if project is not None else None
     loaded = []
+    chosen = {_key(s.get("path") or s["doc"].path) for s in sessions}
     for k, s in enumerate(sessions):
         if stop is not None and stop.is_set():
             break
         doc = s.get("doc") or TranscriptDocument.load(Path(s["path"]))
+        if copy_of(doc) in chosen:  # an episode's own transcript, its session in the report too: there already
+            continue
         if progress:
             progress(f"Reading {k + 1}/{len(sessions)}: {s.get('name') or doc.base_name}")
         shown = nameslib.pseudonymised(doc, repl) if repl else doc

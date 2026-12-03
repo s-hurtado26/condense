@@ -193,7 +193,10 @@ class VideoSourcesMixin:
                               ("Add a video from another device…", self._add_video_dialog),
                               ("cascade", "Sound from", self._sound_menu_items())]
         if v is not None:
+            ep = self._episode_of_video(v["id"])
             items += [("-",),
+                      (f"Open its episode's transcript ({ep['type']} {ep.get('label') or ''})", lambda: self._open_episode_transcript(ep["id"]))
+                      if ep is not None else (f"Make {v['label']} an episode…", lambda: self._video_episode_dialog(v["id"])),
                       (f"Sync {v['label']} by its sound again", lambda: self._resync_video(v["id"])),
                       (f"Sync {v['label']} by hand…", lambda: self._sync_by_hand_dialog(v["id"])),
                       (f"Rename {v['label']}…", lambda: self._rename_video(v["id"])),
