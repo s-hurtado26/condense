@@ -86,7 +86,7 @@ v_phone = doc.add_video(str(phone), "Phone (Robin)", {"pieces": [], "method": "n
 app._commit("two videos")
 app._stage_update(force=True)
 assert list(scr.tiles) == [v_ipad, v_phone] and not any(t.cell for t in scr.tiles.values())
-assert scr.tiles[v_ipad].status.cget("text") == "● synced" and scr.tiles[v_phone].status.cget("text") == "not synced"
+assert scr.tiles[v_ipad].status.cget("text") == "● synced" and scr.tiles[v_phone].status.cget("text") == "not synced — sync…"
 app._tiles_still(12.0)
 assert pump_until(lambda: scr.tiles[v_ipad].image is not None)
 img = scr.tiles[v_ipad].image
@@ -132,6 +132,37 @@ assert scr.tiles[v_ipad].dec.fps == 12
 app._set_video_layout("big")
 assert not any(t.cell for t in scr.tiles.values())
 ok("side by side: the iPad beside the big one, the phone small; grid: both beside it (12 frames a second); kept")
+
+print("[5a] two big: the one you choose beside the big one")
+app._show_beside(v_phone)
+assert app._video_layout() == "side" and [k for k, t in scr.tiles.items() if t.cell] == [v_phone]
+assert app._video_beside_now() == v_phone
+
+app._set_video_layout("big")
+ok("Show it big beside …: the phone beside the big one (Side by side), chosen for this transcript")
+app._stage_update(force=True)
+assert scr.tiles[v_phone].status.cget("text") == "not synced — sync…" and "<Button-1>" in scr.tiles[v_phone].status._binds
+ok("“not synced — sync…” under the phone's video: by its sound or by hand")
+
+print("[5c] sync by hand: the transcript's picture and the phone's side by side")
+app.play_pos = 12.0
+hs = app._sync_by_hand_dialog(v_phone)
+assert hs["steps"].cget("text").startswith("1. Find a moment you can see in both")
+hs["set_t"](14.0)
+hs["set_to"](6.0)
+end = time.time() + 20
+while time.time() < end and (hs["img_left"] is None or hs["img"] is None):
+    hs["pump"]()
+    time.sleep(0.05)
+assert hs["img_left"] is not None and hs["img"] is not None, "no pictures in the sync-by-hand window"
+assert "Robin" in hs["words"].cget("text") or "nobody" in hs["words"].cget("text")
+assert "started 0:00:08" in hs["result"].cget("text") and "after it" in hs["result"].cget("text"), hs["result"].cget("text")
+assert hs["use"]()
+pv = next(x for x in app.active_doc.videos() if x["id"] == v_phone)
+assert pv["method"] == "synced by hand" and abs(pv["pieces"][0][0] - 8.0) < 1e-6, pv
+assert app._stage_big() == v_phone  # (shown big once synced)
+ok("both pictures, the words said there, “it started 0:00:08 after it”; Match: the phone synced by hand, shown big")
+app._select_video(None)
 
 print("[5b] a short, wide column: the small videos beside the big one")
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)

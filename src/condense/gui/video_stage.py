@@ -196,6 +196,34 @@ class VideoStageMixin:
                 pass
         return menu
 
+    def _video_beside(self) -> Optional[str]:
+        """The video shown big beside the big one (Side by side), as chosen for this transcript."""
+        doc = self.active_doc
+        return (self.settings.get("video_beside") or {}).get(str(doc.path)) if doc is not None else None
+
+    def _video_beside_now(self) -> Optional[str]:
+        """The video beside the big one now (Side by side), if any."""
+        if self._video_layout() != "side":
+            return None
+        others = [k for k in self._stage_sources() if k != self._stage_big()]
+        b = self._video_beside()
+        return (b if b in others else others[0]) if others else None
+
+    def _show_beside(self, key: str):
+        """Side by side with this video beside the big one."""
+        doc = self.active_doc
+        if doc is None:
+            return None
+        if key == self._stage_big():  # (the big one asked to go beside itself: the first other one goes big)
+            others = [k for k in self._stage_sources() if k != key]
+            if not others:
+                return None
+            self._select_video(others[0] or None)
+        allb = dict(self.settings.get("video_beside") or {})
+        allb[str(doc.path)] = key
+        self.settings["video_beside"] = allb
+        return self._set_video_layout("side")
+
     def _stage_big(self) -> str:
         """The key of the video shown big: "" the transcript's own, else an id of doc.videos()."""
         v = self._selected_video()
@@ -241,7 +269,8 @@ class VideoStageMixin:
         except Exception:  # noqa: BLE001
             pass
         return (id(doc), vids, bool(doc.find_video()), self._stage_big(), self._video_layout(), self._sound_choice(),
-                self._main_video_label(), repr(self._reference()), width, getattr(scr, "strip_beside", False))
+                self._main_video_label(), repr(self._reference()), width, getattr(scr, "strip_beside", False),
+                self._video_beside())
 
     def _update_source_bars(self, force: bool = False):
         """(the old name, called wherever the videos or the one shown may have changed)"""
@@ -278,7 +307,8 @@ class VideoStageMixin:
         in_stage: List[str] = []
         cols = 1
         if lay == "side" and others:
-            in_stage, cols = others[:1], 2
+            beside = self._video_beside()
+            in_stage, cols = [beside if beside in others else others[0]], 2
         elif lay == "grid" and others:
             in_stage = list(others)
             cols = 2 if len(others) <= 3 else 3
@@ -429,6 +459,9 @@ class VideoStageMixin:
             color = T["fg_secondary"] if ep is not None else T["ok"]
         tile.status = tk.Label(row, text=status, font=self.f["small"], bg=bg, fg=color)
         tile.status.pack(side=tk.LEFT, padx=(6, 0))
+        if key and media is not None and pieces == []:  # not synced: click to sync by hand
+            tile.status.configure(text="not synced — sync…", cursor="hand2", font=self.f["small_bold"])
+            tile.status.bind("<Button-1>", lambda e, k=key: self._sync_menu_popup(k, tile.status))
         more = self._tool(row, "⋯", lambda: None)
         more.configure(command=lambda b=more, k=key: self._video_source_menu(vid=k, at=b))
         more.pack(side=tk.RIGHT)
@@ -451,6 +484,19 @@ class VideoStageMixin:
             img.configure(image=last[1], text="")
         scr.tiles[key] = tile
         return tile
+
+    def _sync_menu_popup(self, key: str, at=None):
+        v = next((x for x in self.active_doc.videos() if x["id"] == key), None) if self.active_doc else None
+        if v is None:
+            return None
+        menu = self._make_menu([(f"By its sound (if it recorded the room)", lambda: self._resync_video(key)),
+                                (f"By hand… (pick the same moment in both)", lambda: self._sync_by_hand_dialog(key))])
+        if at is not None:
+            try:
+                menu.tk_popup(at.winfo_rootx(), at.winfo_rooty() + at.winfo_height())
+            except Exception:  # noqa: BLE001
+                pass
+        return menu
 
     def _tile_size(self, tile: SimpleNamespace) -> Tuple[int, int]:
         """A small video's box has its own size; one beside the big one or in the grid: the cell's."""

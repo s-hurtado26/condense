@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.41.1 — 2026-12-03
+
+- **Sync by hand, made clear:** the transcript's video on the left and the other video on the right, each with its own
+  slider and steps (±10 s, ±1 s, ±1 frame; ← → on the right one), and the words said at the left one's moment. Move
+  both to the same moment (a tap on the screen, a hand reaching for it, a clap) and *Match these two moments*; it
+  says what that means ("it started 0:11:17 after the transcript"). Then it offers a second moment near the end, with
+  both pictures there as synced, to correct how the recording's clock drifts — or *Done*.
+- **"not synced — sync…"** under a video that isn't lined up yet: click it for *By its sound* or *By hand…*.
+- **Two videos big, the ones you choose:** a video's menu has *Show it big beside …* (Side by side, with that one
+  beside the big one; kept per transcript) and, on the one beside, *Back to small*.
+
 ## 0.41.0 — 2026-12-03
 
 **The video window, made again** — beside the transcript and in its own window (⤢):

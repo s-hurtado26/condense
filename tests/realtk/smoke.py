@@ -134,10 +134,14 @@ def check_video_sources(app):
         pump(app, 0.1)
         if st["img"] is not None:
             break
-    assert st["img"] is not None, "no picture in the sync-by-hand window"
+    assert st["img"] is not None and st["img_left"] is not None, "no pictures in the sync-by-hand window"
     shot(app, "video_sync_by_hand", st["win"])
-    st["use"]()
+    assert st["use"]()
     pump(app, 0.2)
+    if st["win"].winfo_exists():  # (it offers a second moment near the end: Done)
+        assert st["steps"].cget("text").startswith("✓ Matched")
+        st["done"]()
+        pump(app, 0.2)
     assert not st["win"].winfo_exists()
     # the iPad's video as an episode: the Episodes dialog with its stretch; its own transcript, kept in step
     w_ep, ed = app._video_episode_dialog(v["id"])
