@@ -78,6 +78,7 @@ class VideoStageMixin:
         scr.ref_key = None
         scr.ref_checked = 0.0
         scr.stage_sig = None
+        scr.strip_beside = False  # a short, wide column: the small videos beside the big one, not under it
         self._stage_header(scr)
         if window:
             self._stage_transport(scr)
@@ -240,7 +241,7 @@ class VideoStageMixin:
         except Exception:  # noqa: BLE001
             pass
         return (id(doc), vids, bool(doc.find_video()), self._stage_big(), self._video_layout(), self._sound_choice(),
-                self._main_video_label(), repr(self._reference()), width)
+                self._main_video_label(), repr(self._reference()), width, getattr(scr, "strip_beside", False))
 
     def _update_source_bars(self, force: bool = False):
         """(the old name, called wherever the videos or the one shown may have changed)"""
@@ -298,18 +299,22 @@ class VideoStageMixin:
         if doc is None:
             self._stage_fit(scr)
             return
-        tw = STRIP_TILE_W.get(scr.name, 148)
+        beside = getattr(scr, "strip_beside", False)
+        tw = 120 if beside else STRIP_TILE_W.get(scr.name, 148)
         try:
             width = max(200, int(scr.frame.winfo_width()) - 20)
+            height = max(100, int(scr.frame.winfo_height()) - int(scr.head.winfo_reqheight()) - 40)
         except Exception:  # noqa: BLE001
-            width = 480
-        per_row = max(1, width // (tw + 10)) if not scr.window else 99
+            width, height = 480, 400
         items = [("video", k) for k in rest] + [("ref", None)]
+        per_row = max(1, width // (tw + 10)) if not scr.window else 99
+        per_col = max(1, (height - 18) // (tw * 9 // 16 + 30)) if beside else 0
         if rest:
             self._label(scr.strip, "Also filmed — click one to show it big", font="small", fg=T["fg_secondary"],
-                        bg=T["bg_panel"], anchor="w").grid(row=0, column=0, columnspan=max(1, min(per_row, len(items))), sticky="w", pady=(0, 4))
+                        bg=T["bg_panel"], anchor="w", wraplength=max(tw * 2, 160) if beside else 0).grid(
+                row=0, column=0, columnspan=99, sticky="w", pady=(0, 4))
         for n, (kind, key) in enumerate(items):
-            r, c = 1 + n // per_row, n % per_row
+            r, c = (1 + n % per_col, n // per_col) if beside else (1 + n // per_row, n % per_row)
             if kind == "video":
                 t = self._make_tile(scr, key, cell=False, width=tw)
                 t.frame.grid(in_=scr.strip, row=r, column=c, sticky="nw", padx=(0, 10), pady=(0, 6))
@@ -330,16 +335,45 @@ class VideoStageMixin:
                 self._tiles_still(pos)
             self._reference_refresh(scr, force=True)
 
+    def _stage_pack(self, scr: SimpleNamespace, beside: bool):
+        """The small videos under the big one, or (a short, wide column) beside it."""
+        if beside == scr.strip_beside:
+            return False
+        scr.strip_beside = beside
+        scr.stage.pack_forget()
+        scr.strip.pack_forget()
+        if beside:
+            scr.strip.pack(side=tk.RIGHT, fill=tk.Y, padx=(0, 10), pady=(0, 8))
+            scr.stage.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(10, 8), pady=(0, 8))
+        else:
+            scr.stage.pack(fill=tk.X, padx=10)
+            scr.strip.pack(fill=tk.X, padx=10, pady=(8, 8))
+        return True
+
     def _stage_fit(self, scr: SimpleNamespace):
         """Beside the transcript the stage is as tall as the layout needs for the column's width (the small videos and
-        the reference under it); in its own window it takes the room there is."""
+        the reference under it); in its own window it takes the room there is. A column too short for the small videos
+        under the big one has them beside it."""
         if scr.window or getattr(scr, "stage", None) is None:
             return
         try:
             w = int(scr.frame.winfo_width()) - 20
+            frame_h = int(scr.frame.winfo_height())
         except Exception:  # noqa: BLE001
             return
         if w < 100:
+            return
+        has_small = bool(scr.tiles) or scr.ref is not None
+        if frame_h > 60 and has_small:
+            room_below = frame_h - int(scr.head.winfo_reqheight()) - 30 - w * 9 // 16
+            need = 18 + STRIP_TILE_W.get(scr.name, 148) * 9 // 16 + 34
+            want = room_below < need and w > 360
+            if want != scr.strip_beside and (want or room_below > need + 40):  # (a little hysteresis: no flapping)
+                self._stage_pack(scr, want)
+                scr.stage_sig = None
+                self.after_idle(lambda: self._stage_update())
+                return
+        if scr.strip_beside:
             return
         lay = self._video_layout()
         n = 1 + len([k for k in self._stage_sources() if k != self._stage_big()])

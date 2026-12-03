@@ -133,6 +133,19 @@ app._set_video_layout("big")
 assert not any(t.cell for t in scr.tiles.values())
 ok("side by side: the iPad beside the big one, the phone small; grid: both beside it (12 frames a second); kept")
 
+print("[5b] a short, wide column: the small videos beside the big one")
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
+scr.head.winfo_reqheight = lambda: 30
+app._stage_fit(scr)
+assert not scr.strip_beside and int(scr.stage.cget("height")) == 500 * 9 // 16
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 640), (lambda: 180)
+app._stage_fit(scr)
+assert scr.strip_beside and list(scr.tiles) == [v_ipad, v_phone] and all(t.box.cget("width") == 120 for t in scr.tiles.values())
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
+app._stage_fit(scr)
+assert not scr.strip_beside
+ok("a 520×900 column: under the big one; 640×180: beside it (smaller); tall again: under it")
+
 print("[6] subtitles on the big video")
 app._video_img = None
 app._still_busy = False
