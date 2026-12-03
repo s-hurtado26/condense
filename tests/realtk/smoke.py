@@ -1122,7 +1122,10 @@ def main():
     shot(app, "codes-overview", rv["win"])
     hit = next(c for c in rv["chosen_codes"]() if rv["ov"]["totals"].get(c))
     key0 = next(k for k, _h in rv["ov"]["columns"] if rv["ov"]["counts"][hit].get(k))
-    assert rv["open_cell"](hit, key0) == rv["ov"]["counts"][hit][key0] and rv["tree"].winfo_ismapped()
+    n_cell = rv["open_cell"](hit, key0)
+    pump(app, 0.2)
+    assert n_cell == rv["ov"]["counts"][hit][key0], (n_cell, rv["ov"]["counts"][hit], key0, rv["column"] if "column" in rv else None)
+    assert rv["tree"].winfo_ismapped(), "the table is not back after a click on a count"
     wb_out = rv["workbook"](str(WORK / "codes.xlsx"))
     assert wb_out.exists()
     rv["win"].destroy()
