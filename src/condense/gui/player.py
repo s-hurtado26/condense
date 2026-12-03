@@ -359,7 +359,9 @@ class PlayerMixin:
         else:
             self._append_log("ffmpeg/ffplay not found (brew install ffmpeg).", "ERROR")
             return
-        self._play_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self._play_err = tempfile.TemporaryFile()  # (ffplay's messages: shown when the sound can't be played)
+        self._play_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=self._play_err)
+        self._play_media = media
         self.playing = True
         self._play_from = pos
         self._play_speed = speed
@@ -490,6 +492,11 @@ class PlayerMixin:
             self._player_start(pos, (self._play_until - pos) if self._play_until is not None else None)
             return  # the chosen video's stretch began or ended here: the sound comes from the other source now
         ended = self._play_proc is None or self._play_proc.poll() is not None
+        if ended and self._play_proc is not None and self._play_proc.returncode not in (0, None):
+            why = last_error_line(self.__dict__.get("_play_err"), f"the player ended with code {self._play_proc.returncode}")
+            media = self.__dict__.get("_play_media")
+            self.lbl_status.config(text=f"⚠ The sound could not be played{f' from {Path(media).name}' if media else ''}: {why}")
+            self._append_log(f"Playback failed ({media}): {why}", "ERROR")
         if ended or (self._play_until is not None and pos >= self._play_until):
             self._player_pause()
             return

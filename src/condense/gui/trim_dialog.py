@@ -135,7 +135,16 @@ class TrimDialogMixin:
             cmd = ["ffplay", "-hide_banner", "-loglevel", "error", "-autoexit", "-ss", f"{st['pos']:.2f}", "-t", "5"]
             cmd += (["-x", "480", "-y", "270", "-window_title", "Condense preview"] if info["video"] else ["-nodisp"])
             try:
-                st["proc"] = subprocess.Popen(cmd + [str(video)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                errf = tempfile.TemporaryFile()
+                st["proc"] = subprocess.Popen(cmd + [str(video)], stdout=subprocess.DEVNULL, stderr=errf)
+
+                def check(proc=st["proc"]):
+                    if proc.poll() is None:
+                        win.after(500, check)
+                    elif proc.returncode not in (0, -9, -15):
+                        self.lbl_status.config(text=f"⚠ The preview could not be played: "
+                                                    f"{last_error_line(errf, f'ffplay ended with code {proc.returncode}')}")
+                win.after(500, check)
             except OSError:
                 self.lbl_status.config(text="ffplay not found: install ffmpeg (with ffplay) to listen here.")
 

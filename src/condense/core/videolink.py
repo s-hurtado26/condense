@@ -270,3 +270,32 @@ def find_extra_link(transcript_audio: Path, video: Path, transcript_dur: float, 
         status(f"Checking {Path(video).name} along the way (devices' clocks drift apart)…")
         pieces, checks = follow_drift(transcript_audio, video, pieces, stop)
     return dict(r, pieces=pieces, drift_checks=checks)
+
+
+
+def two_point_pieces(t1: float, v1: float, t2: float, v2: float, transcript_dur: float, video_dur: float,
+                     step: float = 30.0) -> List[List[float]]:
+    """A video synced by hand at two moments far apart (transcript t1 ↔ video v1, t2 ↔ v2): its clock runs at its own
+    speed between them (drift), so the offset changes along the way — as pieces of `step` seconds, each with the
+    offset of its middle. Before t1 and after t2 the same speed goes on."""
+    if abs(t2 - t1) < 1.0:
+        return offset_pieces(v1 - t1, transcript_dur, video_dur)
+    rate = (v2 - v1) / (t2 - t1)
+    if abs(rate - 1.0) > 1e-9:  # pieces short enough that the picture is never more than ~0.02 s off within one
+        step = min(step, max(1.0, 0.04 / abs(rate - 1.0)))
+
+    def vt(t):
+        return v1 + (t - t1) * rate
+    ts = max(0.0, t1 - v1 / rate) if rate > 0 else 0.0            # where the video starts, in transcript time
+    te = min(transcript_dur, t1 + (video_dur - v1) / rate) if rate > 0 and video_dur > 0 else transcript_dur
+    out: List[List[float]] = []
+    c = ts
+    while c < te - 0.05:
+        e = min(te, c + step)
+        mid = (c + e) / 2
+        off = vt(mid) - mid
+        start_v = c + off
+        if start_v >= 0:
+            out.append([round(c, 3), round(start_v, 3), round(e - c, 3)])
+        c = e
+    return out

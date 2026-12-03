@@ -17,7 +17,8 @@ from condense.gui._common import *  # noqa: F401,F403
 from condense.media import trim as trimlib
 
 NUDGE_S = 0.1
-NUDGE_SAVE_MS = 900  # nudges in a row are saved (and undone) as one change
+NUDGE_SAVE_MS = 900
+HAND_SYNC_APART_S = 120.0  # two moments set by hand at least this far apart: together they correct the drift  # nudges in a row are saved (and undone) as one change
 
 
 class VideoSourcesMixin:
@@ -301,7 +302,7 @@ class VideoSourcesMixin:
             link = result.get("link")
             if link is not None and link["confident"] and link["pieces"]:
                 doc.update_video(vid, pieces=link["pieces"], method="matched by sound", score=round(link["score"], 3),
-                                 linked_at=now_iso(), drift_checks=link.get("drift_checks") or [])
+                                 linked_at=now_iso(), drift_checks=link.get("drift_checks") or [], anchors=[])
                 how = self._describe_extra(doc, vid)
                 if self._commit(f"{'Added' if added else 'Synced'} the video {name} ({how}).") is None:
                     return
@@ -389,8 +390,10 @@ class VideoSourcesMixin:
         return f"started {when}; shows {span}" + (f"; its clock drifts {drift:.1f} s over that" if drift >= 0.08 else "")
 
     # ----- by hand -----
-    def _apply_hand_sync(self, vid: str, video_time: float, transcript_time: float, video_dur: Optional[float] = None) -> bool:
-        """video_time in the video shows what happens at transcript_time."""
+    def _apply_hand_sync(self, vid: str, video_time: float, transcript_time: float, video_dur: Optional[float] = None,
+                         only: bool = False) -> bool:
+        """video_time in the video shows what happens at transcript_time. A second moment set later, more than two
+        minutes from the first, corrects the drift between them (only: forget the earlier one)."""
         doc = self.active_doc
         v = next((x for x in doc.videos() if x["id"] == vid), None) if doc is not None else None
         if v is None:
@@ -400,12 +403,22 @@ class VideoSourcesMixin:
                 video_dur = trimlib.probe(doc.video_file(v))["duration"]
             except Exception:
                 video_dur = 0.0
-        pieces = videolink.offset_pieces(video_time - transcript_time, self._duration(), video_dur or 0.0)
+        # with an earlier moment set by hand far from this one, the two together correct the clock's drift
+        apart = getattr(self, "HAND_SYNC_APART_S", HAND_SYNC_APART_S)
+        anchors = [] if only else [a for a in (v.get("anchors") or []) if abs(a[0] - transcript_time) > apart]
+        anchors = (anchors[:1] + [[round(transcript_time, 3), round(video_time, 3)]])
+        anchors.sort()
+        if len(anchors) == 2:
+            (t1, v1), (t2, v2) = anchors
+            pieces = videolink.two_point_pieces(t1, v1, t2, v2, self._duration(), video_dur or 0.0)
+        else:
+            pieces = videolink.offset_pieces(video_time - transcript_time, self._duration(), video_dur or 0.0)
         if not pieces:
             messagebox.showerror("Sync by hand", f"With that moment, {v['label']} would not overlap the transcript at all.",
                                  parent=self)
             return False
-        doc.update_video(vid, pieces=pieces, method="synced by hand", linked_at=now_iso())
+        doc.update_video(vid, pieces=pieces, method="synced by hand" + (" at two moments" if len(anchors) == 2 else ""),
+                         linked_at=now_iso(), anchors=anchors)
         doc.update_video(vid, score=None) if "score" in v else None
         if self._commit(f"Synced the video {v['label']} by hand ({self._describe_extra(doc, vid)}).") is None:
             return False
@@ -434,8 +447,13 @@ class VideoSourcesMixin:
         win.configure(bg=THEME["bg_panel"])
         st = {"win": win, "t": t_now, "vt": max(0.0, min(vdur, mapped if mapped is not None else t_now)), "img": None,
               "req": 0, "busy": False, "pending": None, "q": queue.Queue(), "vdur": vdur}
+        first = next((a for a in (v.get("anchors") or []) if abs(a[0] - t_now) > getattr(self, "HAND_SYNC_APART_S", HAND_SYNC_APART_S)), None)
         self._label(win, f"The transcript is at {short_ts(t_now)[:-1]} (where the player is). Find the same moment in "
-                         f"{v['label']} — a clap, a tap on the screen, someone starting to speak — then Use this moment.",
+                         f"{v['label']} — a clap, a tap on the screen, someone starting to speak — then Use this moment."
+                    + (f"\n\nWith the moment at {short_ts(first[0])[:-2]} already set, this second one corrects how its "
+                       "clock drifts (the further apart the two, the better)." if first else
+                       "\n\nFor a long recording, set a second moment near its end afterwards: Condense then corrects "
+                       "how its clock drifts."),
                     font="small", wraplength=520, justify=tk.LEFT).pack(fill=tk.X, padx=12, pady=(10, 6))
         pic = tk.Label(win, bg="#000000", width=480, height=270, text="…", fg=THEME["fg_dim"])
         pic.pack(padx=12)
@@ -454,10 +472,12 @@ class VideoSourcesMixin:
         btns = tk.Frame(win, bg=THEME["bg_panel"])
         btns.pack(fill=tk.X, padx=12, pady=(4, 10))
 
-        def use():
-            if self._apply_hand_sync(vid, st["vt"], st["t"], vdur):
+        def use(only: bool = False):
+            if self._apply_hand_sync(vid, st["vt"], st["t"], vdur, only=only):
                 win.destroy()
         self._tool(btns, "Use this moment", use, primary=True).pack(side=tk.RIGHT)
+        if first:
+            self._tool(btns, "Use only this moment", lambda: use(True)).pack(side=tk.RIGHT, padx=4)
         self._tool(btns, "Cancel", win.destroy).pack(side=tk.RIGHT, padx=4)
 
         def grab(req, vt):
@@ -520,7 +540,8 @@ class VideoSourcesMixin:
         doc = self.active_doc
         if v is None or not v.get("pieces"):
             return
-        doc.update_video(v["id"], pieces=videolink.shift_pieces(v["pieces"], delta))
+        doc.update_video(v["id"], pieces=videolink.shift_pieces(v["pieces"], delta),
+                         anchors=[[a[0], round(a[1] - delta, 3)] for a in v.get("anchors") or []])
         tot = self.__dict__.get("_nudge_total", 0.0) + delta
         self._nudge_total = tot
         self.lbl_status.config(text=f"{v['label']}: picture {abs(tot):.1f} s {'later' if tot > 0 else 'earlier'} than before.")

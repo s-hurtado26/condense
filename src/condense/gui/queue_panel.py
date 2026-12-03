@@ -157,7 +157,34 @@ class QueueMixin:
         row = self.queue_tree.identify_row(event.y)
         if row and row not in self.queue_tree.selection():
             self.queue_tree.selection_set(row)
-        self.ctx_menu.tk_popup(event.x_root, event.y_root)
+        m = self.ctx_menu
+        m.items = [it for it in m.items if not it.get("anyway")]
+        task = self._selected_task()
+        kept = (task or {}).get("kept")
+        if kept:  # the copy wasn't made (it would not have been clearly smaller): make it all the same
+            m.items[0:0] = [{"kind": "command", "anyway": True, "state": "normal", "accel": "",
+                             "label": f"Compress Anyway (about {kept['estimate'] / 1e9:.1f} of {kept['source'] / 1e9:.1f} GB)…",
+                             "command": lambda: self._compress_anyway(task)},
+                            {"kind": "separator", "anyway": True}]
+        m.tk_popup(event.x_root, event.y_root)
+
+    def _compress_anyway(self, task: Dict, ask: bool = True):
+        """A compress-only task for a video whose copy was not made (not clearly smaller), forced this time."""
+        kept = task.get("kept") or {}
+        if not kept:
+            return None
+        if ask and not messagebox.askyesno(
+                "Compress anyway", f"Condense kept the original of {Path(kept['input']).name}: {kept['reason']}.\n\n"
+                f"Make the copy all the same (about {kept['estimate'] / 1e9:.2f} GB, the original is "
+                f"{kept['source'] / 1e9:.2f} GB)? Nothing is transcribed again.", parent=self):
+            return None
+        new = self._new_task([kept["input"]])
+        new["steps"] = {"compress": True, "audio": False, "whisper": False}
+        new["settings"] = dict(new.get("settings") or {}, hb_force=True)
+        new["output_dir"], new["output_auto"] = kept.get("output_dir") or new.get("output_dir"), False
+        self._add_tasks([new], select=True)
+        self.lbl_status.config(text=kbd("The compression is in Tasks, forced this time — ▶ Run Pending Tasks (⌘R) starts it."))
+        return new
 
     # ================================================================== task handling
     @property
@@ -826,7 +853,7 @@ class QueueMixin:
                     for j in self.jobs:
                         if j["id"] == msg.get("job_id"):
                             status_changed = "status" in msg and msg["status"] != j["status"]
-                            for k in ("status", "stage", "progress", "output_dir", "info"):
+                            for k in ("status", "stage", "progress", "output_dir", "info", "kept"):
                                 if k in msg:
                                     j[k] = msg[k]
                             self._update_job_row(j)

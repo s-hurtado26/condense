@@ -34,7 +34,7 @@ LANE_H = 17
 VIDEO_LANE_H = 11     # a session's videos (when it has more than one): where each has a picture
 THUMB_W_MAX = 60      # a picture's thumbnail on the timeline: at most this wide
 COLLAPSED_H = 12      # a row folded away by clicking its name: a thin strip (its colours, no names or pictures)
-FOLDABLE = ("sections", "frames", "videos", "pictures")
+FOLDABLE = ("sections", "frames", "videos", "pictures", "codes")
 PICTURES_H = 36       # photos and video frames placed on the timeline (see core/pictures.py)
 MAX_LANES = 14
 MIN_SPAN = 4.0        # seconds: the closest zoom
@@ -158,6 +158,13 @@ class CodingTimelineMixin:
         a = max(0.0, min(a, dur - span))
         self.cdt["view"] = None if span >= dur - 1e-6 else (a, a + span)
         self.cdt["zoom"] = "whole" if self.cdt["view"] is None else zoom  # (zoomed by hand: none of the switch's)
+        doc = self.active_doc
+        if doc is not None:  # each transcript's zoom, for when it is opened again
+            views = self.settings.setdefault("timeline_views", {})
+            views.pop(str(doc.path), None)
+            views[str(doc.path)] = [list(self.cdt["view"]) if self.cdt["view"] else None, self.cdt["zoom"]]
+            while len(views) > 60:
+                views.pop(next(iter(views)))
         self._cdt_zoom_shown()
         self._cdt_draw(request_frames=True)
         return self._cdt_view()
@@ -416,6 +423,45 @@ class CodingTimelineMixin:
                   ("Photos to place on the timeline…", self._add_photos_dialog)]
         return items
 
+    def _code_picture_here(self, pid: str, code_id: str) -> Optional[str]:
+        doc, cb = self.active_doc, self._cd_codebook()
+        if doc is None or cb is None or cb.get(code_id) is None:
+            return None
+        before = len(piclib.codes_of(doc, pid))
+        kid = piclib.code_picture(doc, pid, code_id)
+        if kid and len(piclib.codes_of(doc, pid)) > before:
+            p = piclib.get(doc, pid)
+            self._cd_commit(f"Coded the picture {p.get('title') or piclib.when(p)}: “{cb.get(code_id)['name']}”")
+            self._cd_count(code_id, +1)
+            self._cd_use_recent(code_id)
+            self._after_picture_codes()
+        return kid
+
+    def _uncode_picture_here(self, pid: str, code_id: str) -> bool:
+        doc = self.active_doc
+        if doc is None or not piclib.uncode_picture(doc, pid, code_id):
+            return False
+        self._cd_commit("Removed a code from the picture")
+        self._cd_count(code_id, -1)
+        self._after_picture_codes()
+        return True
+
+    def _move_picture_here(self, pid: str):
+        doc = self.active_doc
+        p = piclib.get(doc, pid)
+        length = float(p.get("end") or p["start"]) - float(p["start"])
+        t = self._current_pos()
+        piclib.update(doc, pid, start=t, end=t + length)
+        self._cd_commit(f"Moved the picture to {piclib.when(piclib.get(doc, pid))}.")
+        self._after_picture_codes()
+
+    def _remove_picture_here(self, pid: str):
+        doc = self.active_doc
+        p = piclib.get(doc, pid)
+        piclib.remove(doc, pid)
+        self._cd_commit(f"Removed the picture at {piclib.when(p)} (the photo file is not deleted).")
+        self._after_picture_codes()
+
     def _code_episode(self, ep_id: str, code_id: str) -> Optional[str]:
         doc = self.active_doc
         cb = self._cd_codebook()
@@ -526,6 +572,13 @@ class CodingTimelineMixin:
         rows["speakers"] = (y + 1, y + 1 + SPEAKERS_H)
         rows["checked"] = (y + SPEAKERS_H + 2, y + SPEAKERS_H + 5)
         y += SPEAKERS_H + 8
+        if n_lanes:
+            rows["codes_head"] = (y, y + COLLAPSED_H)
+            y += COLLAPSED_H
+            if "codes" in folded:  # all the codes' bars in the group's one line
+                rows["lanes"] = rows["codes_head"]
+                rows["bottom"] = (0, y + 4)
+                return rows
         rows["lanes"] = (y, y + max(1, n_lanes) * LANE_H)
         rows["bottom"] = (0, y + max(1, n_lanes) * LANE_H + 4)
         return rows
@@ -539,8 +592,10 @@ class CodingTimelineMixin:
         if doc is None:
             self.cdt["hits"], self.cdt["lanes"] = [], []
             return []
-        if self.cdt.get("path") != str(doc.path):  # another transcript: its whole recording, nothing marked
-            self.cdt.update(view=None, live={}, loop=None, thumbs={}, path=str(doc.path))
+        if self.cdt.get("path") != str(doc.path):  # another transcript: as you left it (zoom), nothing marked
+            saved = (self.settings.get("timeline_views") or {}).get(str(doc.path)) or [None, None]
+            self.cdt.update(view=tuple(saved[0]) if saved[0] else None, zoom=saved[1] if saved[0] else "whole",
+                            live={}, loop=None, thumbs={}, path=str(doc.path))
             self.cdt["in"] = self.cdt["out"] = None
             self._cdt_show_mark()
         a, b = self._cdt_view()
@@ -650,7 +705,10 @@ class CodingTimelineMixin:
         ly0 = rows["lanes"][0]
         hits = []
         lane_of = {cid: k for k, cid in enumerate(lanes)}
-        for k, cid in enumerate(lanes):
+        codes_folded = "codes" in rows["folded"] and "codes_head" in rows
+        lane_y = (lambda k: (rows["codes_head"][0] + 2, rows["codes_head"][1] - 2)) if codes_folded else \
+            (lambda k: (ly0 + k * LANE_H + 3, ly0 + (k + 1) * LANE_H - 3))
+        for k, cid in enumerate(lanes if not codes_folded else []):
             c = cb.get(cid) if cb else None
             items.append(("lane", ly0 + k * LANE_H, ly0 + (k + 1) * LANE_H, cid, c["name"] if c else "?", c["color"] if c else THEME["fg_dim"]))
         sel = self._cd.get("sel")
@@ -663,7 +721,7 @@ class CodingTimelineMixin:
             c = cb.get(r["code"]) if cb else None
             col = c["color"] if c else THEME["fg_dim"]
             bx0, bx1 = max(x0p, X(r["start"])), min(x1p, max(X(r["start"]) + 3, X(r["end"])))
-            y0, y1 = ly0 + k * LANE_H + 3, ly0 + (k + 1) * LANE_H - 3
+            y0, y1 = lane_y(k)
             kind = "time" if r.get("kind") == "time" else "words"
             last = bar_end.get(k)
             if last is not None and not (r["id"] == sel) and items[last][5] == col and items[last][6] == kind \
@@ -680,8 +738,7 @@ class CodingTimelineMixin:
             c = cb.get(cid) if cb else None
             if k is None or c is None:
                 continue
-            items.append(("live", max(x0p, X(start)), min(x1p, max(X(start) + 2, X(max(pos, start)))), ly0 + k * LANE_H + 3,
-                          ly0 + (k + 1) * LANE_H - 3, c["color"]))
+            items.append(("live", max(x0p, X(start)), min(x1p, max(X(start) + 2, X(max(pos, start)))), *lane_y(k), c["color"]))
         mark = self._cdt_mark()
         if mark:
             items.append(("mark", max(x0p, X(mark[0])), min(x1p, X(mark[1]))))
@@ -799,6 +856,9 @@ class CodingTimelineMixin:
         if "sections" in rows:
             cv.create_text(6, (rows["sections"][0] + rows["sections"][1]) / 2, anchor="w", text=fold("sections") + "Sections",
                            fill=T["fg_dim"], font=f["small"])
+        if "codes_head" in rows:
+            cv.create_text(6, (rows["codes_head"][0] + rows["codes_head"][1]) / 2, anchor="w",
+                           text=fold("codes") + f"Codes ({len(self.cdt.get('lanes') or [])})", fill=T["fg_dim"], font=f["small"])
         if "pictures" in rows:
             cv.create_text(6, (rows["pictures"][0] + rows["pictures"][1]) / 2, anchor="w",
                            text=fold("pictures") + f"Pictures ({self.cdt.get('n_pictures', 0)})", fill=T["fg_dim"], font=f["small"])
@@ -1126,7 +1186,8 @@ class CodingTimelineMixin:
             return "pan"
         rows_now = self.cdt.get("rows") or {}
         if event.x < LABEL_W:  # a row's name: fold it away, or open it again
-            for key, rk in (("sections", "sections"), ("frames", "frames"), ("videos", "videos_head"), ("pictures", "pictures")):
+            for key, rk in (("sections", "sections"), ("frames", "frames"), ("videos", "videos_head"), ("pictures", "pictures"),
+                            ("codes", "codes_head")):
                 r = rows_now.get(rk)
                 if r and r[0] <= event.y < r[1]:
                     self.cdt["drag"] = None
@@ -1135,9 +1196,10 @@ class CodingTimelineMixin:
         prow = rows_now.get("pictures")
         if prow and prow[0] <= event.y < prow[1] and event.x >= LABEL_W:  # a picture: open it
             hit = [pid for x0, x1, pid in self.cdt.get("picture_hits") or [] if x0 <= event.x <= x1]
-            if hit:
-                self.cdt["drag"] = None
-                self._open_picture(hit[-1])
+            if hit:  # a click opens it; a drag moves it along the timeline (its codes come along)
+                p = piclib.get(self.active_doc, hit[-1])
+                self.cdt["drag"] = {"mode": "picture", "pid": hit[-1], "x": event.x, "moved": False,
+                                    "dt": self._cdt_t(event.x) - float(p["start"])}
                 return "picture"
         vrow = rows_now.get("videos")
         if vrow and vrow[0] <= event.y < vrow[1]:  # a video's lane: show that video (here, if clicked on its time)
@@ -1188,6 +1250,14 @@ class CodingTimelineMixin:
         elif d["mode"] == "scrub":
             d["moved"] = d["moved"] or abs(event.x - d["x"]) > 3
             self._cdt_scrub_to(self._cdt_t(event.x))
+        elif d["mode"] == "picture":
+            if abs(event.x - d["x"]) > 3:
+                d["moved"] = True
+                d["t"] = max(0.0, self._cdt_t(event.x) - d["dt"])
+                try:
+                    self.cd_timeline.configure(cursor="sb_h_double_arrow")
+                except Exception:  # noqa: BLE001
+                    pass
         else:
             if abs(event.x - d["x"]) > 3:
                 d["moved"] = True
@@ -1209,6 +1279,20 @@ class CodingTimelineMixin:
         if d["mode"] == "edge":
             t = self._cdt_t(event.x)
             return self._cdt_move_edge(d["kid"], d["edge"], t)
+        if d["mode"] == "picture":
+            if not d["moved"]:
+                self._open_picture(d["pid"])
+                return "picture"
+            doc = self.active_doc
+            p = piclib.get(doc, d["pid"])
+            if p is None:
+                return None
+            length = float(p.get("end") or p["start"]) - float(p["start"])
+            start = min(max(0.0, d["t"]), max(0.0, self._cdt_duration() - length))
+            piclib.update(doc, d["pid"], start=start, end=start + length)
+            self._cd_commit(f"Moved the picture {p.get('title') or ''} to {piclib.when(piclib.get(doc, d['pid']))}.".replace("  ", " "))
+            self._after_picture_codes()
+            return "moved"
         if d["mode"] == "scrub":
             job = self.__dict__.get("_scrub_job")
             if job is not None:
@@ -1275,7 +1359,19 @@ class CodingTimelineMixin:
         t = self._cdt_t(event.x)
         x0, x1 = self._cdt_plot()
         left = event.x > x1 - 80
-        cv.itemconfigure(item, text=short_ts(t)[:-2], anchor="ne" if left else "nw")
+        label = short_ts(t)[:-2]
+        rows = self.cdt.get("rows") or {}
+        pr, sr = rows.get("pictures"), rows.get("sections")
+        if pr and pr[0] <= event.y < pr[1]:
+            hit = [pid for x0, x1, pid in self.cdt.get("picture_hits") or [] if x0 <= event.x <= x1]
+            p = piclib.get(self.active_doc, hit[-1]) if hit else None
+            if p is not None:
+                label = f"{piclib.when(p)} · {p.get('title') or piclib.source_label(self.active_doc, p)}"
+        elif sr and sr[0] <= event.y < sr[1]:
+            sec = next((x for x in self._cdt_sections() if x["start"] <= t < x["end"]), None)
+            if sec is not None:
+                label = f"{label} · {sec['name']} ({short_ts(sec['start'])[:-2]}–{short_ts(sec['end'])[:-2]})"
+        cv.itemconfigure(item, text=label, anchor="ne" if left else "nw")
         cv.coords(item, event.x - 6 if left else event.x + 6, RULER_H + 1)
         hit = self._cdt_hit(event.x, event.y)
         try:
@@ -1344,6 +1440,25 @@ class CodingTimelineMixin:
                 m.add_separator()
             t = self._cdt_t(event.x)
             doc = self.active_doc
+            pr = (self.cdt.get("rows") or {}).get("pictures")
+            phit = [pid for x0, x1, pid in self.cdt.get("picture_hits") or [] if x0 <= event.x <= x1] \
+                if pr and pr[0] <= event.y < pr[1] else []
+            if phit and doc is not None:  # a picture: open, code, remove
+                pid = phit[-1]
+                p = piclib.get(doc, pid)
+                m.add_command(label=f"Open the picture {p.get('title') or piclib.when(p)}", command=lambda: self._open_picture(pid))
+                choices = self._cd_code_choices()
+                if choices:
+                    sub = PopupMenu(self, parent=m)
+                    for cid, cname in choices:
+                        sub.add_command(label=cname, command=lambda k=cid: self._code_picture_here(pid, k))
+                    m.add_cascade(label="Code the picture with", menu=sub)
+                for c in piclib.codes_of(doc, pid):
+                    cname = (cb.get(c["code"]) or {}).get("name", "?") if cb else "?"
+                    m.add_command(label=f"Remove “{cname}” from the picture", command=lambda k=c["code"]: self._uncode_picture_here(pid, k))
+                m.add_command(label="Move it to the playhead", command=lambda: self._move_picture_here(pid))
+                m.add_command(label="Remove the picture", command=lambda: self._remove_picture_here(pid))
+                m.add_separator()
             for e in (doc.episodes if doc is not None else []):  # an episode here: code it (its codes go with it)
                 if e["start"] <= t <= e["end"]:
                     name = f"{e['type']} {e.get('label') or ''}".strip()
@@ -1404,6 +1519,8 @@ class CodingTimelineMixin:
             self._cdt_clear_mark()
         elif k in ("m", "M"):
             self._comment_dialog()
+        elif k in ("p", "P"):
+            self._picture_now()
         elif k in ("comma", "period", "less", "greater"):
             step = {"comma": -FRAME_STEP, "period": FRAME_STEP, "less": -1.0, "greater": 1.0}[k]
             if self.__dict__.get("playing"):

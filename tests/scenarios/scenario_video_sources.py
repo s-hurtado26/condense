@@ -166,6 +166,18 @@ v2 = next(v for v in dd.videos() if v["label"] == "iPad (no mic)")
 assert v2["method"] == "synced by hand" and abs(v2["pieces"][0][0] - 27.5) < 1e-6 and v2["pieces"][0][1] == 0.0, v2
 assert abs(app._video_map(40.0)[0] - 12.5) < 1e-6
 ok(f"its 0:12.5 matched to the transcript's 0:40 → it starts at 0:27.5: {v2['pieces']}")
+app.play_pos = 50.0
+app.HAND_SYNC_APART_S = 5.0  # (the test's clip is 25 s long: two moments 10 s apart)
+st2 = app._sync_by_hand_dialog(v2["id"])
+st2["set_to"](22.6)      # at the transcript's 0:50 it shows its 0:22.6: its clock runs 1 % fast
+st2["use"]()
+v2b = next(v for v in TD.load(d.path).videos() if v["id"] == v2["id"])
+assert v2b["method"] == "synced by hand at two moments" and len(v2b["anchors"]) == 2 and len(v2b["pieces"]) > 1, v2b
+assert abs(app._video_map(45.0)[0] - 17.55) < 0.06  # (between the two: the drift followed)
+for t, want in ((40.0, 12.5), (50.0, 22.6)):
+    got = app._video_map(t)[0]
+    assert abs(got - want) < 0.06, (t, got, want)
+ok(f"a second moment by hand (0:50 ↔ its 0:22.6): the drift between them is followed, {len(v2b['pieces'])} pieces")
 
 print("[8] rename, remove, undo")
 stub_tk2.sd = getattr(stub_tk2, "sd", None)

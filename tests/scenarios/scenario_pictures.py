@@ -127,7 +127,8 @@ app._render_doc(TD.load(d.path))
 app._cdt_items()
 r = app.cdt["rows"]["pictures"]
 hit = next(x for x in app.cdt["picture_hits"] if x[2] == p2)
-assert app._cdt_press(type("E", (), {"x": hit[0] + 4, "y": r[0] + 10})()) == "picture" and app._picture_win["pid"] == p2
+ev = type("E", (), {"x": hit[0] + 4, "y": r[0] + 10})()
+assert app._cdt_press(ev) == "picture" and app._cdt_release(ev) == "picture" and app._picture_win["pid"] == p2
 ok("a click on the lane opens that picture")
 
 print("[5] folding the lane")
@@ -272,4 +273,98 @@ for kind in ("maxqda", "subtitles", "trimmed"):
 assert calls == [("maxqda", ["G2.transcript.json"]), ("subtitles", ["G2.transcript.json"]), ("trimmed", None)], calls
 assert [it[1] for it in app._export_items() if it[2]].count("Video…") == 1
 ok("for MAXQDA, with subtitles (the transcripts ticked), trimmed (the open one): each opens its own options")
+print("[11] fine tuning: drag a picture, its right-click menu, P, fold the codes, the zoom kept, names on hover")
+app._render_doc(TD.load(d.path))
+app._cdt_zoom("whole")
+app._cdt_items()
+pid = next(p["id"] for p in pl.placed(app.active_doc) if p["start"] == 30.0)  # L1000101
+hit = next(x for x in app.cdt["picture_hits"] if x[2] == pid)
+r = app.cdt["rows"]["pictures"]
+x0p, x1p = app._cdt_plot()
+px_per_s = (x1p - x0p) / app._cdt_duration()
+ev = type("E", (), {"x": hit[0] + 4, "y": r[0] + 10})()
+app._cdt_press(ev)
+ev2 = type("E", (), {"x": hit[0] + 4 + int(10 * px_per_s), "y": r[0] + 10})()
+app._cdt_motion(ev2)
+assert app._cdt_release(ev2) == "moved"
+moved = pl.get(TD.load(d.path), pid)
+assert abs(moved["start"] - 40.0) < 1.0, moved["start"]
+ok(f"dragged 10 s along its lane: 0:30 → {moved['start']:.1f} s (saved, undoable)")
+app._cdt_items()
+hit = next(x for x in app.cdt["picture_hits"] if x[2] == pid)
+items = []
+class _M:
+    def __init__(self, *a, **k): self.items = []
+    def add_command(self, label="", command=None, **k): items.append(label); self.items.append((label, command))
+    def add_cascade(self, label="", menu=None, **k): items.append(label)
+    def add_separator(self, **k): pass
+    def tk_popup(self, *a): pass
+    def grab_release(self): pass
+import condense.gui.coding_timeline as ctl
+real_menu = ctl.PopupMenu
+ctl.PopupMenu = _M
+try:
+    app._cdt_menu(type("E", (), {"x": hit[0] + 4, "y": r[0] + 10, "x_root": 0, "y_root": 0})())
+finally:
+    ctl.PopupMenu = real_menu
+assert any(x.startswith("Open the picture") for x in items) and "Code the picture with" in items and "Remove the picture" in items, items
+app._code_picture_here(pid, k_build)
+assert [c["code"] for c in pl.codes_of(TD.load(d.path), pid)] == [k_build]
+ok("right-click a picture on the lane: open, code with ▸, move, remove")
+n_before = len(pl.placed(app.active_doc))
+app.play_pos = 5.0
+app._cdt_key("p")
+assert len(pl.placed(app.active_doc)) == n_before + 1
+ok("P: a picture of this moment")
+app.settings["timeline_folded"] = []
+app._cdt_items()
+full = app.cdt["rows"]["bottom"][1]
+head = app.cdt["rows"]["codes_head"]
+assert app._cdt_press(type("E", (), {"x": 4, "y": head[0] + 3})()) == "fold"
+items = app._cdt_items()
+assert app.cdt["rows"]["bottom"][1] < full and not [i for i in items if i[0] == "lane"] and [i for i in items if i[0] == "bar"]
+assert all(i[3] >= head[0] and i[4] <= head[1] for i in items if i[0] == "bar")
+app._cdt_toggle_fold("codes")
+ok("the codes fold into one line (their bars still shown there)")
+app._cdt_set_view(10.0, 40.0)
+app._render_doc(TD.load(app.active_doc.path))
+app.cdt["path"] = None
+app._cdt_items()
+assert app._cdt_view() == (10.0, 40.0), app._cdt_view()
+ok("the zoom is kept for the transcript (0:10–0:40 when opened again)")
+app._cdt_zoom("whole"); app._cdt_items()
+class _CV:
+    def __init__(self): self.text = ""
+    def itemconfigure(self, item, text=None, **k): self.text = text if text is not None else self.text
+    def coords(self, *a): pass
+    def configure(self, **k): pass
+    def winfo_width(self): return cv_real.winfo_width()
+    def winfo_height(self): return cv_real.winfo_height()
+cv_real = app.cd_timeline
+app.cd_timeline, app.cdt["hover_item"] = _CV(), 1
+hit = next(x for x in app.cdt["picture_hits"] if x[2] == pid)
+app._cdt_hover(type("E", (), {"x": hit[0] + 2, "y": app.cdt["rows"]["pictures"][0] + 10})())
+hover = app.cd_timeline.text
+app.cd_timeline = cv_real
+assert "L1000101" in hover, hover
+ok(f"names on hover: “{hover}”")
+
+print("[12] Compress Anyway; a sound that can't be played says why")
+task = {"id": "tX", "inputs": [str(room)], "status": "Done", "name": "GH010007",
+        "kept": {"input": str(room), "estimate": 1.2e9, "source": 1.3e9, "reason": "a copy would not be clearly smaller",
+                 "output_dir": str(W)}}
+n_jobs = len(app.jobs)
+new = app._compress_anyway(task, ask=False)
+assert new and len(app.jobs) == n_jobs + 1 and new["settings"]["hb_force"] and new["steps"] == {"compress": True, "audio": False, "whisper": False}
+ok("Compress Anyway: a compress-only task, forced, beside the transcript")
+import tempfile as _tf
+errf = _tf.TemporaryFile()
+proc = subprocess.Popen([sys.executable, "-c", "import sys; sys.stderr.write('Invalid data found when processing input\\n'); sys.exit(1)"],
+                        stderr=errf)
+proc.wait()
+app._play_proc, app._play_err, app._play_media, app.playing, app._play_until = proc, errf, room, True, None
+app._sound_switch_at = None
+app._player_tick()
+assert "could not be played" in app.lbl_status.cget("text") and "Invalid data" in app.lbl_status.cget("text"), app.lbl_status.cget("text")
+ok(f"{app.lbl_status.cget('text')}")
 print("\nALL TESTS PASSED")
