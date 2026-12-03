@@ -486,7 +486,7 @@ ses = app._pp_session_of(it)
 assert ses is not None and Path(ses["transcript"]).name == "G1D1_session.transcript.json", ses and ses.get("transcript")
 assert app._pp_on_session(it) is None
 _added = app._pp_add_to_session([it], wait=True)
-assert _added == [str(ipad)], (_added, app.lbl_status.cget("text"), app.active_doc and str(app.active_doc.path), ses.get("transcript"))
+assert [Path(x).resolve() for x in _added or []] == [ipad.resolve()], (_added, app.lbl_status.cget("text"), app.active_doc and str(app.active_doc.path), ses.get("transcript"))
 v = app.active_doc.videos()
 assert app.active_doc.base_name == "G1D1_session" and len(v) == 1 and v[0]["method"] == "matched by sound", v
 assert abs(v[0]["pieces"][0][0] - 60.0) < 0.2, v[0]["pieces"]
