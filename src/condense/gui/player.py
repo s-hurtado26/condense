@@ -332,16 +332,17 @@ class PlayerMixin:
         self._play_proc = None
 
     def _player_start(self, pos: float, duration: Optional[float] = None):
-        media = self._media()
+        pos = max(0.0, pos)
+        media, seek, switch_at = self._sound_source(pos)  # the transcript's audio, or a video's sound (Sound from ▸)
         if media is None:
             self.lbl_status.config(text="⚠ Playback media not found (moved or deleted?) — see 'media' in the .transcript.json")
             return
         self._kill_player()
-        pos = max(0.0, pos)
+        self._sound_switch_at = switch_at  # (where another source takes over: the edge of a video's stretch)
         speed = self._speed()
         tempo = ["-af", f"atempo={speed}"] if abs(speed - 1.0) > 1e-3 else []
         if shutil.which("ffplay"):
-            cmd = ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-ss", f"{pos:.2f}"]
+            cmd = ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-ss", f"{seek:.2f}"]
             if duration:
                 cmd += ["-t", f"{duration:.2f}"]
             cmd += tempo + [str(media)]
@@ -349,7 +350,7 @@ class PlayerMixin:
             chunk = Path(tempfile.gettempdir()) / "condense_play.wav"
             length = duration or 600.0  # afplay can't seek: play up to 10 min, Pause/Play continues from there
             try:
-                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{pos:.2f}", "-t", f"{length:.2f}", "-i", str(media)]
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{seek:.2f}", "-t", f"{length:.2f}", "-i", str(media)]
                                + tempo + [str(chunk)], capture_output=True, timeout=60, check=True)
             except Exception as exc:
                 self._append_log(f"Could not prepare audio for playback: {exc}", "ERROR")
@@ -484,6 +485,10 @@ class PlayerMixin:
             self._player_start(jump)
             return
         self._last_tick_pos = pos
+        sw = self.__dict__.get("_sound_switch_at")
+        if sw is not None and pos >= sw and (self._play_until is None or pos < self._play_until):
+            self._player_start(pos, (self._play_until - pos) if self._play_until is not None else None)
+            return  # the chosen video's stretch began or ended here: the sound comes from the other source now
         ended = self._play_proc is None or self._play_proc.poll() is not None
         if ended or (self._play_until is not None and pos >= self._play_until):
             self._player_pause()

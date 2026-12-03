@@ -102,6 +102,31 @@ vbars = [it for it in items if it[0] == "video"]
 assert {it[1] for it in vbars} == {0, 1} and "videos" in app.cdt["rows"], vbars
 ok("the timeline: a lane per video, the shown one marked")
 
+print("[4b] the sound: the transcript's audio, or the iPad's where it recorded (and back at its edges)")
+ipad_id = vids[0]["id"]
+assert app._sound_source(30.0)[0] in (play, play.resolve()) and app._sound_choice() == ""
+app._set_sound_choice(ipad_id)
+assert TD.load(d.path).data["sound_from"] == ipad_id
+f, at, sw = app._sound_source(30.0)
+assert f.resolve() == ipad.resolve() and abs(at - 10.0) < 0.15 and abs(sw - (20.0 + 30.0)) < 0.2, (f, at, sw)
+f, at, sw = app._sound_source(10.0)                    # before it started: the transcript's, until it starts
+assert f.resolve() == play.resolve() and at == 10.0 and abs(sw - 20.0) < 0.15, (f, at, sw)
+started = []
+real_start, real_pos = app._player_start, app._current_pos
+app._player_start = lambda pos, duration=None: started.append(round(pos, 2))
+app.playing, app._play_until, app._sound_switch_at, app._play_proc = True, None, 20.0, None
+app._current_pos = lambda: 20.05
+app._player_tick()
+assert started == [20.05], started                     # the iPad's stretch began: the player switches over
+app._player_start, app._current_pos, app.playing = real_start, real_pos, False
+app._set_sound_choice("shown")
+app._select_video(None)
+assert app._sound_source(30.0)[0].resolve() == play.resolve()  # the main video shown: the transcript's audio
+app._select_video(ipad_id)
+assert app._sound_source(30.0)[0].resolve() == ipad.resolve()
+app._set_sound_choice("")
+ok("♪ from the iPad at 0:30 (its 0:10); the transcript's before 0:20, switching there; 'the video shown' follows the chips")
+
 print("[5] switching: the chips and the timeline's lanes")
 app._select_video(None)
 assert app._selected_video() is None and app._preview_media() in (room, room.resolve())

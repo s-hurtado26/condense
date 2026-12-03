@@ -87,7 +87,9 @@ class VideosWindowMixin:
                 gone = not Path(main).exists()
                 row("main", f"{'▶ ' if sel is None else ''}{self._main_video_label()}  ({Path(main).name})",
                     ("The file was moved or deleted. " if gone else "") + how,
-                    [("Show", lambda: (self._select_video(None), refresh())), ("Link another…", lambda: (self._link_video_dialog(), refresh())),
+                    [("Show", lambda: (self._select_video(None), refresh())),
+                     ("♪ Sound", lambda: (self._set_sound_choice(""), refresh())),
+                     ("Link another…", lambda: (self._link_video_dialog(), refresh())),
                      ("Rename…", lambda: (self._rename_video(None), refresh()))]
                     + ([("Unlink", lambda: (self._unlink_video(), refresh()))] if link else []), warn=gone)
             # the session's other videos
@@ -110,7 +112,11 @@ class VideosWindowMixin:
                         + (f"{method}{f' ({v['score']:.0%})' if v.get('score') else ''} · shows {span_text(spans)}{drift}"
                            if v.get("pieces") else "Not lined up with the transcript yet: sync it by its sound or by hand."))
                 vid = v["id"]
-                acts = [("Show", lambda vid=vid: (self._select_video(vid), refresh()))] if not gone else []
+                acts = [("Show", lambda vid=vid: (self._select_video(vid), refresh())),
+                        ("♪ Sound", lambda vid=vid: (self._set_sound_choice(vid), refresh()))] if not gone and v.get("pieces") else \
+                    ([("Show", lambda vid=vid: (self._select_video(vid), refresh()))] if not gone else [])
+                if self._sound_choice() == vid:
+                    info = "♪ Its sound plays (the transcript's audio where it has none). " + info
                 if gone:
                     acts.append(("Locate…", lambda vid=vid: (self._locate_video(vid), refresh())))
                 else:
