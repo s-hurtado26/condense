@@ -98,7 +98,20 @@ failed = [k for k, (moved, _ys) in results.items() if not moved]
 zooms, pans = [], []
 app._cdt_zoom_at = lambda t, f: zooms.append(round(f, 3))
 app._cdt_set_view = lambda a, b, zoom=None: pans.append((round(a, 3), round(b, 3)))
-tl = app.cd_timeline
+# (the timeline isn't on screen without a transcript, and Tk gives pointer events only to what is shown: a canvas on
+# screen with the timeline's own handlers stands in for it, after checking the timeline listens to both)
+assert app.cd_timeline.bind("<MouseWheel>"), "the timeline doesn't listen to the wheel"
+if has_pad:
+    assert app.cd_timeline.bind("<TouchpadScroll>"), "the timeline doesn't listen to the trackpad (Tk 9)"
+top = tk.Toplevel(app)
+top.geometry("600x120")
+tl = tk.Canvas(top, width=600, height=120)
+tl.pack(fill="both", expand=True)
+tl.bind("<MouseWheel>", app._cdt_mousewheel)
+if has_pad:
+    tl.bind("<TouchpadScroll>", app._cdt_touchpad)
+top.update()
+pump(app, 0.3)
 for ev in ([DOWN_WHEEL] + ([DOWN_PAD, dict(name="<TouchpadScroll>", delta=(30 << 16))] if has_pad else [])):
     ev = dict(ev)
     name = ev.pop("name")
@@ -108,6 +121,7 @@ print(f"  timeline: zoom steps {zooms}, moves {pans}", flush=True)
 if not zooms or (has_pad and (len(zooms) < 2 or not pans)):
     failed.append("the coding timeline didn't zoom (or move) with the wheel or the trackpad")
 del app._cdt_zoom_at, app._cdt_set_view
+top.destroy()
 # on the Mac no window is tied to the main one (a tied window can't go to another screen); the Window menu lists them
 before = set(str(w) for w in app.winfo_children())
 app._memory_dialog()
