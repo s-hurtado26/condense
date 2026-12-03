@@ -51,7 +51,8 @@ app.var_seg_note.set("check spelling of the club's name with the school")
 assert app._editor_dirty()
 app._save_segment_edit()
 doc = TD.load(d1.path)
-assert doc.segments[1]["note"] == "check spelling of the club's name with the school"
+assert doc.segment_note(1) == "check spelling of the club's name with the school" and "note" not in doc.segments[1]
+assert any(c.get("segment") and c["code"] == "_comment" for c in doc.data["codings"])  # a comment on the segment's words
 assert "NOTE" in app.preview_text.used_tags and "✎ check spelling" in app.preview_text.content
 txt = (study / "Session 1" / "Session 1.txt").read_text()
 assert "near the park. [Note: check spelling of the club's name with the school]" in txt
@@ -63,7 +64,7 @@ assert app.var_seg_note.get().startswith("check spelling") and app._note_shown  
 app.var_seg_note.set(""); app._save_segment_edit()
 assert "note" not in TD.load(d1.path).segments[1]
 app._undo()
-assert TD.load(d1.path).segments[1]["note"].startswith("check spelling")
+assert TD.load(d1.path).segment_note(1).startswith("check spelling")
 ok("note saved with the segment, shown with ✎, exported as [Note: …] (TXT, paragraphs), cleared, undone")
 
 print("[3] show filter")

@@ -44,12 +44,13 @@ def test_adopt(tmp_path):
     after_words = [(w["word"], w["start"]) for s in session.segments for w in s["words"] if w["start"] >= 90.0]
     ep = session.add_episode("Interview", "G4D1_I1", 60.0, 90.0)
     res = cl.adopt(session, clip, 60.0, 30.0, ep)
-    assert res["added"] == 3 and res["codings"] == 2 and res["removed"] > 0
+    assert res["added"] == 3 and res["codings"] == 3 and res["removed"] > 0  # (its segment note is a comment too)
     words = [(w["word"], w["start"]) for s in session.segments for w in s["words"]]
     assert [x for x in words if x[1] < 60.0] == before_words and [x for x in words if x[1] >= 90.0] == after_words
     inside = [s for s in session.segments if 60.0 <= s["start"] < 90.0]
     assert [s["text"] for s in inside] == [s["text"] for s in clip.segments]
-    assert inside[0]["start"] == 60.3 and inside[0]["checked"] and inside[1]["speaker"] == "P03" and inside[1]["note"] == "unclear word"
+    assert inside[0]["start"] == 60.3 and inside[0]["checked"] and inside[1]["speaker"] == "P03" \
+        and session.segment_note(session.segments.index(inside[1])) == "unclear word"
     assert "P03" in session.roster() and all(s.get("from_clip") == ep for s in inside)
     wids = [w["wid"] for s in session.segments for w in s["words"]]
     assert len(wids) == len(set(wids))                                     # word ids stay unique

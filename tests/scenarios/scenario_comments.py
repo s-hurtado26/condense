@@ -115,7 +115,7 @@ ok("a comment on a 1-minute block (2:00–3:00); edited (also via Memo…); empt
 
 print("[4] the export: this transcript")
 w2 = cod.get_coding(app.active_doc, kid)
-app.active_doc.segments[20]["note"] = "check the word 'raft'"
+app.active_doc.set_segment_note(20, "check the word 'raft'")
 cod.update_coding(app.active_doc, cod.add_coding(app.active_doc, making, 30.0, 40.0), memo="making by time")
 app._cd_commit("test")
 win, st = app._commentary_dialog()
@@ -129,7 +129,7 @@ head = [x.value for x in ws[1]]
 assert head[:3] == ["Day", "Group", "Type"] and "Session" in head and head[-len(cm.COLUMNS):] == cm.COLUMNS
 vals = [[x.value for x in r] for r in ws.iter_rows(min_row=2)]
 kinds = [v[head.index("Kind")] for v in vals]
-assert kinds.count("Comment") == 4 and kinds.count("Coding memo") == 1 and kinds.count("Note") == 1
+assert kinds.count("Comment") == 5 and kinds.count("Coding memo") == 1 and kinds.count("Note") == 0  # (a note: a comment)
 dur = cm.duration_of(app.active_doc)
 assert len({v[head.index("Block")] for v in vals}) == len(cm.blocks(dur, 1))  # every block, also empty ones
 print(f"    {res['rows']} rows, {res['frames']} frames")
@@ -155,13 +155,13 @@ print("[6] the comment report (Word)")
 import zipfile
 win, st = app._comment_report_dialog()
 assert set(st["filters"]) >= {"Day", "Group"} and set(st["filters"]["Group"]) == {"Group 1", "Group 2"}
-st["include"]["memo"].set(True); st["include"]["note"].set(True)
+st["include"]["memo"].set(True)
 docx_out = out.with_name("report.docx")
 res3 = st["go"](target=docx_out, wait=True, open_after=False)
 assert docx_out.exists() and res3["sessions"] == 1 and res3["entries"] == 6, res3
 assert docx_out.with_suffix(".xlsx").exists()
 xml = zipfile.ZipFile(docx_out).read("word/document.xml").decode("utf-8")
-assert ">1</w:t>" in xml and "coding memo" in xml and "note" in xml and "Comment 1" not in xml  # titles: just the number
+assert ">1</w:t>" in xml and "coding memo" in xml and "check the word" in xml and "Comment 1" not in xml  # titles: just the number
 if shutil.which("ffmpeg"):
     assert res3["frames"] > 0 and any(n.startswith("word/media/") for n in zipfile.ZipFile(docx_out).namelist())
 assert "Comment report: 6 entries" in app.lbl_status.cget("text")

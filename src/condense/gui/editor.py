@@ -658,7 +658,7 @@ class EditorMixin:
         for si in group:
             seg = rsegs[si]
             words = seg.get("words") or ()
-            parts.append((si, seg.get("speaker"), si in cut_set, doc.segments[si].get("note"),
+            parts.append((si, seg.get("speaker"), si in cut_set, getattr(doc, "_notes_now", {}).get(si),
                           None if words else seg.get("text"),
                           hash(tuple((w.get("word"), w.get("start"), w.get("end"), w.get("probability", w.get("prob")))
                                      for w in words))))
@@ -712,7 +712,7 @@ class EditorMixin:
             else:
                 rput((" " if out.col > 0 else "") + (seg["text"] or "…"), *(("HIGH", "CUT") if si in cut_set else ("HIGH",)))
             ranges[si] = (l0 - 1, c0s, out.line - 1, out.col)
-            note = doc.segments[si].get("note")
+            note = getattr(doc, "_notes_now", {}).get(si)
             if note:
                 rput(f"  ✎ {note}", "NOTE")
         rput("\n")
@@ -761,11 +761,12 @@ class EditorMixin:
                 if show == "Not checked":
                     return not doc.segments[i].get("checked") and i not in cut_set
                 if show == "With notes":
-                    return bool(doc.segments[i].get("note"))
+                    return i in notes_now
                 if show.startswith("In "):
                     return i in in_episode
                 return i in cut_set
             in_episode = set()
+            notes_now = doc.segment_notes()
             if show.startswith("In "):
                 for ep in doc.episodes:
                     if ep["type"] == show[3:]:
@@ -790,6 +791,7 @@ class EditorMixin:
             old_cache = {}
         new_cache: Dict = {}
         render_opts = (high_t, med_t, poor_t, show_pct)
+        doc._notes_now = doc.segment_notes()  # (once per drawing: the notes are comments on the segments' words)
         for group in groups:
             first, last = rsegs[group[0]], rsegs[group[-1]]
             gstart = float(doc.segments[group[0]].get("start", 0.0))
@@ -978,7 +980,7 @@ class EditorMixin:
         self.edit_text.insert("1.0", text)
         self.edit_text.edit_reset()
         self.var_seg_speaker.set(speaker)
-        self.edit_note_original = seg.get("note") or ""
+        self.edit_note_original = doc.segment_note(seg_idx)
         self.var_seg_note.set(self.edit_note_original)
         self._show_note_row(bool(self.edit_note_original))
         self._refresh_speaker_chips()

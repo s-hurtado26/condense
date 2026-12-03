@@ -24,7 +24,7 @@ def setup(tmp_path):
     w9 = doc.segments[9]["words"]
     cod.add_coding(doc, making, w9[0]["start"], w9[-1]["end"], w9[0]["wid"], w9[-1]["wid"], memo="the raft")
     cod.add_coding(doc, making, w9[0]["start"], w9[-1]["end"] + 1, memo="")  # no memo: not commentary
-    doc.segments[20]["note"] = "- check this word"
+    doc.set_segment_note(20, "- check this word")
     doc.save()
     return doc, cb, (k1, k2, k3)
 
@@ -51,14 +51,14 @@ def test_blocks_and_rows(tmp_path):
         if r["kind"]:
             assert r["block_start"] <= r["start"] < r["block_end"] or r["block"] == len(bl) - 1  # … each item where it starts
     kinds = [r["kind"] for r in rows if r["kind"]]
-    assert kinds.count("Comment") == 3 and kinds.count("Coding memo") == 1 and kinds.count("Note") == 1
+    assert kinds.count("Comment") == 4 and kinds.count("Coding memo") == 1 and kinds.count("Note") == 0  # (note: a comment)
     memo = next(r for r in rows if r["kind"] == "Coding memo")
     assert memo["code"] == "Making" and memo["text"] == "the raft" and memo["passage"]
     by_time = next(r for r in rows if r["text"] == "=everyone at the table")
     assert by_time["passage"] == "" and by_time["start"] == 70.0 and by_time["end"] == 110.0 and by_time["block"] == 1
     assert all(r["first"] for r in rows if not r["kind"])             # an empty block: one row
-    only_notes = cm.table(doc, 5, cb, include=("note",))
-    assert [r["kind"] for r in only_notes if r["kind"]] == ["Note"]
+    note = next(r for r in rows if r["text"] == "- check this word")  # a segment's note: a comment on its words
+    assert note["kind"] == "Comment" and note["passage"]
 
 
 def test_xlsx_and_csv(tmp_path):

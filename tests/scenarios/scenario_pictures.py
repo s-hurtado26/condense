@@ -199,4 +199,30 @@ with zipfile.ZipFile(W / "G2_codes.docx") as z:
     body = z.read("word/document.xml").decode()
 assert "Codes: " in body and "Building" in body and "Tools in use" in body
 ok("the Word export lists each picture's codes")
+
+print("[8] + Add ▾ on the timeline; episodes coded like pictures (their codes follow them)")
+app._render_doc(TD.load(d.path))
+app.cdt["in"], app.cdt["out"] = 10.0, 18.0
+labels = [it[0] if it[0] != "cascade" else it[1] for it in app._add_to_timeline_items()]
+assert labels[0] == "Comment on 0:00:10–0:00:18…" and "Code 0:00:10–0:00:18 with" in labels, labels
+assert "Episode over 0:00:10–0:00:18…" in labels and "Picture over 0:00:10–0:00:18" in labels, labels
+code_items = next(it[2] for it in app._add_to_timeline_items() if it[0] == "cascade")
+next(cmd for name, cmd in code_items if name.strip() == "Tools in use")()
+assert any(c["code"] == k_tool and (c["start"], c["end"]) == (10.0, 18.0) for c in TD.load(d.path).data["codings"])
+app.cdt["in"] = app.cdt["out"] = None
+ok("+ Add ▾ offers a comment, a code, an episode and a picture for the marked range; coding it from there")
+doc = app.active_doc
+eid = doc.add_episode("Phase", "Building", 30.0, 45.0)
+app._cd_commit("(test) episode")
+kid = app._code_episode(eid, k_build)
+assert kid and app._code_episode(eid, k_build) == kid  # once
+c = cod.get_coding(app.active_doc, kid)
+assert (c["start"], c["end"]) == (30.0, 45.0) and c["episode"] == eid and c["kind"] == "time"
+app.active_doc.update_episode(eid, start=28.0, end=50.0)
+assert [(c["start"], c["end"]) for c in app.active_doc.episode_codes(eid)] == [(28.0, 50.0)]
+assert app._uncode_episode(eid, k_build) and not app.active_doc.episode_codes(eid)
+app._code_episode(eid, k_build)
+app.active_doc.remove_episode(eid)
+assert not [c for c in app.active_doc.data["codings"] if c.get("episode") == eid]
+ok("an episode coded: a time coding over it that follows its new times and goes when it is removed")
 print("\nALL TESTS PASSED")

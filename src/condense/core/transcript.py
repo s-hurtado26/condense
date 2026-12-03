@@ -1,5 +1,6 @@
 """The master record of one transcript (<name>.transcript.json)."""
 import json
+import uuid
 import math
 import os
 import platform
@@ -59,6 +60,7 @@ class TranscriptDocument:
         self.data = data
         if isinstance(data.get("whisper_result"), dict):
             self.ensure_word_ids()
+            self._notes_to_comments()
 
     # ----- construction / IO -----
     @classmethod
@@ -636,9 +638,34 @@ class TranscriptDocument:
             if e["id"] == ep_id:
                 e.update({k: v for k, v in fields.items() if k in ("type", "label", "start", "end", "approx", "note", "source")})
                 self._set_episodes(eps)
+                if "start" in fields or "end" in fields:  # its codes follow it
+                    for c in self.data.get("codings") or []:
+                        if c.get("episode") == ep_id:
+                            c["start"], c["end"] = round(float(e["start"]), 3), round(float(e["end"]), 3)
                 self.log_edit("update_episode", id=ep_id, **{k: v for k, v in fields.items() if k != "source"})
                 return True
         return False
+
+    def episode_codes(self, ep_id: str) -> List[Dict]:
+        """The codings of an episode: time codings over it, moving and going with it (like a picture's)."""
+        return [c for c in self.data.get("codings") or [] if c.get("episode") == ep_id]
+
+    def code_episode(self, ep_id: str, code: str) -> Optional[str]:
+        from condense.core import coding as cod
+        e = self.get_episode(ep_id)
+        if e is None:
+            return None
+        for c in self.episode_codes(ep_id):
+            if c["code"] == code:
+                return c["id"]
+        kid = cod.add_coding(self, code, e["start"], e["end"], memo=f"▶ {e['type']} {e.get('label') or ''}".strip())
+        cod.get_coding(self, kid)["episode"] = ep_id
+        return kid
+
+    def uncode_episode(self, ep_id: str, code: str) -> bool:
+        from condense.core import coding as cod
+        hit = [c["id"] for c in self.episode_codes(ep_id) if c["code"] == code]
+        return any([cod.remove_coding(self, k) for k in hit])
 
     def remove_episode(self, ep_id: str) -> bool:
         eps = self.episodes
@@ -646,6 +673,8 @@ class TranscriptDocument:
         if len(keep) == len(eps):
             return False
         self._set_episodes(keep)
+        if any(c.get("episode") == ep_id for c in self.data.get("codings") or []):  # and its codes
+            self.data["codings"] = [c for c in self.data.get("codings") or [] if c.get("episode") != ep_id]
         self.log_edit("remove_episode", id=ep_id)
         return True
 
@@ -791,18 +820,80 @@ class TranscriptDocument:
         self.log_edit("merge_segments", segment=index, merged_speaker=b.get("speaker"))
         return True
 
+    # ----- notes on a segment: comments on its words (segment notes were retired in 0.38) -----
+    def _notes_to_comments(self) -> int:
+        """Segment notes of older files become comments on their segment's words ("segment": True), as Condense
+        handles them now; saved with the next change. Returns how many."""
+        n = 0
+        for i, seg in enumerate(self.segments):
+            note = seg.pop("note", None)
+            if note:
+                self._put_segment_comment(i, str(note))
+                n += 1
+        return n
+
+    def _segment_comment(self, index: int, pos: Optional[Dict] = None) -> Optional[Dict]:
+        words = [w for w in self.segments[index].get("words") or [] if w.get("wid")]
+        first = words[0]["wid"] if words else None
+        for c in self.data.get("codings") or []:
+            if c.get("segment") and c.get("code") == "_comment":
+                if first is not None and c.get("start_wid") == first:
+                    return c
+                if first is None and c.get("kind") == "time" and \
+                        abs(float(c["start"]) - float(self.segments[index].get("start", 0.0))) < 1e-3:
+                    return c
+        return None
+
+    def _put_segment_comment(self, index: int, text: str) -> None:
+        seg = self.segments[index]
+        words = [w for w in seg.get("words") or [] if w.get("wid")]
+        c = {"id": "k" + uuid.uuid4().hex[:10], "code": "_comment", "memo": text, "segment": True, "created": now_iso(),
+             "start": round(float(words[0]["start"] if words else seg.get("start", 0.0)), 3),
+             "end": round(float(words[-1]["end"] if words else seg.get("end", 0.0)), 3)}
+        if words:
+            c["start_wid"], c["end_wid"] = words[0]["wid"], words[-1]["wid"]
+        else:
+            c["kind"] = "time"
+        self.data.setdefault("codings", []).append(c)
+
+    def segment_notes(self) -> Dict[int, str]:
+        """{segment index: its note} — the comments made on whole segments (the ✎ box under a segment)."""
+        out: Dict[int, str] = {}
+        cs = [c for c in self.data.get("codings") or [] if c.get("segment") and c.get("code") == "_comment" and c.get("memo")]
+        if not cs:
+            return out
+        pos = self.word_positions()
+        starts = [float(s.get("start", 0.0)) for s in self.segments]
+        for c in cs:
+            p = pos.get(c.get("start_wid")) if c.get("start_wid") else None
+            if p is not None:
+                out[p[0]] = c["memo"]
+            elif c.get("kind") == "time":
+                i = next((k for k, s0 in enumerate(starts) if abs(s0 - float(c["start"])) < 1e-3), None)
+                if i is not None:
+                    out[i] = c["memo"]
+        return out
+
+    def segment_note(self, index: int) -> str:
+        if not (0 <= index < len(self.segments)):
+            return ""
+        c = self._segment_comment(index)
+        return (c or {}).get("memo") or ""
+
     def set_segment_note(self, index: int, note: str) -> bool:
-        """A researcher's note on a segment (shown with ✎, exported as [Note: …] in TXT and paragraphs)."""
+        """A note on a segment: a comment on its words (shown with ✎, exported as [Note: …] in TXT and paragraphs)."""
         if not (0 <= index < len(self.segments)):
             return False
         note = " ".join(str(note or "").split())
-        seg = self.segments[index]
-        if note == (seg.get("note") or ""):
+        c = self._segment_comment(index)
+        if note == ((c or {}).get("memo") or ""):
             return False
-        if note:
-            seg["note"] = note
+        if c is not None and note:
+            c["memo"] = note
+        elif c is not None:
+            self.data["codings"] = [x for x in self.data.get("codings") or [] if x is not c]
         else:
-            seg.pop("note", None)
+            self._put_segment_comment(index, note)
         self.log_edit("note", segment=index + 1, note=note)
         return True
 
@@ -827,6 +918,7 @@ class TranscriptDocument:
         cuts = self.cuts if cuts is None else cuts
         source = self.segments if segments is None else segments
         bounds = eplib.boundaries(self.episodes) if segments is None else []
+        notes = self.segment_notes() if segments is None else {k: x["note"] for k, x in enumerate(source) if x.get("note")}
         out: List[Dict] = []
         for i, seg in enumerate(source):
             text = (seg.get("text") or "").strip()
@@ -849,8 +941,8 @@ class TranscriptDocument:
             else:
                 out.append({"speaker": spk, "start": start, "end": float(seg.get("end", 0.0)), "text": text, "segments": [i],
                             "cut": is_cut, "notes": []})
-            if seg.get("note"):
-                out[-1]["notes"].append(seg["note"])
+            if notes.get(i):
+                out[-1]["notes"].append(notes[i])
         return out
 
     # ----- exports -----
@@ -862,7 +954,15 @@ class TranscriptDocument:
 
     def export_all(self) -> Dict[str, Path]:
         """All exports on the original recording's timeline (cut parts left out)."""
-        return self._write_exports(self.kept_segments(), self.export_paths(), self.base_name, self.paragraphs())
+        return self._write_exports(self.export_segments(), self.export_paths(), self.base_name, self.paragraphs())
+
+    def export_segments(self) -> List[Dict]:
+        """The kept segments for writing files: copies, with each one's note ("note") from its segment comment."""
+        notes = self.segment_notes()
+        if not notes:
+            return self.kept_segments()
+        index = {id(s): i for i, s in enumerate(self.segments)}
+        return [dict(s, note=notes[index[id(s)]]) if notes.get(index[id(s)]) else s for s in self.kept_segments()]
 
     def _episode_cuts(self, ep: Dict) -> List:
         """Everything outside the episode, plus what is cut inside it."""

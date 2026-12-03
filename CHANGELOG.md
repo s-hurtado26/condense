@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.38.0 — 2026-12-03
+
+Timeline items, tidied (feature review, item 1):
+- **+ Add ▾ on the timeline:** a comment, a code (any of the codebook), an episode, a picture or photos — on what is
+  selected, the range marked on the timeline, or the playhead. One place for everything you put on the timeline.
+- **Episodes can be coded**, like pictures: right-click an episode on the timeline ▸ *Code the episode … with*. It is a
+  coding over the episode, counted wherever codings count; it follows the episode when its times change and goes when
+  it is removed.
+- **Segment notes are comments now.** A note on a segment (the ✎ box under it) is a comment on that segment's words:
+  it shows in Code mode with the other comments, in the comment report and the commentary, and still as [Note: …] in
+  the TXT and paragraph exports. Notes in older transcripts become comments when they are opened (nothing is lost).
+  The reports no longer have a separate *segment notes* box.
+
 ## 0.37.2 — 2026-12-03
 
 Tidying (from the feature review):
