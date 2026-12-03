@@ -772,9 +772,7 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         a None command is a separator."""
         names = lambda: self._names_dialog(self._project_dir()) if self._project_dir() else self._project_start_dialog()
         return [
-            ("Report… (comments, codes, pictures, episodes — Word or spreadsheet)", "Report…", self._report_dialog),
-            ("Codes workbook… (every coded passage, counts per transcript/Group/Day, co-occurrence — .xlsx)", "Codes Workbook…",
-             self._retrieval_window),
+            ("Report… (comments, codes, pictures, episodes, the codes workbook — Word or spreadsheet)", "Report…", self._report_dialog),
             ("-", "-", None),
             ("Video… (for MAXQDA, with subtitles, trimmed, episode clips)", "Video…", self._video_export_dialog),
             ("-", "-", None),

@@ -1126,12 +1126,17 @@ def main():
     pump(app, 0.2)
     assert n_cell == rv["ov"]["counts"][hit][key0], (n_cell, rv["ov"]["counts"][hit], key0, rv["column"] if "column" in rv else None)
     assert rv["tree"].winfo_ismapped(), "the table is not back after a click on a count"
-    wb_out = rv["workbook"](str(WORK / "codes.xlsx"))
-    assert wb_out.exists()
+    rp = rv["to_report"]()
+    pump(app, 0.3)
+    shot(app, "report-codes-workbook", rp["win"])
+    res_wb = rp["go"](target=WORK / "codes.xlsx", wait=True, open_after=False)
+    assert (WORK / "codes.xlsx").exists() and res_wb["rows"] == n_cell, res_wb
+    rp["win"].destroy()
     rv["win"].destroy()
     pump(app, 0.2)
     assert len(toplevels(app)) == len(before)
-    ok(f"coded passages: {len(rv['rows'])} in a table, the overview by transcript, a count opens its passages, the workbook")
+    ok(f"coded passages: {len(rv['rows'])} in a table, the overview by transcript, a count opens its passages, "
+       f"Report… as the codes workbook of what is shown")
     # naming recordings by a pattern: the preview, and (if the demo study has recordings to rename) rename + undo
     w_r, rst = app._rename_dialog()
     n_r = rst["preview"](wait=True)

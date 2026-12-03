@@ -114,19 +114,22 @@ ok("unchanged transcripts from memory; the changed one read again")
 
 print("[4] the workbook: Passages, Overview, Co-occurrence, Codebook")
 from openpyxl import load_workbook
-out = rt.write_workbook(study / "codes.xlsx", again, cb, codes, "Group", ["Day", "Group"])
+out = rt.write_workbook(study / "codes.xlsx", again, cb, codes, ["Day", "Group"], {"Robin": "P1"})
 wb = load_workbook(out)
-assert wb.sheetnames == ["Passages", "Overview", "Co-occurrence", "Codebook"]
+assert wb.sheetnames == ["Passages", "Counts by transcript", "Counts by Day", "Counts by Group", "Co-occurrence", "Codebook"], wb.sheetnames
 p = list(wb["Passages"].values)
 assert p[0][:5] == ("Code", "Day", "Group", "Transcript", "Start") and len(p) == 11
 assert ("Building", "Day 1", "Group 1", "11", "0:00:02") == p[1][:5] or any(r[:5] == ("Building", "Day 1", "Group 1", "11", "0:00:02") for r in p)
-o = list(wb["Overview"].values)
+assert "Robin" not in str(p) and "P1" in str(p)  # pseudonyms
+o = list(wb["Counts by Group"].values)
 assert o[0] == ("Code", "Group 1", "Group 2", "Total", "Minutes") and o[1][:4] == ("Building", 3, 1, 4) and o[-1][0] == "Total"
 c = list(wb["Co-occurrence"].values)
 assert c[1][0] == "Building" and c[1][1] == "—" and c[1][3] == 1
 assert [r[0] for r in list(wb["Codebook"].values)[1:]] == ["Building", "Floating", "Online risk", "Never used"]
+d = list(wb["Counts by Day"].values)
+assert d[0][:3] == ("Code", "Day 1", "Day 2") and d[1][:3] == ("Building", 4, 0) and d[2][:3] == ("Floating", 2, 1), d
 assert rt._safe("=SUM(A1)") == "'=SUM(A1)"
-ok("four sheets; a row per passage with Day and Group; counts and totals; formulas kept as text")
+ok("a row per passage with Day and Group (pseudonyms); counts by transcript, Day and Group; co-occurrence; codebook")
 
 print("[5] the window: the project's passages, filters, sort, a click on a count, Play / Go there / the memo")
 holder = {}
@@ -167,11 +170,24 @@ started = []
 app._player_start = lambda pos, dur=None: started.append((pos, dur))
 assert win["play"](r) == r["id"] and started == [(100.0, 4.0)]
 ok("▶ Play plays the passage")
+rp = win["to_report"]()
+assert rp["layout"].get() == "workbook" and [c for c, v in rp["codes"].items() if v.get()] == [c_risk]
+assert rp["scope"].get() == "project" and rp["only"] is not None
 target = study / "from_window.xlsx"
-assert win["workbook"](str(target)) == target and target.exists()
-assert len(list(load_workbook(target)["Passages"].values)) == 2  # (the column chosen: one passage)
-ok("the workbook of what is shown")
+res = rp["go"](target=target, wait=True, open_after=False)
+assert res["rows"] == 1 and len(list(load_workbook(target)["Passages"].values)) == 2  # (the column chosen: one passage)
+rp["only_var"].set(False)
+assert rp["go"](target=target, wait=True, open_after=False)["rows"] == 3  # Online risk in all the transcripts
+ok("Report… from the window: Export ▾ ▸ Report…, as a codes workbook of these codes, only what is shown (or all)")
 labels = [it[1] for it in app._export_items() if it[2]]
-assert "Codes Workbook…" in labels
-ok("Export ▾ ▸ Codes Workbook…")
+assert labels.count("Report…") == 1 and not any("orkbook" in x for x in labels)
+rp2 = app._report_dialog()
+rp2["layout"].set("workbook")
+for cid, v in rp2["codes"].items():
+    v.set(cid == c_build)
+rp2["scope"].set("project")
+rp2["subcodes"].set(True)
+res2 = rp2["go"](target=study / "from_export.xlsx", wait=True, open_after=False)
+assert res2["rows"] == 7, res2  # Building (4) with its subcode Floating (3)
+ok("Export ▾ ▸ Report… ▸ Codes workbook: the same workbook, from where every export is")
 print("ALL OK")

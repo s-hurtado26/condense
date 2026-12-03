@@ -4,7 +4,8 @@ where (Day, Group, the transcript, the time, the section, the episode). The row 
 (the memo can be changed), ▶ Play it, Go there in its transcript.
 
 The Overview: how often each code is used per transcript, Group or Day (and how many minutes), and which codes
-overlap; a click on a number lists those passages. Both as a workbook (.xlsx) for writing up.
+overlap; a click on a number lists those passages. Report… there is Export ▾ ▸ Report… with these codes and
+transcripts (the codes workbook, or a code report in Word): exports are written in one place.
 """
 from typing import Sequence
 
@@ -68,8 +69,9 @@ class RetrievalMixin:
         self._label(frow, "  by", font="small", bg=bg).pack(side=tk.LEFT)
         for key in ["transcript"] + list(levels):
             self._radio(frow, "Transcript" if key == "transcript" else key, st["by"], key).pack(side=tk.LEFT, padx=(4, 0))
-        self._tool(frow, "Workbook (.xlsx)…", lambda: workbook()).pack(side=tk.RIGHT)
-        self._tool(frow, "Report (Word)…", lambda: to_report()).pack(side=tk.RIGHT, padx=4)
+        self._tool(frow, "Report…", lambda: to_report(),
+                   tip="Export ▾ ▸ Report… with these codes and transcripts: the codes workbook (passages, counts, "
+                       "co-occurrence) or a code report in Word").pack(side=tk.RIGHT)
         self._tool(frow, "↻ Read again", lambda: load(), tip="Read the transcripts ticked above again").pack(side=tk.RIGHT, padx=4)
         st["count"] = self._label(win, "", font="small", fg=T["fg_secondary"], bg=bg, anchor="w")
         st["count"].pack(fill=tk.X)
@@ -260,36 +262,18 @@ class RetrievalMixin:
             st["sort"] = (k, not rev if key == k else False)
             show()
 
-        def workbook(target: Optional[str] = None):
-            if not st["rows"]:
-                load()
-            if target is None:
-                target = filedialog.asksaveasfilename(parent=win, title="Codes workbook", initialdir=str(project or Path.home()),
-                                                      initialfile=f"{(project.name if project else 'codes')}_codes.xlsx",
-                                                      defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")])
-                if not target:
-                    return None
-            codes = chosen_codes()
-            rows = rt.filter_rows(st["rows"], codes, st["text"].get(), st["speaker"].get(), st["column"])
-            path = rt.write_workbook(Path(target), rows, cb, codes, st["by"].get(), levels)
-            st["count"].config(text=f"Wrote {Path(path).name}: {len(rows)} passages, the overview, co-occurrence and the codebook.")
-            return path
+        def to_report(layout: str = "workbook"):
+            """Export ▾ ▸ Report…, opened with the codes, transcripts and filters chosen here."""
+            text, speaker, column = st["text"].get(), st["speaker"].get(), st["column"]
+            narrowed = [x for x in (f"containing “{text.strip()}”" if text.strip() else "",
+                                    f"speaker “{speaker.strip()}”" if speaker.strip() else "",
+                                    f"in {column[1] if column[0] != 'transcript' else 'one transcript'}" if column else "") if x]
+            only = (lambda rows: rt.filter_rows(rows, None, text, speaker, column), ", ".join(narrowed)) if narrowed else None
+            preset = {"layout": layout, "codes": chosen_codes(), "scope": st["scope"].get(),
+                      "filters": {lv: {val: var.get() for val, var in vals.items()} for lv, vals in st["filters"].items()},
+                      "only": only}
+            return self._report_dialog(preset)
 
-        def to_report():
-            rp = self._report_dialog()
-            if rp is None:
-                return None
-            for cid, v in rp["codes"].items():
-                v.set(cid in set(chosen_codes()))
-            rp["include"]["coding"].set(True)
-            rp["subcodes"].set(False)  # (chosen_codes has them already, if wanted)
-            rp["layout"].set("code")
-            return rp
-
-        code_list.bind("<<ListboxSelect>>", lambda e: (st.update(picked=[]), st["column"] and st.update(column=None),
-                                                        show() if st["rows"] else None))
-        for var in (st["text"], st["speaker"], st["subcodes"]):
-            var.trace_add("write", lambda *a: show() if st["rows"] else None)
         tree.bind("<<TreeviewSelect>>", choose)
         tree.bind("<Double-Button-1>", lambda e: go_there())
         ovt.bind("<Button-1>", ov_click)
@@ -304,7 +288,7 @@ class RetrievalMixin:
 
         pick_codes(codes)
         st.update(load=load, show=show, open_cell=open_cell, play=play, go_there=go_there, save_memo=save_memo,
-                  sort_by=sort_by, workbook=workbook, pick_codes=pick_codes, chosen_codes=chosen_codes, choose=choose)
+                  sort_by=sort_by, to_report=to_report, pick_codes=pick_codes, chosen_codes=chosen_codes, choose=choose)
         load()
         self._retrieval_win = st
         return st

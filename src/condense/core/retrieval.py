@@ -188,31 +188,43 @@ def hms(t: float) -> str:
     return f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}"
 
 
-def write_workbook(path: Path, rows: Sequence[Dict], cb, codes: Sequence[str], by: str = "transcript",
-                   level_names: Sequence[str] = ()) -> Path:
-    """The codes workbook (.xlsx): Passages (one row each), Overview (code × column: counts, and minutes), Co-occurrence
-    (code × code), Codebook (names, definitions, counts)."""
+def pseudonymised(rows: Sequence[Dict], repl: Dict[str, str]) -> List[Dict]:
+    """The rows with the project's pseudonyms in the speakers, the passage, the memo and the transcript's name."""
+    if not repl:
+        return list(rows)
+    from condense.core.comment_report import _replace_names
+    return [dict(r, **{k: _replace_names(r[k], repl) for k in ("speakers", "passage", "memo", "name", "episode")})
+            for r in rows]
+
+
+def write_workbook(path: Path, rows: Sequence[Dict], cb, codes: Sequence[str], level_names: Sequence[str] = (),
+                   repl: Optional[Dict[str, str]] = None) -> Path:
+    """The codes workbook (.xlsx): Passages (one row each); Counts by transcript and by each level (Day, Group …: code ×
+    column, the total and the minutes); Co-occurrence (code × code); Codebook (names, definitions, counts)."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
+    rows = pseudonymised(rows, repl or {})
     name = {c["id"]: c["name"] for _d, c in cb.ordered()} if cb is not None else {}
     wb = Workbook()
     ws = wb.active
     ws.title = "Passages"
-    head = ["Code"] + list(level_names) + ["Transcript", "Start", "End", "Seconds", "Speakers", "Section", "Episode",
-                                            "Passage", "Memo"]
-    ws.append(head)
+    ws.append(["Code"] + list(level_names) + ["Transcript", "Start", "End", "Seconds", "Speakers", "Section", "Episode",
+                                              "Passage", "Memo"])
     for r in rows:
         lv = dict(r["levels"])
         ws.append([name.get(r["code"], r["code"])] + [lv.get(n, "") for n in level_names]
                   + [r["name"], hms(r["start"]), hms(r["end"]), round(r["end"] - r["start"], 1), r["speakers"],
                      r["section"], r["episode"], _safe(r["passage"]), _safe(r["memo"])])
-    ov = overview(rows, codes, by)
-    w2 = wb.create_sheet("Overview")
-    w2.append(["Code"] + [h for _k, h in ov["columns"]] + ["Total", "Minutes"])
-    for c in codes:
-        w2.append([name.get(c, c)] + [ov["counts"][c].get(k, 0) for k, _h in ov["columns"]]
-                  + [ov["totals"][c], round(sum(ov["seconds"][c].values()) / 60, 1)])
-    w2.append(["Total"] + [ov["col_totals"][k] for k, _h in ov["columns"]] + [sum(ov["totals"].values()), ""])
+    totals: Dict[str, int] = {}
+    for by in ["transcript"] + list(level_names):
+        ov = overview(rows, codes, by)
+        totals = ov["totals"]
+        w2 = wb.create_sheet(f"Counts by {by}"[:31])
+        w2.append(["Code"] + [h for _k, h in ov["columns"]] + ["Total", "Minutes"])
+        for c in codes:
+            w2.append([name.get(c, c)] + [ov["counts"][c].get(k, 0) for k, _h in ov["columns"]]
+                      + [ov["totals"][c], round(sum(ov["seconds"][c].values()) / 60, 1)])
+        w2.append(["Total"] + [ov["col_totals"][k] for k, _h in ov["columns"]] + [sum(ov["totals"].values()), ""])
     co = cooccurrence(rows, codes)
     w3 = wb.create_sheet("Co-occurrence")
     w3.append([""] + [name.get(c, c) for c in codes])
@@ -221,8 +233,9 @@ def write_workbook(path: Path, rows: Sequence[Dict], cb, codes: Sequence[str], b
     w4 = wb.create_sheet("Codebook")
     w4.append(["Code", "Parent", "Definition", "Use when", "Not when", "Codings"])
     for _d, c in (cb.ordered() if cb is not None else []):
-        w4.append([c["name"], name.get(c.get("parent"), ""), c.get("definition", ""), c.get("use_when", ""),
-                   c.get("not_when", ""), ov["totals"].get(c["id"], sum(1 for r in rows if r["code"] == c["id"]))])
+        if c["id"] in totals:
+            w4.append([c["name"], name.get(c.get("parent"), ""), c.get("definition", ""), c.get("use_when", ""),
+                       c.get("not_when", ""), totals[c["id"]]])
     for sheet in wb.worksheets:
         for cell in sheet[1]:
             cell.font = Font(bold=True)

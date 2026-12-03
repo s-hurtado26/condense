@@ -12,8 +12,10 @@ or right-click a code ▸ *Its passages across the project…*):
   (or double-click) opens its transcript at it with the coding chosen.
 - **Overview:** how often each code is used per transcript, Group or Day, the total and the minutes, and the codes it
   most often overlaps; click a number to list those passages.
-- **Codes workbook** (.xlsx, also in *Export ▾*): Passages, Overview, Co-occurrence (code × code) and Codebook (with
-  each code's count) — of what is shown. *Report (Word)…* opens the report as a code report of these codes.
+- **Codes workbook:** a new layout of *Export ▾ ▸ Report…* (where every export is): every coded passage (with
+  pseudonyms, if set), the counts by transcript and by Day, Group …, co-occurrence (code × code) and the codebook with
+  each code's count. *Report…* in Coded passages opens it with the codes, transcripts and filters chosen there (only
+  the passages shown, or all of them); switch it to *By code* for a code report in Word.
 - Opening it again reads only the transcripts that changed.
 
 ## 0.38.2 — 2026-12-03
