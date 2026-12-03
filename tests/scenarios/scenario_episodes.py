@@ -474,3 +474,26 @@ app.preview_text._binds["<Key-m>"](None)
 assert len(TD.load(doc.path).segments) == n0
 assert "<Key-i>" in app.preview_text._binds and "<Key-I>" in app.preview_text._binds
 ok("S splits before the selected word, M merges with the next, I inserts")
+
+print("[N] the project panel: an iPad recording beside the session — right-click: Add to the Session's Timeline")
+ipad = g1 / "iPad Screen Recordings" / "ScreenRecording_08-10-2026 10-10-31_1.MP4"
+ff("-ss", "60", "-t", "40", "-i", str(session), "-f", "lavfi", "-i", "testsrc2=size=120x160:rate=10:duration=40",
+   "-map", "1:v", "-map", "0:a", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(ipad))
+app._refresh_project_panel(background=False)
+it = next(v for v in app.pp_items.values() if v.get("media") and v["media"].name == ipad.name)
+assert it["role"] == "other" and app._pp_status(it) == ("not transcribed", "todo")
+ses = app._pp_session_of(it)
+assert ses is not None and Path(ses["transcript"]).name == "G1D1_session.transcript.json", ses and ses.get("transcript")
+assert app._pp_on_session(it) is None
+assert app._pp_add_to_session([it], wait=True) == [str(ipad)]
+v = app.active_doc.videos()
+assert app.active_doc.base_name == "G1D1_session" and len(v) == 1 and v[0]["method"] == "matched by sound", v
+assert abs(v[0]["pieces"][0][0] - 60.0) < 0.2, v[0]["pieces"]
+it = next(v for v in app.pp_items.values() if v.get("media") and v["media"].name == ipad.name)
+assert app._pp_on_session(it) is not None and app._pp_status(it) == ("▣ on the session's timeline", "done"), app._pp_status(it)
+assert app._pp_add_to_session([it], wait=True) == []      # already there: not added twice
+assert app._pp_remove_from_session(it) and not app.active_doc.videos()
+app._refresh_project_panel(background=False)
+it = next(v for v in app.pp_items.values() if v.get("media") and v["media"].name == ipad.name)
+assert app._pp_on_session(it) is None
+ok("found the group's session, lined up by sound at 1:00, marked on the session's timeline; not twice; removed")

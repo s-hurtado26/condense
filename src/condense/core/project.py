@@ -320,7 +320,15 @@ def overview_row(path: Path) -> Dict:
         "codings": len(doc.data.get("codings") or []),
         "codes": dict(Counter(c.get("code") for c in doc.data.get("codings") or [] if c.get("code"))),
         "episode_clip": bool((doc.data.get("provenance") or {}).get("episode_of")),
+        "videos": [_resolved(doc.video_file(v)) for v in doc.videos() if doc.video_file(v) is not None],
     }
+
+
+def _resolved(p: Path) -> str:
+    try:
+        return str(Path(p).resolve())
+    except OSError:
+        return str(p)
 
 
 class RowCache:
