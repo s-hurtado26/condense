@@ -84,10 +84,22 @@ def collect(sessions: Sequence[Dict], project: Optional[Path] = None, cache: Opt
                 except Exception:  # noqa: BLE001
                     secs = []
             rows = _rows_of(doc, path, s.get("levels") or [], s.get("type") or "", secs)
+            link = (doc.data.get("linked_session") or {}).get("transcript")
+            for r in rows:
+                r["copy_of"] = _key(link) if link else None
             if cache is not None and live is None:
                 cache.put(path, rows)
         out.extend(rows)
-    return out
+    # an episode's own transcript (kept in step with its session) is left out when its session is here too
+    chosen = {_key(s.get("path") or s["doc"].path) for s in sessions}
+    return [r for r in out if not r.get("copy_of") or r["copy_of"] not in chosen]
+
+
+def _key(path) -> str:
+    try:
+        return str(Path(path).resolve())
+    except OSError:
+        return str(path)
 
 
 def with_subcodes(cb, ids: Iterable[str]) -> List[str]:

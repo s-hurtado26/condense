@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.40.0 — 2026-12-03
+
+**An episode with a video of its own has a transcript of its own, kept in step with the session** — one rule for the
+three ways that happens:
+- **A video from another device as an episode** (a phone filming an interview): *Make it an episode…* on the video
+  (in *Videos & clips*, or ⋯ above its picture) opens the Episodes dialog with the stretch it shows; on the timeline,
+  right-click an episode ▸ *Its own video*. Its transcript is written next to the video (in the folder named like
+  it, as when a video is transcribed), on **that video's clock** — as it is synced, drift included — so its subtitles
+  and exports fit the phone's video.
+- **If that video was transcribed on its own already**, Condense asks: use its text in the session for the episode
+  (undo in the session), or write the session's text into it (a backup is kept).
+- **An episode exported as a clip** (*Export clip…*) is linked too: its transcript no longer stays as it was when
+  exported.
+- From then on, **corrections in the session go into the episode's transcript** — text, speakers, checked marks,
+  codings and comments, cut parts — and its TXT, SRT … are written again, so the interview's transcript can be
+  exported on its own. Synced again or nudged, its times follow. Changed on its own, it is not overwritten (*Videos &
+  clips* says so: *Write this transcript into it*).
+- *Open its transcript* — on the video, on the episode (right-click on the timeline) and in *Videos & clips*.
+- Coded passages, counts and reports don't count an episode's transcript twice when its session is chosen too.
+
 ## 0.39.0 — 2026-12-03
 
 **Coded passages and counts across the project** (*Project ▸ Coded Passages & Counts…*, *Passages…* in the codebook,

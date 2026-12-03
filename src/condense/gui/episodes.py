@@ -6,6 +6,7 @@ import threading
 from condense import __version__
 from condense.core import align
 from condense.core import cliplink as cl
+from condense.core import videolink
 from condense.core import episodes as eplib
 from condense.core import project as proj
 from condense.core.util import is_system_junk
@@ -273,9 +274,12 @@ class EpisodesMixin:
                 d.update_episode(st["id"], **fields)
                 msg = f"Episode changed: {fields['type']} {fields['label']}"
             else:
-                st["id"] = d.add_episode(fields["type"], fields["label"], a, b, fields["approx"], note=fields["note"])
+                st["id"] = d.add_episode(fields["type"], fields["label"], a, b, fields["approx"], note=fields["note"],
+                                         source=dict((preset or {}).get("source") or {}) or None)
                 msg = f"Episode added: {fields['type']} {fields['label']} ({short_ts(a)[:-2]} – {short_ts(b)[:-2]})"
             self._commit(msg)
+            if (preset or {}).get("source", {}).get("video") and not (d.get_episode(st["id"]).get("source") or {}).get("linked"):
+                self._link_episode_video(st["id"], preset["source"]["video"])
             self._rerender()
             fill()
             tree.selection_set(st["id"])
@@ -468,9 +472,16 @@ class EpisodesMixin:
                   "note": "Times in 'episode' are on the source recording; the clip's transcript starts at 0."}
         (res_dir / f"{msg['name']}.episode.json").write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
         doc.log_edit("export_episode", id=msg["ep"]["id"], output=Path(msg["dst"]).name, mode=msg["mode"])
-        if msg["ep"]["type"] == "Interview" or self._name_structure(msg["ep"]["type"])[1] is not None:
-            # the episode now carries the clip's name and knows its clip
-            doc.update_episode(msg["ep"]["id"], label=msg["name"], source={"clip": msg["dst"], "exported": now_iso()})
+        # the episode knows its clip and its transcript, kept in step with the session from now on (core/cliplink.py)
+        source = {"clip": msg["dst"], "exported": now_iso(), "transcript": str(clip_doc.path),
+                  "offset": round(float(kept[0][0]), 3), "length": round(float(kept[-1][1]) - float(kept[0][0]), 3),
+                  "linked": now_iso()}
+        named = msg["ep"]["type"] == "Interview" or self._name_structure(msg["ep"]["type"])[1] is not None
+        doc.update_episode(msg["ep"]["id"], source=source, **({"label": msg["name"]} if named else {}))
+        try:
+            cl.push(doc, doc.get_episode(msg["ep"]["id"]), backup=False)  # (just written: its old one is backed up above)
+        except Exception as exc:  # noqa: BLE001
+            self._append_log(f"Could not link {clip_doc.path.name} to the session: {exc}", "WARN")
         doc.save()
         if self.active_doc is not None and str(self.active_doc.path) == msg["doc"]:
             self.active_doc = doc
@@ -480,6 +491,116 @@ class EpisodesMixin:
         self._append_log(line, "SUCCESS")
         self.lbl_status.config(text=f"Exported {clip.name}; its transcript is in the folder {res_dir.name} next to it.")
         self._forget_project_cache()
+
+    # ================================================================== an episode of a video from another device
+    def _video_episode_dialog(self, vid: str):
+        """A video of the session (a phone filming an interview) as an episode: the Episodes dialog, filled in with the
+        stretch it shows; once added, it gets its own transcript, kept in step with the session."""
+        doc = self.active_doc
+        v = next((x for x in doc.videos() if x["id"] == vid), None) if doc is not None else None
+        if v is None:
+            return None
+        linked = self._episode_of_video(vid)
+        if linked is not None:
+            return self._open_episode_transcript(linked["id"])
+        spans = videolink.covered(v.get("pieces"), self._duration()) if v.get("pieces") else []
+        if not spans:
+            self.lbl_status.config(text=f"Sync {v['label']} with the transcript first (by its sound or by hand).")
+            return None
+        types = self._episode_types()
+        return self._episodes_dialog(preset={"type": "Interview" if "Interview" in types else types[0], "label": v["label"],
+                                             "start": spans[0][0], "end": spans[-1][1], "source": {"video": vid}})
+
+    def _episode_of_video(self, vid: str) -> Optional[Dict]:
+        doc = self.active_doc
+        return next((e for e in doc.episodes if (e.get("source") or {}).get("video") == vid), None) if doc else None
+
+    def _link_episode_video(self, ep_id: str, vid: str, use: Optional[str] = None) -> Optional[str]:
+        """The episode is of this video: its own transcript, next to the video, kept in step with the session. If the video
+        has a Condense transcript already (transcribed on its own): use: "theirs" — its text replaces the session's in
+        the episode (undo in the session) — or "session" — the session's text is written into it (a backup is kept);
+        asked when None. Returns the transcript's path."""
+        doc = self.active_doc
+        ep = doc.get_episode(ep_id) if doc is not None else None
+        v = next((x for x in doc.videos() if x["id"] == vid), None) if ep is not None else None
+        f = doc.video_file(v) if v is not None else None
+        if f is None:
+            return None
+        self._autosave_edit(rerender=False)
+        for other in doc.episodes:  # one episode per video
+            if other["id"] != ep_id and (other.get("source") or {}).get("video") == vid:
+                doc.update_episode(other["id"], source={})
+        existing = cl.clip_transcript_for(f)
+        if existing is not None and Path(existing).resolve() == Path(doc.path).resolve():
+            existing = None
+        path = Path(existing) if existing is not None else cl.transcript_path_for(f)
+        source = {"video": vid, "transcript": str(path), "linked": now_iso()}
+        if existing is not None:
+            other = TranscriptDocument.load(path)
+            already = (other.data.get("linked_session") or {}).get("transcript")
+            if not (already and Path(already).resolve() == Path(doc.path).resolve()):
+                if use is None:
+                    ans = messagebox.askyesnocancel(
+                        "Its own transcript", f"{f.name} has a transcript of its own ({path.name}).\n\nYes: use its text "
+                        f"in the session, for the episode (it replaces the session's text there; "
+                        f"{'⌘' if IS_MAC else 'Ctrl+'}Z undoes it).\nNo: write the session's text into it (a backup of it "
+                        "is kept).\n\nEither way, corrections in the session go into it from then on.", parent=self)
+                    if ans is None:
+                        return None
+                    use = "theirs" if ans else "session"
+                if use == "theirs":
+                    doc.update_episode(ep_id, source=source)
+                    a, b, _to_clip, to_session = cl.clock(doc, doc.get_episode(ep_id))
+                    res = cl.adopt(doc, other, a, b - a, ep_id, to_session)
+                    self._commit(f"{v['label']}: its own transcript used for the episode ({res['added']} segment(s))")
+                    self._rerender()
+                    return str(path)
+                other.backup_now()
+        doc.update_episode(ep_id, source=source)
+        if existing is None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            cl.make_linked(doc, doc.get_episode(ep_id), path, f)
+        else:
+            cl.push(doc, doc.get_episode(ep_id), force=True)
+        self.__dict__.get("_clip_sync_cache", {}).pop((str(doc.path), ep_id), None)
+        self._commit(f"{v['label']} is the episode's video: its transcript {path.name}, kept in step with this one")
+        self._rerender()
+        self.lbl_status.config(text=f"The episode's transcript is {path.parent.name}/{path.name}, next to {f.name}: corrections "
+                                    "here go into it, on the video's own clock.")
+        return str(path)
+
+    def _unlink_episode_video(self, ep_id: str):
+        doc = self.active_doc
+        if doc is None or doc.get_episode(ep_id) is None:
+            return
+        doc.update_episode(ep_id, source={})
+        self._commit("The episode is no longer of its video (its transcript stays, no longer kept in step)")
+        self._rerender()
+
+    def _push_episode(self, ep_id: str) -> bool:
+        """This transcript's stretch written into the episode's own transcript, though it was changed on its own."""
+        doc = self.active_doc
+        ep = doc.get_episode(ep_id) if doc is not None else None
+        if ep is None or not (ep.get("source") or {}).get("transcript"):
+            return False
+        self._autosave_edit(rerender=False)
+        state = cl.push(doc, ep, force=True)
+        self.__dict__.get("_clip_sync_cache", {}).pop((str(doc.path), ep_id), None)
+        self.lbl_status.config(text=f"Written into {Path(ep['source']['transcript']).name} (a backup of it is kept)."
+                               if state == "written" else f"Nothing written ({state}).")
+        return state == "written"
+
+    def _open_episode_transcript(self, ep_id: str) -> Optional[str]:
+        """Open the episode's own transcript (its clip's, or its video's) — e.g. to export only it."""
+        doc = self.active_doc
+        ep = doc.get_episode(ep_id) if doc is not None else None
+        path = (ep.get("source") or {}).get("transcript") if ep else None
+        if not path or not Path(path).exists():
+            self.lbl_status.config(text="This episode has no transcript of its own (yet).")
+            return None
+        self._sync_linked_clips(doc)
+        self._open_at(path)
+        return path
 
     # ================================================================== find cut-out clips in the recording
     def _sync_linked_clips(self, doc=None):
