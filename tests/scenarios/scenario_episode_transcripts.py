@@ -64,7 +64,7 @@ ep_id = ed["apply"]()
 d = app.active_doc
 ep = d.get_episode(ep_id)
 own = g / "Phone" / "Interview Robin" / "Interview Robin.transcript.json"
-assert ep["source"]["video"] == vid and Path(ep["source"]["transcript"]) == own and own.exists(), ep
+assert ep["source"]["video"] == vid and Path(ep["source"]["transcript"]).resolve() == own.resolve() and own.exists(), ep
 clip = TD.load(own)
 assert [round(s["start"], 2) for s in clip.segments] == [5.0, 11.0, 17.0, 23.0, 29.0, 35.0, 41.0], [s["start"] for s in clip.segments]
 assert clip.segments[1]["text"].strip() == "I am scared of strangers online" and clip.segments[1]["speaker"] == "Sam"
@@ -123,7 +123,7 @@ theirs = TD.create(g / "Phone" / "Phone 2", "Phone 2", {"segments": segs(3, t0=1
                    "small", {}, {}, {"playback": str(phone2)}, {"inputs": []})
 theirs.save()
 ep2 = app.active_doc.add_episode("Interview", "Phone 2", 80.0, 110.0)
-assert app._link_episode_video(ep2, vid2, use="theirs") == str(theirs.path)
+assert Path(app._link_episode_video(ep2, vid2, use="theirs")).resolve() == Path(theirs.path).resolve()
 d = app.active_doc
 inside = [s for s in d.segments if 80.0 <= s["start"] < 110.0]
 assert [s["text"].strip() for s in inside] == ["hello from the phone", "the second line", "hello from the phone"], inside
@@ -161,7 +161,7 @@ rows = rt.collect(sessions, study)
 assert [r["code"] for r in rows].count(c_risk) == 1
 assert [r["name"] for r in rt.collect(sessions[1:], study)] == ["Interview Robin"]
 ok("Online risk once with both transcripts chosen; the interview's own transcript on its own has it too")
-assert app._open_episode_transcript(ep_id) == str(own) and Path(app.active_doc.path).resolve() == own.resolve()
+assert Path(app._open_episode_transcript(ep_id)).resolve() == own.resolve() and Path(app.active_doc.path).resolve() == own.resolve()
 ok("Open its transcript: the interview alone, for Export ▾")
 app._open_at(str(d.path))
 app.active_doc.remove_video(vid)
