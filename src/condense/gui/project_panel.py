@@ -121,7 +121,74 @@ class ProjectPanelMixin:
         self.after(150, poll)
         return None
 
+    def _pp_session_of(self, it: Dict) -> Optional[Dict]:
+        """The transcribed session in the same card as this recording (the group's day), or None."""
+        iid = next((k for k, v in self.pp_items.items() if v is it), None)
+        if iid is None:  # (a row from before the panel was refreshed: the same file now)
+            key = it.get("media") or it.get("transcript")
+            iid = next((k for k, v in self.pp_items.items() if k.startswith("I:") and (v.get("media") or v.get("transcript")) == key), None)
+        for k in (self.__dict__.get("_pp_card_of") or {}).get(iid, []):
+            other = self.pp_items.get(k)
+            if other is not None and other is not it and other.get("role") == "session" and other.get("row") \
+                    and "error" not in other["row"] and not other.get("episode"):
+                return other
+        return None
+
+    def _pp_on_session(self, it: Dict) -> Optional[Dict]:
+        """The session whose timeline already shows this recording (Add to the Session's Timeline), or None."""
+        media = it.get("media")
+        if not media or it.get("role") == "session":
+            return None
+        ses = self._pp_session_of(it)
+        if ses is None:
+            return None
+        try:
+            mine = str(Path(media).resolve())
+        except OSError:
+            mine = str(media)
+        return ses if mine in ((ses.get("row") or {}).get("videos") or []) else None
+
+    def _pp_add_to_session(self, items: List[Dict], wait: bool = False):
+        """These recordings (an iPad's screen, a phone, a second camera) shown with their session: its transcript is
+        opened, and each is lined up by its sound (or by hand) — Playback ▾ ▸ Add a video from another device…"""
+        ses = self._pp_session_of(items[0]) if items else None
+        if ses is None:
+            return None
+        self._pp_activate(ses)
+        if not self._pp_is_doc(ses):
+            self.lbl_status.config(text="Open the session's transcript first, then add the video.")
+            return None
+        paths = [str(it["media"]) for it in items if it.get("media") and self._pp_on_session(it) is None]
+        self._add_session_videos(paths, wait=wait, then=(lambda: self._refresh_project_panel(background=not wait)))
+        return paths
+
+    def _pp_is_doc(self, it: Dict) -> bool:
+        """Is this row's transcript the one open now (the same file: on macOS /tmp is /private/tmp)?"""
+        doc = self.active_doc
+        if doc is None or not it.get("transcript"):
+            return False
+        try:
+            return os.path.samefile(doc.path, it["transcript"])
+        except OSError:
+            return False
+
+    def _pp_remove_from_session(self, it: Dict):
+        ses = self._pp_on_session(it)
+        if ses is None:
+            return False
+        self._pp_activate(ses)
+        doc = self.active_doc
+        mine = str(Path(it["media"]).resolve())
+        v = next((x for x in doc.videos() if doc.video_file(x) is not None and str(doc.video_file(x).resolve()) == mine), None)
+        if v is None:
+            return False
+        self._remove_video(v["id"])
+        self._refresh_project_panel()
+        return True
+
     def _pp_status(self, it: Dict) -> Tuple[str, str]:
+        if self._pp_on_session(it) is not None and not it.get("row"):
+            return ("▣ on the session's timeline", "done")
         row = it.get("row")
         if row is None:
             media = str(it["media"]) if it.get("media") else None
@@ -130,7 +197,8 @@ class ProjectPanelMixin:
         if "error" in row:
             return ("⚠ unreadable", "todo")
         pct = row["checked_pct"]
-        return (f"✓ {pct}% checked" if pct >= 100 else f"{pct}% checked", "done" if pct >= 100 else "")
+        mark = "▣ " if self._pp_on_session(it) is not None else ""  # (also shown with its session)
+        return (f"{mark}✓ {pct}% checked" if pct >= 100 else f"{mark}{pct}% checked", "done" if pct >= 100 else "")
 
     @staticmethod
     def _pp_pretty(name: str) -> str:
@@ -156,6 +224,7 @@ class ProjectPanelMixin:
         """The cards' contents (as data); then drawn."""
         self._pp_last_items = items
         self.pp_items, self._pp_bodies = {}, {}
+        self._pp_card_of: Dict[str, List[str]] = {}  # a row → the rows of its card (a group's day: its session …)
         self._pp_sel = []
         order = {"session": 0, "interview": 1, "other": 2}
         # the folder levels, and which two can be swapped (Day ▸ Group  or  Group ▸ Day)
@@ -201,6 +270,8 @@ class ProjectPanelMixin:
                         self.pp_items[f"E:{k}:{j}"] = dict(it, episode=ep)
                         row_list.append(f"E:{k}:{j}")
                 card_list.append((card_name, f"{c_tr}/{c_rec}" if c_rec else "", row_list))
+                for iid in row_list:
+                    self._pp_card_of[iid] = row_list
             model.append((fold_key, self._pp_pretty(head), f"{n_tr} of {n_rec} transcribed" if n_rec else f"{n_tr} transcript(s)",
                           " · ".join(c or "Recordings" for c in cards), card_list))
         self._pp_model = model
@@ -711,6 +782,20 @@ class ProjectPanelMixin:
                           command=lambda: self._subtitles_dialog(done))
             m.add_command(label=f"Copy for MAXQDA (H.264)…{'' if len(done) == 1 else f' — {len(done)} transcripts'}",
                           command=lambda: self._maxqda_copy_dialog(done))
+        others = [s for s in sel if s.get("media") and s.get("role") != "session" and not s.get("episode")
+                  and Path(s["media"]).suffix.lower() in VIDEO_EXTS]
+        if others and self._pp_session_of(others[0]) is not None:
+            ses = self._pp_session_of(others[0])
+            new = [s for s in others if self._pp_on_session(s) is None]
+            sname = Path(ses.get("transcript") or ses.get("media")).name.replace(".transcript.json", "")
+            if new:
+                m.add_command(label=(f"Add to the Session's Timeline ({sname})" if len(new) == 1 else
+                                     f"Add {len(new)} Videos to the Session's Timeline ({sname})"),
+                              command=lambda: self._pp_add_to_session(new))
+            if len(others) == 1 and self._pp_on_session(others[0]) is not None:
+                m.add_command(label="Remove from the Session's Timeline",
+                              command=lambda: self._pp_remove_from_session(others[0]))
+            m.add_separator()
         todo = [s["media"] for s in sel if s.get("media") and not s.get("row")]
         if todo:
             m.add_command(label=f"Transcribe {len(todo)} Recording(s)…", command=lambda: self._pp_transcribe(todo))

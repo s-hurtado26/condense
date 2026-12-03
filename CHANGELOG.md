@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.37.1 — 2026-12-03
+
+- **Add an iPad recording (or a phone's, a second camera's) from the project panel:** right-click it ▸ *Add to the
+  Session's Timeline* — beside its group's session, Condense opens the session and lines the video up by its sound (or
+  asks to sync it by hand). Several selected are lined up one after another. The panel then marks it *▣ on the session's
+  timeline*; right-click ▸ *Remove from the Session's Timeline* takes it off again.
+- **+ Video** under the picture does the same for any file (it was only under *Playback ▾*).
+
 ## 0.37.0 — 2026-12-02
 
 - **Coding pictures.** A picture's window has a Codes row: *+ Code ▾* codes the picture with any code of the codebook

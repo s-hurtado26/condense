@@ -58,6 +58,8 @@ class VideoSourcesMixin:
 
     # ----- the bar above the picture -----
     def _build_source_bar(self, scr: SimpleNamespace):
+        self._tool(scr.bar, "+ Video", lambda: self._add_video_dialog(),
+                   tip="Another video of this session (an iPad's screen, a phone, a second camera)").pack(side=tk.RIGHT, padx=2, pady=2)
         self._tool(scr.bar, "Picture", lambda: self._picture_now(),
                    tip="This moment as a picture on the timeline (or the stretch marked there)").pack(side=tk.RIGHT, padx=2, pady=2)
         scr.sources = tk.Frame(scr.frame, bg="#000000")
@@ -147,7 +149,19 @@ class VideoSourcesMixin:
         self.lbl_status.config(text="Lining up stopped.")
         return False
 
-    def _add_video_dialog(self, path: Optional[str] = None, wait: bool = False, label: Optional[str] = None):
+    def _add_session_videos(self, paths: List[str], wait: bool = False, then=None):
+        """Several videos, lined up one after another (each by its sound, or by hand when it asks)."""
+        rest = list(paths)
+
+        def next_one():
+            if not rest:
+                if then is not None:
+                    then()
+                return
+            self._add_video_dialog(rest.pop(0), wait=wait, then=next_one)
+        next_one()
+
+    def _add_video_dialog(self, path: Optional[str] = None, wait: bool = False, label: Optional[str] = None, then=None):
         """Another video of this session (an iPad's screen recording, a phone, a second camera): lined up by its sound,
         or by hand when there is none to compare. The file is not changed or copied."""
         doc = self.active_doc
@@ -168,7 +182,7 @@ class VideoSourcesMixin:
         if info is None:
             return
         vid = doc.add_video(str(video), label or video.stem, {"pieces": [], "method": "not synced yet"})
-        self._line_up_by_sound(vid, video, info["duration"], wait=wait, added=True)
+        self._line_up_by_sound(vid, video, info["duration"], wait=wait, added=True, then=then)
 
     def _probe_video(self, video: Path) -> Optional[Dict]:
         try:
@@ -193,7 +207,7 @@ class VideoSourcesMixin:
         if info is not None:
             self._line_up_by_sound(vid, path, info["duration"], wait=wait, added=False)
 
-    def _line_up_by_sound(self, vid: str, video: Path, video_dur: float, wait: bool, added: bool):
+    def _line_up_by_sound(self, vid: str, video: Path, video_dur: float, wait: bool, added: bool, then=None):
         doc = self.active_doc
         audio = self._media()
         transcript_dur = self._duration()
@@ -219,6 +233,13 @@ class VideoSourcesMixin:
                 result["error"] = str(exc) or type(exc).__name__
 
         def finish():
+            try:
+                done()
+            finally:
+                if then is not None and self.__dict__.get("_video_link_run") is run:
+                    self.after(10, then) if not wait else then()
+
+        def done():
             if self.__dict__.get("_video_link_run") is not run:
                 return
             self._video_linking = False
