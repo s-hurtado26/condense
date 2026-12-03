@@ -625,7 +625,7 @@ def main():
     # every export in one place: Export ▾ in the top bar and the Export menu
     labels = [it[0] for it in app._export_items() if it[2]]
     assert app.export_menu.index("end") + 1 == len(app._export_items()), app.export_menu.index("end")
-    assert any("Comment report" in x for x in labels) and any("MAXQDA" in x for x in labels)
+    assert any(x.startswith("Report…") for x in labels) and any("MAXQDA" in x for x in labels)
     assert app.btn_export.winfo_ismapped() and app.btn_export.winfo_rootx() < app.btn_project.winfo_rootx()
     if app.tk.call("tk", "windowingsystem") != "aqua":  # (a native menu would wait for a click)
         app.btn_export.invoke()
