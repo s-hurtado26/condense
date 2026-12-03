@@ -1058,15 +1058,18 @@ class VideoStageMixin:
             cv.create_rectangle(0, 3, w, 5, fill=THEME["bg_soft"], outline="")
             cv.create_rectangle(0, 3, now / dur * w, 5, fill=THEME["accent"], outline="")
 
-    def _stage_pump(self):
-        """From the video pump (every 40 ms): the small videos' frames, subtitles, the reference, the player bar."""
+    def _stage_pump(self, frame_tick: bool = True):
+        """From the video pump (every 40 ms): the small videos' frames, subtitles, the reference, the player bar —
+        while the big picture plays, only on the ticks it shows a new frame (frame_tick): the window is drawn again
+        once a frame, not once for each thing that changed."""
         scr = self._video_screen()
         if scr is None or getattr(scr, "stage", None) is None:
             return
         playing = bool(self.__dict__.get("playing", False))
         now = self._current_pos()
-        self._tiles_pump(now, playing)
-        self._stage_overlay_visible(scr)
-        self._subtitles_update(now)
+        if frame_tick:
+            self._tiles_pump(now, playing)
+            self._stage_overlay_visible(scr)
+            self._subtitles_update(now)
+            self._stage_transport_update(now, playing)
         self._reference_pump()
-        self._stage_transport_update(now, playing)

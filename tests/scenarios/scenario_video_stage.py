@@ -251,6 +251,38 @@ playback = text[text.index('"Playback ▾"'):text.index("]))", text.index('"Play
 assert "Link a video" not in playback and "Picture of this moment" not in playback and "Subtitles on the video" in playback
 ok("the video's ⋯ has adding, linking, sound, subtitles, pictures, the reference; Playback ▾ only playing (sound, subtitles mirrored)")
 
+print("[8b] a window too busy drawing to keep up: the big picture plays at fewer frames a second")
+import condense.gui.video as video_mod
+clock = [1000.0]
+real_monotonic = video_mod.time.monotonic
+video_mod.time.monotonic = lambda: clock[0]
+starts = []
+app._video_start = lambda pos: starts.append(pos)
+try:
+    app.playing = True
+    app._video_proc = object()
+    app._pump_last = None
+    assert app._video_fps() == 15
+    for _ in range(30):  # 2.4 s of ticks 80 ms apart (asked for every 40 ms)
+        clock[0] += 0.08
+        app._video_load_check(True)
+    assert app._video_fps() == 10 and len(starts) == 1, (app._video_fps(), starts)
+    for _ in range(30):
+        clock[0] += 0.08
+        app._video_load_check(True)
+    assert app._video_fps() == 7
+    for _ in range(600):  # 24 s on time again
+        clock[0] += 0.04
+        app._video_load_check(True)
+    assert app._video_fps() == 10
+finally:
+    video_mod.time.monotonic = real_monotonic
+    del app._video_start
+    app._video_proc = None
+    app.playing = False
+    app._fps_by_screen = {}
+ok("ticks 80 ms apart for 2 s: 15 → 10, then 7 frames a second; on time for 20 s: back to 10")
+
 print("[9] its own window: the same stage, with a player bar")
 pop = app._video_pop_out()
 pop.label.winfo_width = lambda: 960

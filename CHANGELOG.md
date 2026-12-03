@@ -8,9 +8,13 @@
   says what that means ("it started 0:11:17 after the transcript"). Then it offers a second moment near the end, with
   both pictures there as synced, to correct how the recording's clock drifts — or *Done*.
 - **"not synced — sync…"** under a video that isn't lined up yet: click it for *By its sound* or *By hand…*.
-- **Subtitles no longer make the video lag:** they were a text box over the picture, drawn again with every frame
-  (on the Mac, the slowest thing Tk draws) and rebuilt at every word; now a few plain labels, changed only when the
-  words do, looked up at most 12 times a second.
+- **Playing beside the transcript no longer lags or gets stuck on the Mac.** Measured in the real app: there, Tk
+  draws the whole main window again for any change in it (about 90 ms a time, against 4 ms on Linux), and the big
+  picture, each small video and the subtitles each changed it at their own moments — more redraws a second than
+  there was time for. Now they change together, once a frame of the big picture; and when the window still can't
+  keep up, the big picture plays at fewer frames a second (15 → 10 → 7, back up when it keeps up again) instead of
+  making everything wait. In its own window it plays as before.
+- Subtitles are a few plain labels instead of a text box, changed only when the words do.
 - **Side by side, smoother:** beside the transcript (a column taller than wide) the two are one above the other, each
   the column's width — next to each other they were half of it; a small video clicked goes into the second big place;
   a video beside the big one, or in the grid, gets its pictures at its real size when its place changes (it could

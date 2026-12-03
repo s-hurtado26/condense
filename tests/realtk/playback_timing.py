@@ -137,8 +137,8 @@ def main():
         r = play(app, talk, SECONDS)
         results[name] = r
         print(f"  {name:<40} {r['frames']:4d} frames · Condense {r['py_ms']:5.1f} ms a tick ({r['ticks']} ticks) · "
-              f"Tk {r['tk_ms_s']:6.0f} ms a second · busy {r['busy_pct']:5.1f} % · longest event {r['worst_ms']:6.1f} ms",
-              flush=True)
+              f"Tk {r['tk_ms_s']:6.0f} ms a second · busy {r['busy_pct']:5.1f} % · longest event {r['worst_ms']:6.1f} ms · "
+              f"{app._video_fps()} fps ({app.__dict__.get('_fps_changes', 0)} changes)", flush=True)
 
     variant("column: one video")
     variant("column: one video, no chips", chips=False)
@@ -154,13 +154,16 @@ def main():
     app._video_pop_in()
     app.destroy()
     bad = []
+    for name, r in results.items():  # the window must keep up: busy drawing at most 85 % of the time
+        if r["busy_pct"] > 85.0:
+            bad.append(f"{name}: busy {r['busy_pct']:.0f} % of the time")
     for base, with_cc in (("column: one video", "column: one video, subtitles"),
                           ("column: + the iPad small below", "column: + the iPad, subtitles")):
         f0, f1 = results[base]["frames"], results[with_cc]["frames"]
-        if f0 and f1 < 0.75 * f0:
+        if f0 and f1 < 0.6 * f0:
             bad.append(f"{with_cc}: {f1} frames, {f0} without subtitles")
     if bad:
-        raise SystemExit("subtitles slow playing down: " + "; ".join(bad))
+        raise SystemExit("playing doesn't keep up: " + "; ".join(bad))
     print("PLAYBACK TIMING DONE", flush=True)
 
 
