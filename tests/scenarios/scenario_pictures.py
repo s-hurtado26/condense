@@ -259,4 +259,17 @@ rp2["layout"].set("entries"); rp2["include"]["coding"].set(False)
 res2 = rp2["go"](target=W / "G2_report.docx", wait=True, open_after=False)
 assert res2 and res2["entries"] >= 5, res2
 ok(f"one entry each: {res2['entries']} entries (comments, memos, pictures, episodes)")
+
+print("[10] Export ▾ ▸ Video…: one place, then the kind's own options")
+calls = []
+app._maxqda_copy_dialog = lambda paths=None: calls.append(("maxqda", [Path(p).name for p in paths]))
+app._subtitles_dialog = lambda paths=None: calls.append(("subtitles", [Path(p).name for p in paths]))
+app._export_trimmed_dialog = lambda: calls.append(("trimmed", None))
+for kind in ("maxqda", "subtitles", "trimmed"):
+    ve = app._video_export_dialog()
+    ve["kind"].set(kind)
+    ve["go"]()
+assert calls == [("maxqda", ["G2.transcript.json"]), ("subtitles", ["G2.transcript.json"]), ("trimmed", None)], calls
+assert [it[1] for it in app._export_items() if it[2]].count("Video…") == 1
+ok("for MAXQDA, with subtitles (the transcripts ticked), trimmed (the open one): each opens its own options")
 print("\nALL TESTS PASSED")

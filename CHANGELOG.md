@@ -11,6 +11,10 @@
   a phone), **the photos and pictures placed** in each entry's stretch, a **filmstrip** of 4–8 small frames across a
   long entry, and each entry's **timeline strip with the rest of the timeline** around it — sections, episodes, the
   codes, the pictures. A picture's entry shows the picture itself.
+- **One Video dialog** (*Export ▾ ▸ Video…*) instead of four menu entries: which transcripts, then the kind — a copy
+  for MAXQDA and any player, with subtitles, without the cut parts (trimmed), or the interviews and phases as clips —
+  each then with its own options as before. Export ▾ now has Report…, Video…, pseudonymised transcripts and the open
+  transcript's files.
 - **Videos & clips** (*Playback ▾*, the ⋯ above the picture, or right-click a session in the project panel): the
   transcript's own video, the session's other videos and the interview clips cut out of it, in one window — how each
   is linked or synced, what part of the session it shows, a clock's drift, a moved file (*Locate…* keeps its sync) —
