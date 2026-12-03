@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.38.2 — 2026-12-03
+
+Fine tuning:
+- **Sync by hand at two moments:** set a second moment near the end of a long recording (more than two minutes from
+  the first) and Condense follows how that device's clock drifts between them. *Use only this moment* starts over.
+- **Compress Anyway:** when Condense keeps the original (a copy would not be clearly smaller), the Console says how big
+  the copy would be, and right-clicking the task offers *Compress Anyway* — a compress-only task, forced.
+- **Pictures:** drag one along its lane to move it (its codes come along); right-click it there to open, code, move to
+  the playhead or remove it; **P** takes a picture of this moment (or of the marked stretch), in Edit and Code mode.
+- **Timeline:** the codes fold into one line too (▾ Codes); each transcript's zoom is kept for when it is opened again;
+  hovering over a picture or a section shows its name.
+- **When the sound or the picture can't be played**, the status line says why (ffmpeg's or ffplay's own message)
+  instead of nothing; also for the preview in *Trim before transcribing*.
+- Clicking a picture's coding in Code mode (the ◆ line) opens the picture.
+
 ## 0.38.1 — 2026-12-03
 
 - **Choose where the sound comes from** (*Playback ▾ ▸ Sound from…*, the ⋯ above the picture, or ♪ in *Videos &

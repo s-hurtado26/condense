@@ -263,15 +263,17 @@ class VideoMixin:
         self._video_q = queue.Queue(maxsize=6)
         q = self._video_q
         duration = (change_at - pos) if change_at is not None else None
+        errf = tempfile.TemporaryFile()  # (ffmpeg's messages: shown when it gives no picture at all)
         try:
             proc = subprocess.Popen(self._video_ffmpeg(media, vpos, single=False, duration=duration),
-                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                                    stdout=subprocess.PIPE, stderr=errf)
         except Exception:
             return
         self._video_proc = proc
 
         def reader():
             i = 0
+            frames = 0
             try:
                 while self._video_gen == gen:
                     frame = read_ppm_frame(proc.stdout)
@@ -279,6 +281,7 @@ class VideoMixin:
                         break
                     item = (gen, pos + i / self.VIDEO_FPS, frame)
                     i += 1
+                    frames += 1
                     while self._video_gen == gen:  # bounded queue = ffmpeg is paced by playback
                         try:
                             q.put(item, timeout=0.2)
@@ -289,6 +292,10 @@ class VideoMixin:
                 pass
             finally:
                 end_process(proc)  # also when ffmpeg is still writing: it must not stay behind
+                if not frames and self._video_gen == gen and proc.returncode not in (0, None, -9, -15):
+                    why = last_error_line(errf, f"ffmpeg ended with code {proc.returncode}")
+                    self.after(0, lambda: self._show_no_picture_why(why))  # (it stayed black without a word)
+                errf.close()
 
         threading.Thread(target=reader, daemon=True).start()
 

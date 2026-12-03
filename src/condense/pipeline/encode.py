@@ -218,10 +218,18 @@ class EncodeMixin:
             shutil.rmtree(work, ignore_errors=True)
         summary = {"goal": self.config.get("hb_goal"), "target": target, "metric": res["metric"], "score": res["score"],
                    "estimate_bytes": res["estimate"], "source_bytes": res["source_size"], "samples": res["tries"]}
-        if res["keep_original"]:
-            self.log(f"Not compressed: {res['reason']}.", "WARN")
+        force = bool(self.config.get("hb_force"))
+        if res["keep_original"] and not force:
+            self.log(f"Not compressed: {res['reason']} (a copy: about {res['estimate'] / 1e9:.2f} GB of the original "
+                     f"{res['source_size'] / 1e9:.2f} GB). Right-click the task ▸ Compress Anyway to make it all the same.", "WARN")
             self.last_encode = {"tool": "none", "kept_original": True, "reason": res["reason"], **summary}
+            for jid in job_ids:
+                self.msg_queue.put({"type": "job_info", "job_id": jid, "kept": {
+                    "input": str(input_path), "estimate": res["estimate"], "source": res["source_size"], "reason": res["reason"],
+                    "output_dir": str(output_path.parent)}})
             return input_path
+        if res["keep_original"]:
+            self.log(f"Compressing anyway (asked for): about {res['estimate'] / 1e9:.2f} GB of {res['source_size'] / 1e9:.2f} GB.", "INFO")
         self.log(f"Compressing with {codec} {res['q']}: about {res['estimate'] / 1e9:.2f} GB "
                  f"(the original is {res['source_size'] / 1e9:.2f} GB).", "INFO")
         fps = None if self.config.get("hb_fps", "Same as source") == "Same as source" else str(self.config["hb_fps"]).split()[0]
@@ -233,7 +241,7 @@ class EncodeMixin:
             output_path.unlink(missing_ok=True)
             raise RuntimeError(f"ffmpeg {codec} exited with code {ret}:\n" + "\n".join(tail[-6:]))
         size = output_path.stat().st_size if output_path.exists() else 0
-        if src["size"] and size >= 0.9 * src["size"]:
+        if src["size"] and size >= 0.9 * src["size"] and not force:
             output_path.unlink(missing_ok=True)
             reason = f"the copy came out at {size / 1e9:.2f} GB of the original {src['size'] / 1e9:.2f} GB"
             self.log(f"Not compressed: {reason} — the original is used.", "WARN")

@@ -181,3 +181,14 @@ def read_ppm_frame(stream) -> Optional[Tuple[int, int, bytes]]:
     if data is None or len(data) < n:
         return None
     return w, h, data
+
+
+def last_error_line(errf, fallback: str = "") -> str:
+    """The last non-empty line a program wrote to errf (a temporary file given as its stderr)."""
+    try:
+        errf.flush()
+        errf.seek(0)
+        lines = [ln.strip() for ln in errf.read()[-4000:].decode("utf-8", "replace").splitlines() if ln.strip()]
+    except Exception:  # noqa: BLE001
+        lines = []
+    return lines[-1] if lines else fallback

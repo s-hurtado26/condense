@@ -344,6 +344,8 @@ class EditorMixin:
             pt.bind(f"<Key-{k}>", brk(self._toggle_cut))
         for k in ("e", "E"):
             pt.bind(f"<Key-{k}>", brk(self._mark_episode))
+        for k in ("p", "P"):
+            pt.bind(f"<Key-{k}>", brk(self._picture_now))  # a picture of this moment (or of the marked stretch)
         for k in ("Delete",) + (("BackSpace",) if IS_MAC else ()):  # the Mac's delete key is BackSpace; asks first
             pt.bind(f"<{k}>", brk(self._delete_segment))
         for keys, fn in ((("s", "S"), self._split_at_current_word), (("m", "M"), self._merge_with_next),

@@ -128,6 +128,16 @@ def test_pipeline_goal_encode(tmp_path, camera):
     ff("-i", str(camera), "-c:v", "libsvtav1", "-crf", "50", "-preset", "12", "-c:a", "copy", str(tiny))
     out2 = w.run_handbrake_encode_for_jobs(tiny, tmp_path / "tiny_compressed.mkv", "Compress", 0.0, 50.0, [])
     assert out2 == tiny and not (tmp_path / "tiny_compressed.mkv").exists() and w.compression_record()["kept_original"]
+    # the task is told why, with the numbers (right-click ▸ Compress Anyway) …
+    q = queue.Queue()
+    w = PipelineWorker(cfg, q, threading.Event())
+    w.run_handbrake_encode_for_jobs(tiny, tmp_path / "tiny_compressed.mkv", "Compress", 0.0, 50.0, ["t1"])
+    infos = [m for m in list(q.queue) if m.get("type") == "job_info" and m.get("kept")]
+    assert infos and infos[0]["job_id"] == "t1" and infos[0]["kept"]["estimate"] > 0 and infos[0]["kept"]["input"] == str(tiny)
+    # … and forced, the copy is made all the same
+    w = PipelineWorker(dict(cfg, hb_force=True), queue.Queue(), threading.Event())
+    out3 = w.run_handbrake_encode_for_jobs(tiny, tmp_path / "tiny_compressed.mkv", "Compress", 0.0, 50.0, [])
+    assert out3 == tmp_path / "tiny_compressed.mkv" and out3.exists()
 
 
 @needs_x264

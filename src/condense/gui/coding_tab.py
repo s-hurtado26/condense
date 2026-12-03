@@ -942,7 +942,8 @@ class CodingMixin:
         if known.get(tag) != col:  # once, and when its colour changes: a tag_config on every redraw (200 of them in a
             self.cd_text.tag_config(tag, foreground=col)  # 5-hour session) took ~1.8 s
             if tag not in known:
-                self.cd_text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"]: self._cd_select_coding(k))
+                self.cd_text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"], pid=r.get("picture"):
+                                      self._open_picture(pid) if pid else self._cd_select_coding(k))
             known[tag] = col
         put(f"\n◆ {name}  {short_ts(r['start'])[:-2]} – {short_ts(r['end'])[:-2]}", "MOMENT", tag)
         put(f"   {r['memo']}" if r.get("memo") else "   (by time)", "MOMENT", tag)
