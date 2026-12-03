@@ -309,7 +309,7 @@ def overview_row(path: Path) -> Dict:
         "speakers": len({s.get("speaker") for s in kept if s.get("speaker")}),
         "generic_speakers": sum(1 for n in {s.get("speaker") or "" for s in kept} if n.startswith(GENERIC_SPEAKER)),
         "cut_s": round(cut, 1),
-        "notes": sum(1 for s in segs if s.get("note")),
+        "notes": len(doc.segment_notes()),
         "edits": len(doc.data.get("edit_history") or []),
         "modified": datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
         "episodes": doc.episodes,

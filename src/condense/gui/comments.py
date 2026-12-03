@@ -230,7 +230,7 @@ class CommentsMixin:
         win = tk.Toplevel(self)
         win.title("Commentary over time")
         win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._label(win, "Your comments, coding memos and segment notes along the recording's time, in blocks: a "
+        self._label(win, "Your comments (notes on segments too) and coding memos along the recording's time, in blocks: a "
                          "spreadsheet with a row for every block (also the empty ones, to fill in) and a video frame for each.",
                     font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=520, justify=tk.LEFT,
                     anchor="w").pack(fill=tk.X)
@@ -259,7 +259,7 @@ class CommentsMixin:
         line = tk.Frame(win, bg=T["bg_panel"])
         line.pack(fill=tk.X, pady=(8, 0))
         self._label(line, "With", font="small", bg=T["bg_panel"]).pack(side=tk.LEFT)
-        for key, label in (("comment", "comments"), ("memo", "coding memos"), ("note", "segment notes")):
+        for key, label in (("comment", "comments"), ("memo", "coding memos")):
             v = tk.BooleanVar(value=key in inc)
             st["include"][key] = v
             self._check(line, label, v, bg=T["bg_panel"], font="small").pack(side=tk.LEFT, padx=(8, 0))

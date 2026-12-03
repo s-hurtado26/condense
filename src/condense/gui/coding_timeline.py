@@ -86,8 +86,12 @@ class CodingTimelineMixin:
         self.btn_cdt_play = self._tool(bar, "▶", self._cdt_play_mark)
         self.btn_cdt_loop = self._tool(bar, "⟳", self._cdt_toggle_loop)
         self.btn_cdt_clear = self._tool(bar, "✕", self._cdt_clear_mark)
+        self.btn_cdt_add = self._tool(bar, "+ Add ▾", lambda: None)
+        self.btn_cdt_add.configure(command=lambda: self._add_to_timeline_menu(self.btn_cdt_add))
         for b, tip in ((self.btn_cdt_play, "Play the marked range"), (self.btn_cdt_loop, "Loop the marked range (L)"),
-                       (self.btn_cdt_clear, "Clear the mark (X)")):
+                       (self.btn_cdt_clear, "Clear the mark (X)"),
+                       (self.btn_cdt_add, "Add to the timeline: a comment, a code, an episode or a picture — on what is "
+                                          "selected, the marked range, or the playhead")):
             Tooltip(b, tip, font=self.f["small"])
             bar.add(b)
         self.lbl_cdt_mark = self._label(bar, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
@@ -395,6 +399,70 @@ class CodingTimelineMixin:
         used = {r["code"] for r in resolved if r["end"] >= a and r["start"] <= b and not r.get("orphan")}
         used |= set(self.cdt.get("live") or {})
         return (comments + [c["id"] for _d, c in cb.ordered() if c["id"] in used])[:MAX_LANES]
+
+    def _add_to_timeline_items(self) -> List[Tuple]:
+        """What + Add ▾ offers, for what is selected (words), the marked range, or the playhead."""
+        mark = self._cdt_mark()
+        where = (f"{short_ts(mark[0])[:-2]}–{short_ts(mark[1])[:-2]}" if mark else
+                 "the selection" if (self._cd_visible() and self._cd_selection_words()) or self._selected_segments() else
+                 f"the playhead ({short_ts(self._current_pos())[:-2]})")
+        codes = [(name, lambda k=cid: self._add_code_here(k)) for cid, name in self._cd_code_choices()]
+        items: List[Tuple] = [(f"Comment on {where}…", lambda: self._comment_dialog(target=self._comment_target()))]
+        if codes:
+            items.append(("cascade", f"Code {where} with", codes))
+        items += [(f"Episode over {where}…" if mark or where == "the selection" else "Episode…", self._add_episode_here),
+                  ("Picture of this moment (from the shown video)" if not mark else f"Picture over {where}",
+                   self._picture_now),
+                  ("Photos to place on the timeline…", self._add_photos_dialog)]
+        return items
+
+    def _code_episode(self, ep_id: str, code_id: str) -> Optional[str]:
+        doc = self.active_doc
+        cb = self._cd_codebook()
+        if doc is None or cb is None or cb.get(code_id) is None:
+            return None
+        before = len(doc.episode_codes(ep_id))
+        kid = doc.code_episode(ep_id, code_id)
+        if kid and len(doc.episode_codes(ep_id)) > before:
+            e = doc.get_episode(ep_id)
+            self._cd_commit(f"Coded the episode {e['type']} {e.get('label') or ''}: “{cb.get(code_id)['name']}”".replace("  ", " "))
+            self._cd_count(code_id, +1)
+            self._cd_use_recent(code_id)
+            self._after_picture_codes()
+        return kid
+
+    def _uncode_episode(self, ep_id: str, code_id: str) -> bool:
+        doc = self.active_doc
+        if doc is None or not doc.uncode_episode(ep_id, code_id):
+            return False
+        cb = self._cd_codebook()
+        self._cd_commit(f"Removed the code “{(cb.get(code_id) or {}).get('name', code_id) if cb else code_id}” from the episode")
+        self._cd_count(code_id, -1)
+        self._after_picture_codes()
+        return True
+
+    def _add_to_timeline_menu(self, btn=None):
+        menu = self._make_menu(self._add_to_timeline_items())
+        if btn is not None:
+            menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+        return menu
+
+    def _add_code_here(self, code_id: str):
+        """Code the selected words (Code mode), else the marked range, by this code."""
+        if self._cd_visible() and self._cd_selection_words():
+            return self._cd_apply(code_id)
+        if self._cdt_mark() is not None:
+            return self._cdt_code_mark(code_id)
+        self.lbl_status.config(text="Select the words to code, or mark a stretch on the timeline (drag on it), first.")
+        return None
+
+    def _add_episode_here(self):
+        mark = self._cdt_mark()
+        if mark is not None:
+            return self._episodes_dialog(preset={"type": self._episode_types()[0], "label": "", "start": mark[0], "end": mark[1]})
+        if self._selected_segments():
+            return self._mark_episode()
+        return self._episodes_dialog()
 
     def _cdt_video_lanes(self, doc) -> List[Tuple]:
         """(video id or None for the main one, label, transcript stretches it has a picture for, shown now) — only when
@@ -1275,6 +1343,21 @@ class CodingTimelineMixin:
                 m.add_command(label="Clear the mark", command=self._cdt_clear_mark)
                 m.add_separator()
             t = self._cdt_t(event.x)
+            doc = self.active_doc
+            for e in (doc.episodes if doc is not None else []):  # an episode here: code it (its codes go with it)
+                if e["start"] <= t <= e["end"]:
+                    name = f"{e['type']} {e.get('label') or ''}".strip()
+                    choices = self._cd_code_choices()
+                    if choices:
+                        sub = PopupMenu(self, parent=m)
+                        for cid, cname in choices:
+                            sub.add_command(label=cname, command=lambda k=cid, eid=e["id"]: self._code_episode(eid, k))
+                        m.add_cascade(label=f"Code the episode “{name}” with", menu=sub)
+                    for c in doc.episode_codes(e["id"]):
+                        cname = (cb.get(c["code"]) or {}).get("name", "?") if cb else "?"
+                        m.add_command(label=f"Remove “{cname}” from the episode “{name}”",
+                                      command=lambda k=c["code"], eid=e["id"]: self._uncode_episode(eid, k))
+                    m.add_separator()
             bm = self._comment_minutes() * 60
             ba = int(t // bm) * bm
             m.add_command(label=f"✎ Comment on this {bm // 60}-minute block ({short_ts(ba)[:-2]} – "

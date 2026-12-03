@@ -50,7 +50,7 @@ class CommentReportMixin:
         line = tk.Frame(win, bg=bg)
         line.pack(fill=tk.X, pady=(10, 0))
         self._label(line, "With", font="small", bg=bg).pack(side=tk.LEFT)
-        for key, label in (("comment", "comments"), ("memo", "coding memos"), ("note", "segment notes")):
+        for key, label in (("comment", "comments"), ("memo", "coding memos")):
             v = tk.BooleanVar(value=key in inc)
             st["include"][key] = v
             self._check(line, label, v, bg=bg, font="small").pack(side=tk.LEFT, padx=(8, 0))

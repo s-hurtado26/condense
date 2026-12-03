@@ -57,12 +57,7 @@ def entries(doc, cb: Optional["cod.Codebook"] = None, include: Iterable[str] = (
                     "code": "" if is_comment else _code_name(cb, r["code"]), "code_color": "" if is_comment else _code_color(cb, r["code"]),
                     "text": _replace_names(r.get("memo") or "", repl), "speakers": ", ".join(cod.speakers_of(doc, r)),
                     "by_time": r.get("kind") == "time", "id": r.get("id")})
-    if "note" in include:
-        for seg in doc.segments:
-            if seg.get("note"):
-                out.append({"kind": "note", "start": float(seg.get("start", 0.0)), "end": float(seg.get("end", 0.0)),
-                            "code": "", "code_color": "", "text": _replace_names(str(seg["note"]), repl),
-                            "speakers": seg.get("speaker") or "", "by_time": False, "id": None})
+    # (segment notes are comments on their segment's words since 0.38: they come with the comments above)
     codings = [r for r in resolved if r["code"] != cod.COMMENT]
     episodes = doc.episodes
     for e in out:

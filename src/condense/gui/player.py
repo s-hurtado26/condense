@@ -208,7 +208,7 @@ class PlayerMixin:
             return
         if self._commit(f"Saved segment {idx + 1} — transcript and exports updated.") is not None:
             self.edit_original = ((doc.segments[idx].get("text") or "").strip(), doc.segments[idx].get("speaker") or "")
-            self.edit_note_original = doc.segments[idx].get("note") or ""
+            self.edit_note_original = doc.segment_note(idx)
             if rerender:
                 self._rerender()
             if reload:

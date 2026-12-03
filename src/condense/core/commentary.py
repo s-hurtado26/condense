@@ -47,12 +47,7 @@ def items(doc, cb: Optional["cod.Codebook"] = None, include: Iterable[str] = tup
                     "code": code, "speakers": ", ".join(cod.speakers_of(doc, r)),
                     "passage": "" if r.get("kind") == "time" or r.get("orphan") else cod.coded_text(doc, r),
                     "text": r.get("memo", ""), "by_time": r.get("kind") == "time"})
-    if "note" in include:
-        for seg in doc.segments:
-            if seg.get("note"):
-                out.append({"kind": KINDS["note"], "start": float(seg.get("start", 0.0)), "end": float(seg.get("end", 0.0)),
-                            "code": "", "speakers": seg.get("speaker") or "", "passage": str(seg.get("text", "")).strip(),
-                            "text": seg["note"], "by_time": False})
+    # (segment notes are comments on their segment's words since 0.38: they come with the comments above)
     return sorted(out, key=lambda it: (it["start"], it["end"], it["kind"]))
 
 

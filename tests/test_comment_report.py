@@ -30,7 +30,7 @@ def setup(tmp_path, name="G1D1"):
     cod.add_coding(doc, making, w9[0]["start"], w9[-1]["end"], w9[0]["wid"], w9[-1]["wid"], memo="the raft")
     cod.add_coding(doc, making, 75.0, 80.0)
     cod.add_coding(doc, making, 90.0, 95.0)
-    doc.segments[20]["note"] = "check this word"
+    doc.set_segment_note(20, "check this word")
     doc.data["episodes"] = [{"start": 60.0, "end": 200.0, "type": "Phase", "label": "Building"}]
     doc.save()
     return doc, cb
@@ -39,13 +39,16 @@ def setup(tmp_path, name="G1D1"):
 def test_entries(tmp_path):
     doc, cb = setup(tmp_path)
     es = cr.entries(doc, cb, ("comment",))
-    assert [e["text"] for e in es] == ["Robin starts building.\n\nThe others watch.", "A long stretch, by time"]
-    long = es[1]
+    assert [e["text"] for e in es] == ["Robin starts building.\n\nThe others watch.", "check this word",
+                                       "A long stretch, by time"]  # (the segment's note: a comment since 0.38)
+    long = es[2]
     assert long["episode"] == "Phase Building" and long["by_time"]
     assert ("Making", cb.get(cb.codes[0]["id"])["color"], 2) in long["codes_here"]  # two codings of Making in it
     assert long["turns"] and all(t["start"] < 130 for t in long["turns"])
-    kinds = [e["kind"] for e in cr.entries(doc, cb, ("comment", "memo", "note"))]
-    assert kinds.count("memo") == 1 and kinds.count("note") == 1  # a coding without a memo is no entry
+    ents = cr.entries(doc, cb, ("comment", "memo"))
+    kinds = [e["kind"] for e in ents]
+    assert kinds.count("memo") == 1 and kinds.count("note") == 0  # a coding without a memo is no entry
+    assert any(e["kind"] == "comment" and e["text"] == "check this word" for e in ents)  # the segment's note: a comment
 
 
 def test_pseudonyms_in_texts_and_speakers(tmp_path):
@@ -72,7 +75,7 @@ def test_report_and_sheet(tmp_path):
     out = tmp_path / "report.docx"
     res = cr.export(sessions, out, cb, ("comment", "memo"), frames=2, passage="short", repl={"Robin": "Child 3"},
                     spreadsheet=tmp_path / "report.xlsx", title="Comments — test")
-    assert res["entries"] == 6 and res["sessions"] == 2
+    assert res["entries"] == 8 and res["sessions"] == 2  # (with each transcript's segment note, a comment now)
     with zipfile.ZipFile(out) as z:
         names = z.namelist()
         assert {"[Content_Types].xml", "word/document.xml", "word/styles.xml", "_rels/.rels"} <= set(names)
@@ -87,7 +90,7 @@ def test_report_and_sheet(tmp_path):
     ws = load_workbook(tmp_path / "report.xlsx").active
     head = [c.value for c in ws[1]]
     assert head[:4] == ["Day", "Group", "Type", "Transcript"] and "Codes here" in head
-    assert ws.max_row == 7 and ws.cell(2, head.index("No.") + 1).value == 1
+    assert ws.max_row == 9 and ws.cell(2, head.index("No.") + 1).value == 1  # 8 entries (segment notes are comments)
     # Group first
     res = cr.export(sessions, out, cb, ("comment",), order=["Group", "Day"])
     xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
