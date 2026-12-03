@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.39.0 — 2026-12-03
+
+**Coded passages and counts across the project** (*Project ▸ Coded Passages & Counts…*, *Passages…* in the codebook,
+or right-click a code ▸ *Its passages across the project…*):
+- **A table of every coding** of the chosen codes (with their subcodes, if wanted) in the chosen transcripts — the
+  project's, narrowed by Day, Group and Type as in the report — with the code, where (Day · Group), the transcript, the
+  time, the length, who speaks, the workshop section and the passage with its memo. Click a column's name to sort;
+  filter by text (in the passage, memo, section or episode) and by speaker as you type.
+- **The row chosen:** its passage, section and episode below; change its memo there; **▶ Play** it; **Go there**
+  (or double-click) opens its transcript at it with the coding chosen.
+- **Overview:** how often each code is used per transcript, Group or Day, the total and the minutes, and the codes it
+  most often overlaps; click a number to list those passages.
+- **Codes workbook** (.xlsx, also in *Export ▾*): Passages, Overview, Co-occurrence (code × code) and Codebook (with
+  each code's count) — of what is shown. *Report (Word)…* opens the report as a code report of these codes.
+- Opening it again reads only the transcripts that changed.
+
 ## 0.38.2 — 2026-12-03
 
 Fine tuning:

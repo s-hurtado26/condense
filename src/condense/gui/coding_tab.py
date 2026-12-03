@@ -60,6 +60,8 @@ class CodingMixin:
         bar.add(self._tool(bar, "+ Code", lambda: self._cd_new_code(parent=None), tip="A new top-level code"))
         bar.add(self._tool(bar, "+ Subcode", lambda: self._cd_new_code(parent=self._cd_selected_code()), tip="A new code under the chosen one"))
         bar.add(self._tool(bar, "Edit…", lambda: self._cd_edit_code(self._cd_selected_code()), tip="Name, colour and description of the chosen code"))
+        bar.add(self._tool(bar, "Passages…", lambda: self._retrieval_window([self._cd_selected_code()] if self._cd_selected_code() else None),
+                           tip="Every coded passage across the project — a table to sort and filter, and the counts"))
         self.cd_book_menu = self._make_menu([
             ("Merge into another code…", lambda: self._cd_merge_dialog(self._cd_selected_code())),
             ("Delete code…", lambda: self._cd_delete_code(self._cd_selected_code())),
@@ -591,6 +593,7 @@ class CodingMixin:
             m.add_command(label="Hide from the timeline" if on else "Show on the timeline", command=lambda: self._cdt_set_shown(iid, not on))
             m.add_command(label="New subcode…", command=lambda: self._cd_new_code(parent=iid))
             m.add_command(label="Edit…", command=lambda: self._cd_edit_code(iid))
+            m.add_command(label="Its passages across the project…", command=lambda: self._retrieval_window([iid]))
             m.add_command(label="Merge into another code…", command=lambda: self._cd_merge_dialog(iid))
             m.add_command(label="Delete…", command=lambda: self._cd_delete_code(iid))
             m.add_separator()

@@ -1105,6 +1105,30 @@ def main():
     assert out_cr.with_suffix(".xlsx").exists()
     w_cr.destroy()
     ok(f"comment report: {res_cr['entries']} entries with {res_cr['frames']} frames in Word, and a spreadsheet")
+    # coded passages across the project: the table, a row chosen, the overview, a click on a count, the workbook
+    before = toplevels(app)
+    rv = app._retrieval_window()
+    pump(app, 0.4)
+    assert rv["shown"] and len(rv["tree"].get_children()) == len(rv["shown"]), "no coded passages in the table"
+    first = rv["tree"].get_children()[0]
+    rv["tree"].selection_set(first)
+    pump(app, 0.2)
+    assert rv["memo"].get("1.0", "end-1c") == rv["shown"][0]["memo"] and rv["detail"].cget("text")
+    shot(app, "coded-passages", rv["win"])
+    rv["view"].set("overview")
+    pump(app, 0.3)
+    ovt = rv["overview_tree"]
+    assert ovt.winfo_ismapped() and not rv["tree"].winfo_ismapped() and ovt.get_children()
+    shot(app, "codes-overview", rv["win"])
+    hit = next(c for c in rv["chosen_codes"]() if rv["ov"]["totals"].get(c))
+    key0 = next(k for k, _h in rv["ov"]["columns"] if rv["ov"]["counts"][hit].get(k))
+    assert rv["open_cell"](hit, key0) == rv["ov"]["counts"][hit][key0] and rv["tree"].winfo_ismapped()
+    wb_out = rv["workbook"](str(WORK / "codes.xlsx"))
+    assert wb_out.exists()
+    rv["win"].destroy()
+    pump(app, 0.2)
+    assert len(toplevels(app)) == len(before)
+    ok(f"coded passages: {len(rv['rows'])} in a table, the overview by transcript, a count opens its passages, the workbook")
     # naming recordings by a pattern: the preview, and (if the demo study has recordings to rename) rename + undo
     w_r, rst = app._rename_dialog()
     n_r = rst["preview"](wait=True)

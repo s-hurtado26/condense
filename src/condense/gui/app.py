@@ -27,6 +27,7 @@ from condense.gui.pictures_ui import PicturesMixin
 from condense.gui.transcript_picker import TranscriptPickerMixin
 from condense.gui.videos_window import VideosWindowMixin
 from condense.gui.report_ui import ReportMixin
+from condense.gui.retrieval_ui import RetrievalMixin
 from condense.gui.video_export_ui import VideoExportMixin
 from condense.gui.subtitles_ui import SubtitlesMixin
 from condense.gui.maxqda_copy import MaxqdaCopyMixin
@@ -41,7 +42,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, TimelineExportMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, TimelineExportMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -772,6 +773,8 @@ class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, Hi
         names = lambda: self._names_dialog(self._project_dir()) if self._project_dir() else self._project_start_dialog()
         return [
             ("Report… (comments, codes, pictures, episodes — Word or spreadsheet)", "Report…", self._report_dialog),
+            ("Codes workbook… (every coded passage, counts per transcript/Group/Day, co-occurrence — .xlsx)", "Codes Workbook…",
+             self._retrieval_window),
             ("-", "-", None),
             ("Video… (for MAXQDA, with subtitles, trimmed, episode clips)", "Video…", self._video_export_dialog),
             ("-", "-", None),
