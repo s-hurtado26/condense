@@ -136,6 +136,7 @@ class EditorMixin:
             ("Unlink the video", self._unlink_video),
             ("Add a video from another device…", self._add_video_dialog),
             ("Videos & clips of this transcript…", self._videos_window),
+            ("Sound from…  (the transcript's audio, or a video's)", self._sound_menu_popup),
             ("-",),
             ("Picture of this moment (from the video)", self._picture_now),
             ("Add photos to place on the timeline…", self._add_photos_dialog),

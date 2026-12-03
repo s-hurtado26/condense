@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.38.1 — 2026-12-03
+
+- **Choose where the sound comes from** (*Playback ▾ ▸ Sound from…*, the ⋯ above the picture, or ♪ in *Videos &
+  clips*): the transcript's audio (as before), the video shown (it follows the chips above the picture), or one of the
+  session's other videos — an iPad's or a phone's is sometimes clearer. Where that video didn't record, the
+  transcript's audio plays, and the player switches over by itself where its stretch begins and ends. Kept with the
+  transcript; the chosen video's chip shows ♪.
+
 ## 0.38.0 — 2026-12-03
 
 - **One Report dialog** (*Export ▾ ▸ Report…*) instead of four: which transcripts (this one, or the project's ticked

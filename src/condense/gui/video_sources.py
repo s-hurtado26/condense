@@ -56,6 +56,75 @@ class VideoSourcesMixin:
         p = self.active_doc.video_file(v)
         return p if p is not None and p.exists() else None
 
+    # ----- the sound: the transcript's audio, or a video's (an iPad's or a phone's is sometimes clearer) -----
+    def _sound_choice(self) -> str:
+        """"" the transcript's own audio · "shown" the video shown · a video's id (kept with the transcript)."""
+        doc = self.active_doc
+        return str((doc.data.get("sound_from") if doc is not None else "") or "")
+
+    def _set_sound_choice(self, choice: str):
+        doc = self.active_doc
+        if doc is None or choice == self._sound_choice():
+            return
+        if choice:
+            doc.data["sound_from"] = choice
+        else:
+            doc.data.pop("sound_from", None)
+        what = self._sound_label(choice)
+        self._commit(f"Sound from {what}.")
+        self.lbl_status.config(text=f"Sound from {what} — where it has no sound for the moment, the transcript's audio plays.")
+        if self.playing:
+            self._player_start(self._current_pos())
+        self._update_source_bars(force=True)
+
+    def _sound_label(self, choice: str) -> str:
+        doc = self.active_doc
+        if not choice:
+            return "the transcript's audio"
+        if choice == "shown":
+            return "the video shown"
+        v = next((x for x in (doc.videos() if doc else []) if x["id"] == choice), None)
+        return v["label"] if v else "a removed video"
+
+    def _sound_source(self, pos: float) -> Tuple[Optional[Path], float, Optional[float]]:
+        """(file to play, where in it, transcript time where the source changes or None) for transcript time pos."""
+        own = self._media()
+        doc = self.active_doc
+        choice = self._sound_choice()
+        if doc is None or not choice:
+            return own, pos, None
+        v = self._selected_video() if choice == "shown" else next((x for x in doc.videos() if x["id"] == choice), None)
+        if v is None or not v.get("pieces"):
+            return own, pos, None
+        f = doc.video_file(v)
+        if f is None or not f.exists():
+            return own, pos, None
+        vt, change_at = videolink.to_video_time(v["pieces"], pos)
+        if vt is None:  # outside its stretch: the transcript's audio until the video's next stretch begins
+            nxt = min((float(p[0]) for p in v["pieces"] if float(p[0]) > pos), default=None)
+            return own, pos, nxt
+        return f, vt, change_at
+
+    def _sound_menu_items(self) -> List[Tuple]:
+        doc = self.active_doc
+        cur = self._sound_choice()
+        mark = lambda c: "● " if c == cur else "    "
+        items = [(mark("") + "The transcript's audio", lambda: self._set_sound_choice(""))]
+        if doc is not None and doc.videos():
+            items.append((mark("shown") + "The video shown (follows the chips above the picture)", lambda: self._set_sound_choice("shown")))
+            items += [(mark(v["id"]) + v["label"], lambda vid=v["id"]: self._set_sound_choice(vid))
+                      for v in doc.videos() if v.get("pieces")]
+        return items
+
+    def _sound_menu_popup(self):
+        menu = self._make_menu(self._sound_menu_items())
+        try:
+            x, y = self.winfo_pointerxy()
+            menu.tk_popup(x, y)
+        except Exception:  # noqa: BLE001
+            pass
+        return menu
+
     # ----- the bar above the picture -----
     def _build_source_bar(self, scr: SimpleNamespace):
         self._tool(scr.bar, "+ Video", lambda: self._add_video_dialog(),
@@ -93,8 +162,9 @@ class VideoSourcesMixin:
                     scr.sources_shown = False
                 continue
             sel = self._selected_video()
-            items = [(None, self._main_video_label())] + [(v["id"], v["label"] + ("" if v.get("pieces") else " (not synced)"))
-                                                          for v in extras]
+            snd = self._sound_choice()
+            items = [(None, self._main_video_label())] + [(v["id"], v["label"] + ("" if v.get("pieces") else " (not synced)")
+                                                           + (" ♪" if snd == v["id"] else "")) for v in extras]
             for vid, label in items:
                 on = (sel is None and vid is None) or (sel is not None and sel["id"] == vid)
                 chip = tk.Label(scr.sources, text=label, font=self.f["small"], padx=8, pady=1, cursor="hand2",
@@ -119,7 +189,8 @@ class VideoSourcesMixin:
     def _video_source_menu(self, btn=None):
         v = self._selected_video()
         items: List[Tuple] = [("Videos & clips of this transcript…", self._videos_window),
-                              ("Add a video from another device…", self._add_video_dialog)]
+                              ("Add a video from another device…", self._add_video_dialog),
+                              ("cascade", "Sound from", self._sound_menu_items())]
         if v is not None:
             items += [("-",),
                       (f"Sync {v['label']} by its sound again", lambda: self._resync_video(v["id"])),
