@@ -108,7 +108,8 @@ def check_video_sources(app):
         pump(app, 0.1)
         if app._video_img is not None:
             break
-    assert scr.sources.winfo_ismapped() and len(scr.chips) == 2, "the chips above the picture aren't shown"
+    assert list(scr.tiles) == [""] and scr.tiles[""].frame.winfo_ismapped(), "the main video isn't shown small below the iPad's"
+    assert scr.caption.cget("text") == "iPad screen ▾"
     assert app._video_img is not None, "no picture from the iPad video"
     app._cdt_draw()
     pump(app, 0.3)
@@ -153,7 +154,7 @@ def check_video_sources(app):
     for x in list(app.active_doc.videos()):
         app._remove_video(x["id"])
     pump(app, 0.2)
-    assert not scr.sources.winfo_ismapped() and app._selected_video() is None
+    assert not scr.tiles and app._selected_video() is None
     print("video sources: an iPad clip lined up by its sound, a silent one by hand; chips, lanes; removed", flush=True)
 
 

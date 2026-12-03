@@ -16,27 +16,19 @@ class VideoMixin:
     VIDEO_FPS = 15
 
     def _make_video_screen(self, name: str, parent, controls: bool = False, link: bool = True) -> SimpleNamespace:
-        """A place the preview can be shown: picture, a caption bar (time · file, ⤢) and the Link-a-video button."""
+        """A place the video is shown: the big picture with the stage around it (gui/video_stage.py) — the other videos,
+        the reference picture, subtitles, and in its own window a player bar — and the Link-a-video button."""
         T = THEME
-        frame = tk.Frame(parent, bg="#000000")
-        label = tk.Label(frame, bg="#000000", fg=T["fg_dim"], font=self.f["small"], text="No video", justify=tk.CENTER,
+        frame = tk.Frame(parent, bg=T["bg_panel"])
+        label = tk.Label(frame, bg="#07080b", fg=T["fg_dim"], font=self.f["small"], text="No video", justify=tk.CENTER,
                          wraplength=260, bd=0, highlightthickness=0, padx=0, pady=0)
-        label.pack(fill=tk.BOTH, expand=True)
-        bar = tk.Frame(frame, bg="#000000")
-        bar.pack(fill=tk.X)
-        scr = SimpleNamespace(name=name, frame=frame, label=label, bar=bar, link=None, link_shown=False, play_btn=None)
-        if controls:  # (a screen without a player bar next to it)
-            scr.play_btn = self._tool(bar, "▶", self._toggle_play)
-            scr.play_btn.pack(side=tk.LEFT, padx=(2, 4), pady=2)
-        if name != "pop":
-            self._tool(bar, "⤢", self._video_pop_out).pack(side=tk.RIGHT, padx=2, pady=2)
-        scr.caption = self._label(bar, "", font="mono_small", fg=T["fg_dim"], bg="#000000")
-        scr.caption.pack(side=tk.LEFT, fill=tk.X)
+        scr = SimpleNamespace(name=name, frame=frame, label=label, link=None, link_shown=False, play_btn=None)
+        self._build_stage(scr)
         if link:
             scr.link = self._tool(frame, "Link a video…", self._link_video_dialog)
         label.bind("<Configure>", lambda e, scr=scr: self._video_resized(scr), add="+")
-        self._build_source_bar(scr)  # (the chips for the session's other videos, when it has some)
         self.__dict__.setdefault("_video_screens", {})[name] = scr
+        self._stage_update(force=True)
         return scr
 
     def _build_video_panel(self):
@@ -137,13 +129,11 @@ class VideoMixin:
         win = tk.Toplevel(self)
         win.condense_free = True  # a window of its own: it can go to another screen (see raise_new in app.py)
         win.title("Video — " + (self.active_doc.base_name if self.active_doc is not None else "Condense"))
-        win.configure(bg="#000000")
-        win.geometry(self.settings.get("video_popout_geometry", "960x600"))
+        win.configure(bg=THEME["bg_panel"])
+        win.geometry(self.settings.get("video_popout_geometry", "1280x800"))
         scr = self._make_video_screen("pop", win, controls=True, link=False)
         scr.frame.pack(fill=tk.BOTH, expand=True)
         scr.win = win
-        self._tool(scr.bar, "Back into the window", self._video_pop_in).pack(side=tk.RIGHT, padx=2, pady=2)
-        self._tool(scr.bar, "Full screen (F)", self._video_fullscreen).pack(side=tk.RIGHT, padx=2, pady=2)
         win.protocol("WM_DELETE_WINDOW", self._video_pop_in)
         for seq in ("<Key-f>", "<Key-F>"):
             win.bind(seq, lambda e: self._video_fullscreen())
@@ -249,6 +239,7 @@ class VideoMixin:
     def _video_start(self, pos: float):
         self._video_stop()
         self._update_source_bars()
+        self._tiles_start(pos)
         media = self._preview_media()
         self._video_caption_media = media  # for the caption: not looked up again for every frame (disk checks)
         if media is None or self._video_screen() is None or not shutil.which("ffmpeg"):
@@ -300,6 +291,7 @@ class VideoMixin:
         threading.Thread(target=reader, daemon=True).start()
 
     def _video_stop(self):
+        self._tiles_stop()
         self._video_gen = self.__dict__.get("_video_gen", 0) + 1
         proc = self.__dict__.get("_video_proc")
         if proc is not None:
@@ -312,6 +304,7 @@ class VideoMixin:
         if self._video_screen() is None:
             return
         self._update_source_bars()
+        self._tiles_still(pos)
         media = self._preview_media()
         self._video_caption_media = media
         if media is None:
@@ -352,9 +345,10 @@ class VideoMixin:
         for other in self.__dict__.get("_video_screens", {}).values():
             want = shown and other is scr and other.link is not None
             if want and not other.link_shown:
-                other.link.pack(pady=(0, 10))
+                other.link.place(in_=other.label, relx=0.5, rely=0.78, anchor="n")
+                other.link.lift()
             elif not want and other.link_shown:
-                other.link.pack_forget()
+                other.link.place_forget()
             other.link_shown = want
         self._link_btn_shown = shown and scr is not None and scr.link is not None
 
@@ -369,7 +363,6 @@ class VideoMixin:
             scr = self._video_target()
             scr.label.configure(image="", text=f"The video {extra['label']} was moved or deleted.\n\n⋯ ▸ Remove it, or add it "
                                                "again from where it is now.")
-            scr.caption.configure(text="")
             self._set_link_button(False)
             return
         recorded = doc.media_path("video") if doc is not None else None
@@ -380,7 +373,6 @@ class VideoMixin:
         scr = self._video_target()
         scr.label.configure(image="", text=f"{why}\n\nLink the recording's video to watch it with the transcript — "
                                            "nothing is re-encoded; Condense lines it up by its sound.")
-        scr.caption.configure(text="")
         self._set_link_button(doc is not None)
 
     def _show_no_picture_here(self):
@@ -395,7 +387,6 @@ class VideoMixin:
         else:
             text = "The linked video has no picture for this moment."
         scr.label.configure(image="", text=text)
-        scr.caption.configure(text="")
         self._set_link_button(False)
 
     def _show_no_picture_why(self, err: str):
@@ -403,7 +394,6 @@ class VideoMixin:
         scr = self._video_target()
         scr.label.configure(image="", text=f"ffmpeg could not show a picture from {media.name if media else 'the video'}:"
                                            f"\n{err[:300]}")
-        scr.caption.configure(text="")
 
     def _show_frame(self, pos: float, frame: Tuple[int, int, bytes]):
         w, h, data = frame
@@ -415,8 +405,6 @@ class VideoMixin:
         scr = self._video_target()
         scr.label.configure(image=img, text="")
         self._set_link_button(False)
-        media = self.__dict__.get("_video_caption_media")
-        scr.caption.configure(text=f"{short_ts(pos)[:-2]}  ·  {media.name if media else ''}")
 
     def _video_pump(self):
         try:
@@ -462,6 +450,10 @@ class VideoMixin:
                 self._still_pending = None
                 if pending[0] == self._still_req:
                     self._still_grab(*pending)
+            try:
+                self._stage_pump()
+            except Exception as exc:  # noqa: BLE001 — the small videos must never stop the big one
+                self.__dict__["_stage_error"] = str(exc)
         finally:
             self.after(40, self._video_pump)
 

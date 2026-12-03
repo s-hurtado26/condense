@@ -66,7 +66,7 @@ pieces2, _ = vl.follow_drift(play, play, [[0.0, 0.0, 90.0]], step=20.0)
 assert pieces2 == [[0.0, 0.0, 90.0]]
 ok("no drift: one piece, unchanged")
 
-print("[4] GUI: add the iPad recording — lined up by sound, chips above the picture, a lane on the timeline")
+print("[4] GUI: add the iPad recording — lined up by sound, shown big (the room's small below it), a lane on the timeline")
 out = W / "G1"; out.mkdir()
 res = {"segments": [{"start": float(t), "end": float(t) + 4.0, "text": f" Satz {t}.", "speaker": "P0" + str(t % 3),
                      "words": [{"word": f" Satz {t}.", "start": float(t), "end": float(t) + 4.0, "probability": 0.95}]}
@@ -79,7 +79,7 @@ pipe.launch_gui(); app = holder["app"]
 app._render_doc(TD.load(d.path))
 app._video_still(0.0)
 scr = app._video_screens["tx"]
-assert not scr.sources_shown
+assert not scr.tiles  # one video: nothing small below it
 app._add_video_dialog(str(ipad), wait=True, label="iPad screen")
 dd = TD.load(d.path)
 vids = dd.videos()
@@ -87,7 +87,7 @@ assert len(vids) == 1 and vids[0]["label"] == "iPad screen" and vids[0]["method"
 assert abs(vids[0]["pieces"][0][0] - 20.0) < 0.1
 assert dd.find_video() == room.resolve() or dd.find_video() == room, "the main video stays the transcript's"
 assert app._selected_video()["id"] == vids[0]["id"] and app._preview_media() == ipad.resolve() or app._preview_media() == ipad
-assert scr.sources_shown and [c.vid for c in scr.chips] == [None, vids[0]["id"]]
+assert list(scr.tiles) == [""] and scr.caption.cget("text") == "iPad screen ▾"  # the iPad big, the room's video small
 assert "starts 0:00:20 after the transcript" in app.lbl_status.cget("text") or "0:00:20 after" in app.lbl_status.cget("text"), \
     app.lbl_status.cget("text")
 ok(f"{app.lbl_status.cget('text')}")
@@ -125,9 +125,9 @@ assert app._sound_source(30.0)[0].resolve() == play.resolve()  # the main video 
 app._select_video(ipad_id)
 assert app._sound_source(30.0)[0].resolve() == ipad.resolve()
 app._set_sound_choice("")
-ok("♪ from the iPad at 0:30 (its 0:10); the transcript's before 0:20, switching there; 'the video shown' follows the chips")
+ok("♪ from the iPad at 0:30 (its 0:10); the transcript's before 0:20, switching there; 'the video shown big' follows the big one")
 
-print("[5] switching: the chips and the timeline's lanes")
+print("[5] switching: a small video, or a video's lane on the timeline, shows it big")
 app._select_video(None)
 assert app._selected_video() is None and app._preview_media() in (room, room.resolve())
 assert app._video_map(10.0)[0] == 10.0
@@ -135,7 +135,13 @@ r = app.cdt["rows"]["videos"]
 ev = type("E", (), {"x": 2, "y": r[0] + 1 * 11 + 3})()
 app._cdt_items()
 assert app._cdt_press(ev) == "video" and app._selected_video() is not None
-ok("a chip or a click on a video's lane shows that video")
+ok("a click on a video's lane shows that video big")
+app._select_video(None)
+app._stage_update(force=True)
+assert list(scr.tiles) == [ipad_id] and scr.tiles[ipad_id].status.cget("text") == "● synced"
+scr.tiles[ipad_id].img._binds["<Button-1>"](None)
+assert app._selected_video()["id"] == ipad_id and list(scr.tiles) == [""]
+ok("a click on the small iPad video shows it big (and the room's goes small)")
 
 print("[6] nudging: 0.1 s steps, saved as one change once you stop")
 p_before = app._selected_video()["pieces"][0]

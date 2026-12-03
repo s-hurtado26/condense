@@ -77,6 +77,24 @@ jobs:
           PYTHONPATH: src:tests/realtk
         run: xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/perf_ui.py
 
+      - name: Screenshots of the video window (Linux, informational; kept as an artifact)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        env:
+          PYTHONPATH: src:tests/realtk
+        run: |
+          sudo apt-get install -y imagemagick fonts-dejavu
+          export CONDENSE_WORK="${{ runner.temp }}/video_shots_work" VIDEO_SHOTS="${{ github.workspace }}/video-window"
+          export HOME="${{ runner.temp }}/shots_home"; mkdir -p "$HOME"
+          xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/video_window_shots.py
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: video-window
+          path: video-window
+          if-no-files-found: ignore
+
       - name: Check the PowerShell scripts (Windows PowerShell 5.1 syntax)
         if: runner.os == 'Windows'
         shell: powershell

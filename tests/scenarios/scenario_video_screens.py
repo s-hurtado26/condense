@@ -58,7 +58,7 @@ size(screens["tx"], 1200, 300)
 img = frame_now()
 assert img.h == 300 and abs(img.w - 534) <= 2, (img.w, img.h)  # height-bound
 ok("a 320×180 compressed video fills an 800×600 screen at 800×450 (enlarged, 16:9 kept); fitted by height when wide")
-assert screens["tx"].label.cget("image") is img and "G1D1_compressed.mp4" in screens["tx"].caption.cget("text")
+assert screens["tx"].label.cget("image") is img and screens["tx"].caption.cget("text").endswith("▾")  # (its name: its menu)
 
 print("[2] Code mode: the same screen")
 del app._cd_visible
@@ -99,12 +99,12 @@ frame_now()
 assert str(comp) in calls[-1]
 app.var_preview_original.set(True)
 frame_now()
-assert str(orig) in calls[-1] and "G1D1.mp4" in screens["tx"].caption.cget("text")
+assert str(orig) in calls[-1]
 pipe.subprocess.run = real_run
 dd = TD.load(d.path)
 dd.data["provenance"]["processing"] = {"losslesscut": {"segments_s": [[0, 3]]}}
 assert dd.original_recording() is None  # trimmed: the original is on another timeline
-ok("Playback ▸ Sharper preview decodes the camera's original (same timeline); never a trimmed or merged one")
+ok("the video's ⋯ ▸ Sharper preview decodes the camera's original (same timeline); never a trimmed or merged one")
 
 print("[5] the video hidden")
 app.var_show_video.set(False); app._toggle_video_panel()

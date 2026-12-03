@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.41.0 — 2026-12-03
+
+**The video window, made again** — beside the transcript and in its own window (⤢):
+- **One big, the others small below:** the session's other videos (an iPad's, a phone's, a second camera) play along
+  under the big one, each from its own decoder; click one to show it big. **Side by side** and **Grid** put them next
+  to the big one at the same size (*Layout ▾*, or the switch at the top of its own window; kept).
+- **Each video's own things are on it:** its name opens its menu (show it big, its sound, its episode, sync again, by
+  hand, rename, remove); **♪** plays its sound (again: the transcript's); **‹ ›** move its picture 0.1 s against the
+  sound. The row of buttons and chips above the picture is gone.
+- **Subtitles (CC):** the words being said, from the transcript, on the big video — the speaker, a line or two at a
+  time, the word now underlined. Also *Playback ▾ ▸ Subtitles on the video*.
+- **A reference picture** beside the small videos, so the artifact you are looking for is in view: one of the
+  timeline's pictures (with its codes), the latest one before the playhead (it follows), or a photo from a folder.
+  Click it to open it.
+- **One place for the video's things — its ⋯:** add a video from another device, Videos & clips, link or unlink, the
+  sharper preview, the sound, subtitles, the reference, pictures of the moment, photos to place, open in QuickTime.
+  *Playback ▾* keeps playing only (follow the text, snippets, skip cut parts, go to time), with the video shown, its
+  own window, the sound and subtitles.
+- **Its own window has a player bar:** where you are (episodes marked; click to go there), back, play, forward, the
+  time and episode, subtitles, the sound, the speed.
+
 ## 0.40.0 — 2026-12-03
 
 **An episode with a video of its own has a transcript of its own, kept in step with the session** — one rule for the
