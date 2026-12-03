@@ -118,7 +118,8 @@ class VideoSourcesMixin:
 
     def _video_source_menu(self, btn=None):
         v = self._selected_video()
-        items: List[Tuple] = [("Add a video from another device…", self._add_video_dialog)]
+        items: List[Tuple] = [("Videos & clips of this transcript…", self._videos_window),
+                              ("Add a video from another device…", self._add_video_dialog)]
         if v is not None:
             items += [("-",),
                       (f"Sync {v['label']} by its sound again", lambda: self._resync_video(v["id"])),
@@ -216,33 +217,13 @@ class VideoSourcesMixin:
                 transcript_dur = trimlib.probe(audio)["duration"] or transcript_dur
         except Exception:
             pass
-        result: Dict = {}
-        run = self._video_link_run = {"video": video, "stop": threading.Event(), "progress": None}
-
-        def work():
+        def job(stop, on_progress):
             if audio is None:
-                result["error"] = "the transcript's own audio was not found"
-                return
-            try:
-                result["link"] = videolink.find_extra_link(audio, video, transcript_dur, video_dur, stop=run["stop"],
-                                                           cache_dir=APP_SUPPORT_DIR / "cache" / "audio",
-                                                           on_progress=lambda f: run.__setitem__("progress", f))
-            except InterruptedError:
-                result["stopped"] = True
-            except Exception as exc:  # noqa: BLE001
-                result["error"] = str(exc) or type(exc).__name__
+                raise RuntimeError("the transcript's own audio was not found")
+            return videolink.find_extra_link(audio, video, transcript_dur, video_dur, stop=stop,
+                                             cache_dir=APP_SUPPORT_DIR / "cache" / "audio", on_progress=on_progress)
 
-        def finish():
-            try:
-                done()
-            finally:
-                if then is not None and self.__dict__.get("_video_link_run") is run:
-                    self.after(10, then) if not wait else then()
-
-        def done():
-            if self.__dict__.get("_video_link_run") is not run:
-                return
-            self._video_linking = False
+        def done(result):
             if self.active_doc is not doc:
                 return
             name = next((v["label"] for v in doc.videos() if v["id"] == vid), video.stem)
@@ -275,6 +256,33 @@ class VideoSourcesMixin:
                                    parent=self):
                 self._sync_by_hand_dialog(vid)
 
+        self._lineup(video, job, done, wait=wait, then=then)
+
+    def _lineup(self, video: Path, job, done, wait: bool = False, then=None):
+        """Lining a video up by its sound, in the background (or now, with wait): job(stop, on_progress) → the link;
+        done(result) on the main thread, result {"link"} or {"error"} or {"stopped"}; then() after it. One at a time:
+        _video_busy says so and offers to stop it. The status line shows how far it has got."""
+        result: Dict = {}
+        run = self._video_link_run = {"video": video, "stop": threading.Event(), "progress": None}
+
+        def work():
+            try:
+                result["link"] = job(run["stop"], lambda f: run.__setitem__("progress", f))
+            except InterruptedError:
+                result["stopped"] = True
+            except Exception as exc:  # noqa: BLE001
+                result["error"] = str(exc) or type(exc).__name__
+
+        def finish():
+            if self.__dict__.get("_video_link_run") is not run:
+                return  # stopped (another video is being lined up now)
+            self._video_linking = False
+            try:
+                done(result)
+            finally:
+                if then is not None:
+                    then() if wait else self.after(10, then)
+
         self._video_linking = True
         self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound — long videos take a minute or more…")
         if wait:
@@ -288,9 +296,9 @@ class VideoSourcesMixin:
                 return
             if self.__dict__.get("_video_link_run") is not run:
                 return
-            done = run.get("progress")
-            if done:
-                self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound… {done:.0%}")
+            f = run.get("progress")
+            if f:
+                self.lbl_status.config(text=f"Lining up {video.name} with the transcript by its sound… {f:.0%}")
             self.after(200, poll)
 
         threading.Thread(target=work, daemon=True).start()

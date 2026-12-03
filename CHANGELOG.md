@@ -2,6 +2,12 @@
 
 ## 0.38.0 — 2026-12-03
 
+- **Videos & clips** (*Playback ▾*, the ⋯ above the picture, or right-click a session in the project panel): the
+  transcript's own video, the session's other videos and the interview clips cut out of it, in one window — how each
+  is linked or synced, what part of the session it shows, a clock's drift, a moved file (*Locate…* keeps its sync) —
+  with Show, ◂ ▸, sync by sound or by hand, rename and remove on each. Lining up by sound runs the same way everywhere
+  (progress, Stop).
+
 Timeline items, tidied (feature review, item 1):
 - **+ Add ▾ on the timeline:** a comment, a code (any of the codebook), an episode, a picture or photos — on what is
   selected, the range marked on the timeline, or the playhead. One place for everything you put on the timeline.
