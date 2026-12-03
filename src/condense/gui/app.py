@@ -23,6 +23,7 @@ from condense.gui.coding_tab import CodingMixin
 from condense.gui.coding_timeline import CodingTimelineMixin
 from condense.gui.video import VideoMixin
 from condense.gui.video_sources import VideoSourcesMixin
+from condense.gui.video_stage import VideoStageMixin
 from condense.gui.pictures_ui import PicturesMixin
 from condense.gui.transcript_picker import TranscriptPickerMixin
 from condense.gui.videos_window import VideosWindowMixin
@@ -42,7 +43,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, TimelineExportMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, TimelineExportMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")

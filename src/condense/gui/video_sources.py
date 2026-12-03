@@ -112,7 +112,7 @@ class VideoSourcesMixin:
         mark = lambda c: "● " if c == cur else "    "
         items = [(mark("") + "The transcript's audio", lambda: self._set_sound_choice(""))]
         if doc is not None and doc.videos():
-            items.append((mark("shown") + "The video shown (follows the chips above the picture)", lambda: self._set_sound_choice("shown")))
+            items.append((mark("shown") + "The video shown big (it follows)", lambda: self._set_sound_choice("shown")))
             items += [(mark(v["id"]) + v["label"], lambda vid=v["id"]: self._set_sound_choice(vid))
                       for v in doc.videos() if v.get("pieces")]
         return items
@@ -126,72 +126,20 @@ class VideoSourcesMixin:
             pass
         return menu
 
-    # ----- the bar above the picture -----
-    def _build_source_bar(self, scr: SimpleNamespace):
-        self._tool(scr.bar, "+ Video", lambda: self._add_video_dialog(),
-                   tip="Another video of this session (an iPad's screen, a phone, a second camera)").pack(side=tk.RIGHT, padx=2, pady=2)
-        self._tool(scr.bar, "Picture", lambda: self._picture_now(),
-                   tip="This moment as a picture on the timeline (or the stretch marked there)").pack(side=tk.RIGHT, padx=2, pady=2)
-        scr.sources = tk.Frame(scr.frame, bg="#000000")
-        scr.sources_shown = False
-        scr.sources_sig = None
-        scr.chips = []
-
-    def _source_sig(self):
+    def _video_source_menu(self, btn=None, vid: Optional[str] = "big", at=None):
+        """A video's own menu (its name on the big picture, ⋯ on a small one): show it big, its sound, its episode,
+        sync, rename, remove. vid: "" / None the transcript's own video, an id, or "big" (the one shown big)."""
         doc = self.active_doc
-        if doc is None:
-            return None
-        v = self._selected_video()
-        return (id(doc), tuple((x["id"], x["label"], bool(x.get("pieces"))) for x in doc.videos()), v["id"] if v else None,
-                self._main_video_label())
-
-    def _update_source_bars(self, force: bool = False):
-        """The chips above each picture: one per video (shown when there is more than one)."""
-        sig = self._source_sig()
-        for scr in list(self.__dict__.get("_video_screens", {}).values()):
-            if getattr(scr, "sources", None) is None or (scr.sources_sig == sig and not force):
-                continue
-            scr.sources_sig = sig
-            for c in scr.sources.winfo_children():
-                c.destroy()
-            scr.chips = []
-            doc = self.active_doc
-            extras = doc.videos() if doc is not None else []
-            if not extras:
-                if scr.sources_shown:
-                    scr.sources.pack_forget()
-                    scr.sources_shown = False
-                continue
-            sel = self._selected_video()
-            snd = self._sound_choice()
-            items = [(None, self._main_video_label())] + [(v["id"], v["label"] + ("" if v.get("pieces") else " (not synced)")
-                                                           + (" ♪" if snd == v["id"] else "")) for v in extras]
-            for vid, label in items:
-                on = (sel is None and vid is None) or (sel is not None and sel["id"] == vid)
-                chip = tk.Label(scr.sources, text=label, font=self.f["small"], padx=8, pady=1, cursor="hand2",
-                                bg=THEME["accent"] if on else "#000000", fg="#ffffff" if on else THEME["fg_secondary"],
-                                highlightthickness=1, highlightbackground=THEME["accent"] if on else "#3a3f4b")
-                chip.pack(side=tk.LEFT, padx=(4, 0), pady=3)
-                chip.bind("<Button-1>", lambda e, vid=vid: self._select_video(vid))
-                chip.vid = vid
-                scr.chips.append(chip)
-            more = self._tool(scr.sources, "⋯", lambda: None)
-            more.configure(command=lambda b=more: self._video_source_menu(b))
-            more.pack(side=tk.RIGHT, padx=2)
-            if sel is not None:
-                self._tool(scr.sources, "▸", lambda: self._nudge_video(+NUDGE_S),
-                           tip="Its picture 0.1 s later (if it's ahead of the sound)").pack(side=tk.RIGHT)
-                self._tool(scr.sources, "◂", lambda: self._nudge_video(-NUDGE_S),
-                           tip="Its picture 0.1 s earlier (if it's behind the sound)").pack(side=tk.RIGHT)
-            if not scr.sources_shown:
-                scr.sources.pack(fill=tk.X, before=scr.label)
-                scr.sources_shown = True
-
-    def _video_source_menu(self, btn=None):
-        v = self._selected_video()
-        items: List[Tuple] = [("Videos & clips of this transcript…", self._videos_window),
-                              ("Add a video from another device…", self._add_video_dialog),
-                              ("cascade", "Sound from", self._sound_menu_items())]
+        if vid == "big":
+            v = self._selected_video()
+        else:
+            v = next((x for x in (doc.videos() if doc else []) if x["id"] == vid), None) if vid else None
+        key = v["id"] if v is not None else ""
+        items: List[Tuple] = []
+        if self._stage_big() != key:
+            items.append(("Show it big", lambda: self._select_video(key or None)))
+        items.append(("Its sound plays ✓ (click: the transcript's audio)" if key and self._sound_is(key) else
+                      ("Play its sound" if key else "The transcript's audio"), lambda: self._toggle_sound_of(key)))
         if v is not None:
             ep = self._episode_of_video(v["id"])
             items += [("-",),
@@ -204,8 +152,12 @@ class VideoSourcesMixin:
         else:
             items += [("-",), ("Rename the main video…", lambda: self._rename_video(None))]
         menu = self._make_menu(items)
-        if btn is not None:
-            menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+        anchor = at or btn
+        if anchor is not None:
+            try:
+                menu.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
+            except Exception:  # noqa: BLE001
+                pass
         return menu
 
     # ----- adding one, lining it up by sound -----

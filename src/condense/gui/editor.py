@@ -124,25 +124,20 @@ class EditorMixin:
         self._persist["preview_original"] = self.var_preview_original
         self.var_preview_original.trace_add("write", lambda *a: self.after_idle(self._video_refresh))
         self.var_show_video.trace_add("write", lambda *a: self.after_idle(self._toggle_video_panel))
+        self.var_subtitles = tk.BooleanVar(value=bool(self.settings.get("video_subtitles", False)))
+        self.var_subtitles.trace_add("write", lambda *a: self._set_subtitles(bool(self.var_subtitles.get())))
+        # playing only: the video's own things (add, link, pictures, the reference …) are in the video's ⋯
         player.add(self._dropdown(player, "Playback ▾", [
             ("check", "Follow the text while playing", self.var_follow),
             ("check", "Play a snippet when jumping to a segment", self.var_autoplay),
             ("check", "Skip cut parts", self.var_skip_cuts),
+            ("Go to time…", self._goto_time_dialog),
+            ("-",),
             ("check", "Show the video", self.var_show_video),
             ("Video in its own window (⤢)", self._video_pop_out),
-            ("check", "Sharper preview: from the original recording", self.var_preview_original),
-            ("Go to time…", self._goto_time_dialog),
-            ("Link a video…", self._link_video_dialog),
-            ("Unlink the video", self._unlink_video),
-            ("Add a video from another device…", self._add_video_dialog),
-            ("Videos & clips of this transcript…", self._videos_window),
             ("Sound from…  (the transcript's audio, or a video's)", self._sound_menu_popup),
+            ("check", "Subtitles on the video", self.var_subtitles),
             ("-",),
-            ("Picture of this moment (from the video)", self._picture_now),
-            ("Add photos to place on the timeline…", self._add_photos_dialog),
-            ("Photos to place…", self._photos_to_place),
-            ("-",),
-            ("Open in QuickTime ↗" if IS_MAC_PLATFORM else "Open in a video player ↗", self._open_in_quicktime),
             ("Keyboard shortcuts…", self._show_shortcuts),
         ]))
         # the clicked word — “word”  time · p 92 % — at the end of the player's row, where there is room for it

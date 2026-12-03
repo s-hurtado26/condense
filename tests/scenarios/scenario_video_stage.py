@@ -1,0 +1,215 @@
+"""The video window: one big, the others small below (or side by side, or a grid), each playing from its own decoder;
+♪ and ‹ › on each video; subtitles from the transcript; a reference picture (pinned, following the playhead, or from a
+folder); the window's ⋯ (and Playback ▾ for playing only); the window of its own with a player bar."""
+import os, subprocess, sys, tempfile, time
+from pathlib import Path
+sys.path.insert(0, os.environ["CONDENSE_TESTS"])
+import stub_tk2
+HOME = Path(tempfile.mkdtemp(prefix="home_")); (HOME / "Desktop").mkdir(); os.environ["HOME"] = str(HOME)
+from _compat import pipe
+from condense.core import captions as caplib, pictures as piclib
+ok = lambda m: print("  ✓", m)
+TD = pipe.TranscriptDocument
+media = Path(os.environ["CONDENSE_TEST_MEDIA"])
+W = media / "stage"
+W.mkdir()
+
+
+def ff(*args):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], check=True)
+
+
+room = W / "GoPro room.mp4"
+ff("-f", "lavfi", "-i", "testsrc=size=320x180:rate=25:duration=40", "-f", "lavfi", "-i", "sine=f=300:d=40",
+   "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", room)
+ipad = W / "iPad screen.mov"
+ff("-f", "lavfi", "-i", "testsrc2=size=180x320:rate=30:duration=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", ipad)
+phone = W / "Phone.mp4"
+ff("-f", "lavfi", "-i", "smptebars=size=320x180:rate=25:duration=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", phone)
+photo = W / "Raft prototype.jpg"
+ff("-f", "lavfi", "-i", "color=c=0x806040:size=400x300:d=1", "-frames:v", "1", photo)
+
+print("[1] subtitles: the words being said, a line or two at a time, the word now")
+words = "we built a raft with sticks and tape and then we tested it in the big blue tub by the window until it sank".split()
+seg = {"start": 2.0, "end": 2.0 + len(words) * 0.4, "speaker": "Robin", "text": " " + " ".join(words),
+       "words": [{"word": " " + w, "start": 2.0 + i * 0.4, "end": 2.0 + i * 0.4 + 0.3} for i, w in enumerate(words)]}
+seg2 = {"start": 20.0, "end": 22.0, "speaker": "Sam", "text": " mine floats", "words": [
+    {"word": " mine", "start": 20.0, "end": 20.5}, {"word": " floats", "start": 20.6, "end": 21.4}]}
+d = TD.create(W / "G1", "G1", {"segments": [seg, seg2]}, "small", {}, {}, {"playback": str(room), "video": str(room)},
+              {"inputs": [{"path": str(room)}]})
+c = caplib.caption_at(d, 2.0 + 5 * 0.4 + 0.1)
+assert c["speaker"] == "Robin" and c["words"][c["cur"]] == "sticks" and c["words"][0] == "we", c
+assert sum(len(w) + 1 for w in c["words"]) <= caplib.MAX_CHARS + 1
+late = caplib.caption_at(d, 2.0 + 20 * 0.4 + 0.1)
+assert late["words"][late["cur"]] == words[20] and late["words"][0] != "we" and late["key"][1] == 1  # the second part
+assert caplib.caption_at(d, 1.0) is None and caplib.caption_at(d, seg["end"] + 0.3) is not None  # held a moment …
+assert caplib.caption_at(d, seg["end"] + 1.0) is None                                             # … then gone
+assert caplib.caption_at(d, 20.55)["cur"] == 0 and caplib.caption_at(d, 20.7)["cur"] == 1  # (no blink between words)
+d.cut_segments([1])
+assert caplib.caption_at(d, 20.7) is None  # a cut part shows nothing
+d.restore_segments([1])
+ok("“sticks” now, in a two-line part of Robin's long segment; the next part later; held 0.6 s; nothing in a cut part")
+(W / "G1").mkdir(exist_ok=True)
+d.save()
+
+holder = {}
+stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
+pipe.launch_gui(); app = holder["app"]
+app._render_doc(TD.load(d.path))
+app._video_still(5.0)
+scr = app._video_screens["tx"]
+for s in (scr,):
+    s.label.winfo_width = lambda: 480
+    s.label.winfo_height = lambda: 270
+
+
+def pump_until(cond, timeout=20):
+    t_end = time.time() + timeout
+    while time.time() < t_end and not cond():
+        app._still_busy = False if app._still_q.empty() and not app.__dict__.get("_still_pending") else app._still_busy
+        app._video_pump()
+        time.sleep(0.05)
+    return cond()
+
+
+print("[2] one video: big, nothing small below it; its name, ♪ on it")
+assert pump_until(lambda: app._video_img is not None)
+assert not scr.tiles and scr.caption.cget("text") == "GoPro room ▾"
+app._stage_overlay_visible(scr)
+assert scr.chips_shown and scr.snd_chip.cget("text") == "♪ Sound"  # the transcript's audio is the main video's
+ok("the room's video big, its name (its menu) and ♪ on it")
+
+print("[3] the session's other videos: small below, each from its own decoder")
+doc = app.active_doc
+v_ipad = doc.add_video(str(ipad), "iPad screen", {"pieces": [[5.0, 0.0, 30.0]], "method": "by hand"})
+v_phone = doc.add_video(str(phone), "Phone (Robin)", {"pieces": [], "method": "not synced yet"})
+app._commit("two videos")
+app._stage_update(force=True)
+assert list(scr.tiles) == [v_ipad, v_phone] and not any(t.cell for t in scr.tiles.values())
+assert scr.tiles[v_ipad].status.cget("text") == "● synced" and scr.tiles[v_phone].status.cget("text") == "not synced"
+app._tiles_still(12.0)
+assert pump_until(lambda: scr.tiles[v_ipad].image is not None)
+img = scr.tiles[v_ipad].image
+assert img.w <= 148 and img.h <= 84 and img.w < 100, (img.w, img.h)  # the iPad is upright: fitted into the small box
+assert "not lined up" in scr.tiles[v_phone].img.cget("text")
+app._tiles_still(1.0)  # before the iPad started
+assert "no picture for this moment" in scr.tiles[v_ipad].img.cget("text")
+ok("the iPad (synced) and the phone (not yet) small below; the iPad's frame at 0:12 from its own ffmpeg; none before it started")
+app.playing = True
+app._play_from, app._play_t0, app._play_speed = 10.0, time.monotonic(), 1.0
+app._tiles_start(10.0)
+assert scr.tiles[v_ipad].dec.proc is not None and scr.tiles[v_ipad].dec.fps == 8
+assert pump_until(lambda: scr.tiles[v_ipad].dec.next is not None or scr.tiles[v_ipad].image is not img, timeout=10)
+app._tiles_stop()
+app.playing = False
+assert scr.tiles[v_ipad].dec.proc is None
+ok("playing: the small iPad video streams (8 frames a second), stopped with the big one")
+
+print("[4] a click on a small video shows it big; ♪ on it plays its sound; ‹ › on it")
+scr.tiles[v_ipad].img._binds["<Button-1>"](None)
+assert app._stage_big() == v_ipad and list(scr.tiles) == ["", v_phone] and scr.caption.cget("text") == "iPad screen ▾"
+assert scr.tiles[""].name.cget("text") == "GoPro room"
+app._toggle_sound_of(v_ipad)
+assert app._sound_choice() == v_ipad and app._sound_is(v_ipad)
+app._stage_update(force=True)
+assert scr.snd_chip.cget("text") == "♪ Sound"
+app._toggle_sound_of(v_ipad)
+assert app._sound_choice() == ""
+from condense.core import videolink as vl
+before = [list(p) for p in app.active_doc.videos()[0]["pieces"]]
+app._nudge_big(+1)
+assert app.active_doc.videos()[0]["pieces"] == vl.shift_pieces(before, 0.1)
+ok("the iPad big (the room's video small); ♪ on it: its sound, again: the transcript's; › moves its picture 0.1 s")
+app._select_video(None)
+
+print("[5] layouts: one big · side by side · grid (kept)")
+app._set_video_layout("side")
+assert [k for k, t in scr.tiles.items() if t.cell] == [v_ipad] and [k for k, t in scr.tiles.items() if not t.cell] == [v_phone]
+assert scr.layout_btn.cget("text") == "Side by side ▾"
+app._set_video_layout("grid")
+assert all(t.cell for t in scr.tiles.values()) and len(scr.tiles) == 2 and app.settings["video_layout"] == "grid"
+assert scr.tiles[v_ipad].dec.fps == 12
+app._set_video_layout("big")
+assert not any(t.cell for t in scr.tiles.values())
+ok("side by side: the iPad beside the big one, the phone small; grid: both beside it (12 frames a second); kept")
+
+print("[5b] a short, wide column: the small videos beside the big one")
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
+scr.head.winfo_reqheight = lambda: 30
+app._stage_fit(scr)
+assert not scr.strip_beside and int(scr.stage.cget("height")) == 500 * 9 // 16
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 640), (lambda: 180)
+app._stage_fit(scr)
+assert scr.strip_beside and list(scr.tiles) == [v_ipad, v_phone] and all(t.box.cget("width") == 120 for t in scr.tiles.values())
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
+app._stage_fit(scr)
+assert not scr.strip_beside
+ok("a 520×900 column: under the big one; 640×180: beside it (smaller); tall again: under it")
+
+print("[6] subtitles on the big video")
+app._video_img = None
+app._still_busy = False
+app._video_still(4.1)
+assert pump_until(lambda: app._video_img is not None)
+assert app._subtitles_update(4.1) is None and not scr.sub_shown  # off unless asked
+app._set_subtitles(True)
+assert app.var_subtitles.get() and app.settings["video_subtitles"]
+cap = app._subtitles_update(4.1)
+assert cap is not None and scr.sub_shown and "Robin" in scr.sub.content and "sticks" in scr.sub.content
+app._subtitles_update(15.0)
+assert not scr.sub_shown  # nobody speaks
+app._set_subtitles(False)
+ok("CC: Robin's words on the big picture while she speaks, gone in the pause; off again")
+
+print("[7] the reference picture: one of the timeline's, the latest before the playhead, or a photo")
+doc = app.active_doc
+p1 = piclib.add_frame(doc, 3.0, title="Raft, first try")
+p2 = piclib.add_frame(doc, 21.0, title="Raft floats")
+app._commit("pictures")
+assert app._reference() == {} and scr.ref is not None and getattr(scr.ref, "button", None) is not None  # + Reference picture
+items = [it[0].strip() for it in app._reference_menu_items() if it[0] != "-"]
+assert items[0] == "● None" and "Raft floats" in " ".join(items) and items[-1] == "A photo from a folder…"
+app._set_reference({"follow": True})
+assert app._reference_now(10.0)[1]["id"] == p1 and app._reference_now(25.0)[1]["id"] == p2 and app._reference_now(1.0)[0] is None
+app.play_pos = 10.0
+app._reference_refresh(scr, force=True)
+assert pump_until(lambda: scr.ref_img is not None) and scr.ref.name.cget("text") == "Raft, first try"
+app._set_reference({"pid": p2})
+assert app._reference_now(1.0)[1]["id"] == p2
+app._set_reference({"file": str(photo)})
+app._reference_refresh(scr, force=True)
+assert pump_until(lambda: scr.ref_img is not None and scr.ref.name.cget("text") == photo.name)
+opened = []
+app._open_externally = lambda p: opened.append(Path(p)) or True
+app._reference_open()
+assert opened == [photo]
+assert TD.load(d.path).data.get("reference") is None  # (kept with Condense's settings, not written into the transcript)
+ok("the latest before the playhead (it follows), one pinned, or a photo from a folder; click: open it")
+
+print("[8] one place for the video window's things; Playback ▾ for playing")
+labels = [it[0] if it[0] not in ("check", "cascade") else it[1] for it in app._video_menu_items() if it[0] != "-"]
+for want in ("Add a video from another device…", "Videos & clips of this transcript…", "Link a video…", "Sound from",
+             "Subtitles", "Reference picture", "Picture of this moment (P)", "Add photos to place on the timeline…",
+             "Sharper preview: from the original recording"):
+    assert want in labels, (want, labels)
+import condense.gui.editor as ed_mod
+text = Path(ed_mod.__file__).read_text()
+playback = text[text.index('"Playback ▾"'):text.index("]))", text.index('"Playback ▾"'))]
+assert "Link a video" not in playback and "Picture of this moment" not in playback and "Subtitles on the video" in playback
+ok("the video's ⋯ has adding, linking, sound, subtitles, pictures, the reference; Playback ▾ only playing (sound, subtitles mirrored)")
+
+print("[9] its own window: the same stage, with a player bar")
+pop = app._video_pop_out()
+pop.label.winfo_width = lambda: 960
+pop.label.winfo_height = lambda: 540
+assert pop.window and set(pop.layout_btns) == {"big", "side", "grid"} and list(pop.tiles) == [v_ipad, v_phone]
+pop.progress.winfo_width = lambda: 1000
+app.play_pos = 21.0
+app._stage_transport_update(21.0, False)
+assert pop.time_lbl.cget("text").startswith("0:00:21")
+t = app._stage_seek_click(pop, 250)
+assert abs(t - app._duration() / 4) < 0.01 and abs(app.play_pos - t) < 0.01
+app._video_pop_in()
+assert "pop" not in app._video_screens
+ok("⤢: the layouts as a switch, the same small videos, a player bar (time, click to go there)")
+print("\nALL TESTS PASSED")
