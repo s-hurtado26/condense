@@ -318,6 +318,10 @@ class VideoStageMixin:
                 ref.frame.grid(in_=scr.strip, row=r, column=c, sticky="nw", padx=(0, 10), pady=(0, 6))
         self._stage_overlay(scr)
         self._stage_fit(scr)
+        try:  # (once Tk has measured the new small videos)
+            self.after_idle(lambda: self._stage_fit(scr))
+        except Exception:  # noqa: BLE001
+            pass
         if scr is self._video_screen():
             pos = self._current_pos()
             if self.__dict__.get("playing"):
@@ -346,10 +350,10 @@ class VideoStageMixin:
             h = (w // cols * 9 // 16) * ((n + cols - 1) // cols)
         else:
             h = w * 9 // 16
-        try:
+        try:  # the header and the small videos below must fit too
             frame_h = int(scr.frame.winfo_height())
             if frame_h > 200:
-                h = min(h, frame_h - 120)
+                h = min(h, frame_h - int(scr.head.winfo_reqheight()) - int(scr.strip.winfo_reqheight()) - 30)
         except Exception:  # noqa: BLE001
             pass
         h = max(120, h)

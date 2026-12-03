@@ -108,7 +108,11 @@ def check_video_sources(app):
         pump(app, 0.1)
         if app._video_img is not None:
             break
-    assert list(scr.tiles) == [""] and scr.tiles[""].frame.winfo_ismapped(), "the main video isn't shown small below the iPad's"
+    pump(app, 0.3)
+    assert list(scr.tiles) == [""], list(scr.tiles)
+    assert scr.tiles[""].frame.winfo_ismapped(), ("the main video isn't shown small below the iPad's", scr.frame.winfo_height(),
+                                                  scr.head.winfo_reqheight(), scr.stage.winfo_height(), scr.strip.winfo_reqheight(),
+                                                  scr.strip.winfo_ismapped())
     assert scr.caption.cget("text") == "iPad screen ▾"
     assert app._video_img is not None, "no picture from the iPad video"
     app._cdt_draw()
