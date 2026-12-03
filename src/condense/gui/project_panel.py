@@ -155,11 +155,22 @@ class ProjectPanelMixin:
         if ses is None:
             return None
         self._pp_activate(ses)
-        if self.active_doc is None or str(Path(self.active_doc.path).resolve()) != self._pp_resolved(ses):
+        if not self._pp_is_doc(ses):
+            self.lbl_status.config(text="Open the session's transcript first, then add the video.")
             return None
         paths = [str(it["media"]) for it in items if it.get("media") and self._pp_on_session(it) is None]
         self._add_session_videos(paths, wait=wait, then=(lambda: self._refresh_project_panel(background=not wait)))
         return paths
+
+    def _pp_is_doc(self, it: Dict) -> bool:
+        """Is this row's transcript the one open now (the same file: on macOS /tmp is /private/tmp)?"""
+        doc = self.active_doc
+        if doc is None or not it.get("transcript"):
+            return False
+        try:
+            return os.path.samefile(doc.path, it["transcript"])
+        except OSError:
+            return False
 
     def _pp_remove_from_session(self, it: Dict):
         ses = self._pp_on_session(it)
