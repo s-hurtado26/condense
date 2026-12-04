@@ -505,13 +505,15 @@ class VideoStageMixin:
             h = (w // cols * 9 // 16) * ((n + cols - 1) // cols)
         else:
             h = w * 9 // 16
+        room = None
         try:  # the header and the small videos below must fit too
             frame_h = int(scr.frame.winfo_height())
-            if frame_h > 200:
-                h = min(h, frame_h - int(scr.head.winfo_reqheight()) - int(scr.strip.winfo_reqheight()) - 30)
+            if frame_h > 60:
+                room = frame_h - int(scr.head.winfo_reqheight()) - int(scr.strip.winfo_reqheight()) - 30
+                h = min(h, room)
         except Exception:  # noqa: BLE001
             pass
-        h = max(120, h)
+        h = max(min(120, room) if room is not None else 120, h, 40)  # (never taller than the room there is)
         if abs(int(scr.stage.cget("height") or 0) - h) > 2:
             scr.stage.configure(height=h)
 
