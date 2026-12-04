@@ -218,11 +218,12 @@ app._stage_fit(scr)
 assert not scr.strip_beside and int(scr.stage.cget("height")) == 500 * 9 // 16
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 640), (lambda: 180)
 app._stage_fit(scr)
-assert scr.strip_beside and list(scr.tiles) == [v_ipad, v_phone] and all(t.box.cget("width") == 120 for t in scr.tiles.values())
+assert scr.strip_beside and list(scr.tiles) == [v_ipad, v_phone] and all(t.box.cget("width") == 72 for t in scr.tiles.values())
+assert 2 * (72 + 10) <= 640 * 0.4  # (two columns of the smallest at most: the big picture keeps most of the width)
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
 app._stage_fit(scr)
 assert not scr.strip_beside
-ok("a 520×900 column: under the big one; 640×180: beside it (smaller); tall again: under it")
+ok("a 520×900 column: under the big one; 640×180: beside it, as small as it takes to fit; tall again: under it")
 
 print("[6] subtitles on the big video")
 app._video_img = None

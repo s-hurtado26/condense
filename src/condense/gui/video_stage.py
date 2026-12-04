@@ -281,7 +281,8 @@ class VideoStageMixin:
             pass
         return (id(doc), vids, bool(doc.find_video()), self._stage_big(), self._video_layout(), self._sound_choice(),
                 self._main_video_label(), repr(self._reference()), width, getattr(scr, "strip_beside", False),
-                self._video_beside(), self._video_layout() == "side" and self._side_stacked(scr))
+                self._video_beside(), self._video_layout() == "side" and self._side_stacked(scr),
+                (int(scr.frame.winfo_height()) // 40) if getattr(scr, "strip_beside", False) else 0)
 
     def _update_source_bars(self, force: bool = False):
         """(the old name, called wherever the videos or the one shown may have changed)"""
@@ -348,7 +349,7 @@ class VideoStageMixin:
             self._stage_fit(scr)
             return
         beside = getattr(scr, "strip_beside", False)
-        tw = 120 if beside else STRIP_TILE_W.get(scr.name, 148)
+        tw = STRIP_TILE_W.get(scr.name, 148)
         try:
             width = max(200, int(scr.frame.winfo_width()) - 20)
             height = max(100, int(scr.frame.winfo_height()) - int(scr.head.winfo_reqheight()) - 40)
@@ -356,7 +357,14 @@ class VideoStageMixin:
             width, height = 480, 400
         items = [("video", k) for k in rest] + [("ref", None)]
         per_row = max(1, width // (tw + 10)) if not scr.window else 99
-        per_col = max(1, (height - 18) // (tw * 9 // 16 + 30)) if beside else 0
+        per_col = 0
+        if beside:  # one column beside the big picture, its videos as small as it takes to fit the height
+            ref_h = 34 if not self._reference() else None
+            usable = height - 24 - (ref_h or 0)
+            k = len(rest) + (0 if ref_h else 1)
+            tw = int(min(148, max(72, (usable / max(1, k) - 52) * 16 / 9)))
+            tw = min(tw, max(72, int(width * 0.4) - 20))
+            per_col = len(items) if k * (tw * 9 // 16 + 52) <= usable or tw > 72 else (len(items) + 1) // 2
         if rest:
             self._label(scr.strip, "Also filmed — click to show big", font="small", fg=T["fg_secondary"],
                         bg=T["bg_panel"], anchor="w", wraplength=tw if beside else 0, justify=tk.LEFT).grid(
@@ -432,7 +440,9 @@ class VideoStageMixin:
                 scr.stage_sig = None
                 self.after_idle(lambda: self._stage_update())
                 return
-        if scr.strip_beside:
+        if scr.strip_beside:  # (laid out again if the column's height changed: the small videos fit its height)
+            if scr.stage_sig is not None and scr.stage_sig != self._stage_sig(scr):
+                self.after_idle(lambda: self._stage_update())
             return
         lay = self._video_layout()
         n = 1 + len([k for k in self._stage_sources() if k != self._stage_big()])
@@ -521,7 +531,8 @@ class VideoStageMixin:
         tile.snd = self._mini(row, "♪", lambda k=key: self._toggle_sound_of(k), on=on,
                               tip="Play its sound" if not on else "Its sound plays (click: the transcript's audio)")
         if key and media is not None and pieces == []:  # not synced: sync it (by its sound, or by hand)
-            sync = self._mini(row, "Not synced ▾", lambda: None, tip="Line it up with the transcript: by its sound, or by hand")
+            sync = self._mini(row, "Not synced ▾" if width >= 120 or cell else "Sync ▾", lambda: None,
+                              tip="Not synced yet: line it up with the transcript — by its sound, or by hand")
             sync.configure(bg=T["warn"], fg="#111111")
             sync.cmd = lambda k=key, b=sync: self._sync_menu_popup(k, b)
             sync.bind("<Button-1>", lambda e, b=sync: b.cmd())

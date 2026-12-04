@@ -125,8 +125,10 @@ def check_video_sources(app):
         app._stage_update(force=True)
         pump(app, 0.2)
     pump(app, 0.4)
-    assert scr.label.winfo_width() > 200 and scr.label.winfo_height() > 100, ("the big picture is squeezed",
-                                                                             scr.label.winfo_width(), scr.label.winfo_height())
+    assert scr.label.winfo_width() > 200 and scr.label.winfo_height() > 100, (
+        "the big picture is squeezed", scr.label.winfo_width(), scr.label.winfo_height(), "column",
+        scr.frame.winfo_width(), scr.frame.winfo_height(), "strip", scr.strip.winfo_reqwidth(), scr.strip.winfo_reqheight(),
+        "beside" if scr.strip_beside else "below", "tiles", [(t.key[:6], t.frame.winfo_reqwidth()) for t in scr.tiles.values()])
     for t in scr.tiles.values():
         assert t.frame.winfo_reqwidth() <= STRIP_W_MAX, ("a small video is too wide", t.key, t.frame.winfo_reqwidth())
     refs = [w for w in scr.frame.winfo_children() if w.winfo_ismapped() and any(
