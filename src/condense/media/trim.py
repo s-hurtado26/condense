@@ -18,13 +18,27 @@ from condense.core.util import ffconcat_line
 Range = Tuple[float, float]
 
 
+def _rate(text: str) -> float:
+    try:
+        num, _, den = str(text or "").partition("/")
+        r = float(num) / float(den or 1)
+        return r if 1.0 <= r <= 240.0 else 0.0
+    except (ValueError, ZeroDivisionError):
+        return 0.0
+
+
 def probe(path: Path) -> dict:
-    res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type",
+    """{"duration", "video", "audio", "fps"} — fps: the picture's frames a second (its average; 0 when unknown)."""
+    res = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                          "format=duration:stream=codec_type,avg_frame_rate,r_frame_rate",
                           "-of", "json", str(path)], capture_output=True, text=True, timeout=60)
     data = json.loads(res.stdout or "{}")
-    kinds = {s.get("codec_type") for s in data.get("streams", [])}
+    streams = data.get("streams", [])
+    kinds = {s.get("codec_type") for s in streams}
+    vs = next((s for s in streams if s.get("codec_type") == "video"), {})
+    fps = _rate(vs.get("avg_frame_rate")) or _rate(vs.get("r_frame_rate"))
     return {"duration": float((data.get("format") or {}).get("duration") or 0.0),
-            "video": "video" in kinds, "audio": "audio" in kinds}
+            "video": "video" in kinds, "audio": "audio" in kinds, "fps": fps}
 
 
 def start_time(path: Path) -> float:
