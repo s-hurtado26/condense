@@ -692,6 +692,11 @@ class VideoSourcesMixin:
             st["dec_l"].cancel_still()
             st["dec_r"].cancel_still()
             self._hand_sync_quiet(st)
+            for wav in st.get("wavs") or []:
+                try:
+                    wav.unlink()
+                except OSError:
+                    pass
             if win.winfo_exists():
                 win.destroy()
 
@@ -765,23 +770,32 @@ class VideoSourcesMixin:
                 pass
         st["procs"] = []
 
-    def _snippet_cmd(self, media: Path, seek: float, seconds: float) -> Optional[List[str]]:
+    @staticmethod
+    def _snippet_extract_cmd(jobs: List[Tuple[Path, float]], seconds: float, out: Path) -> List[str]:
+        """ffmpeg cutting exactly `seconds` of sound from each (file, moment) — -ss before -i decodes up to the
+        moment, to the sample (a player's own seek jumps to the nearest keyframe, seconds off) — mixed into one file
+        when there are two: they then start at the same instant."""
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+        for media, t in jobs:
+            cmd += ["-ss", f"{max(0.0, float(t)):.3f}", "-t", f"{seconds:.3f}", "-i", str(media)]
+        if len(jobs) == 1:
+            return cmd + ["-map", "0:a:0", "-vn", "-ac", "2", "-ar", "48000", str(out)]
+        n = len(jobs)
+        graph = "".join(f"[{k}:a:0]aresample=48000,aformat=channel_layouts=stereo[a{k}];" for k in range(n))
+        graph += "".join(f"[a{k}]" for k in range(n)) + f"amix=inputs={n}:duration=longest:dropout_transition=0[mix]"
+        return cmd + ["-filter_complex", graph, "-map", "[mix]", "-ac", "2", "-ar", "48000", str(out)]
+
+    @staticmethod
+    def _snippet_player(wav: Path) -> Optional[List[str]]:
+        if shutil.which("afplay"):
+            return ["afplay", str(wav)]
         if shutil.which("ffplay"):
-            return ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-ss", f"{max(0.0, seek):.2f}",
-                    "-t", f"{seconds:.2f}", str(media)]
-        if shutil.which("ffmpeg") and shutil.which("afplay"):
-            chunk = Path(tempfile.gettempdir()) / f"condense_listen_{abs(hash((str(media), round(seek, 2)))) % 10**8}.wav"
-            try:
-                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, seek):.2f}",
-                                "-t", f"{seconds:.2f}", "-i", str(media), "-vn", str(chunk)], capture_output=True, timeout=60,
-                               check=True)
-            except Exception:  # noqa: BLE001
-                return None
-            return ["afplay", str(chunk)]
+            return ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", str(wav)]
         return None
 
     def _hand_sync_listen(self, st: Dict, which: str, seconds: float = 4.0):
-        """Sync by hand: listen to one side from its moment, or to both at once (in step: one sound; not: an echo)."""
+        """Sync by hand: listen to one side from its moment, or to both at once (in step: one sound; not: an echo).
+        The sound is cut first, to the sample, so a step of 0.1 s is heard as 0.1 s."""
         self._player_pause()
         self._hand_sync_quiet(st)
         doc = self.active_doc
@@ -795,17 +809,33 @@ class VideoSourcesMixin:
             f = doc.video_file(v)
             if f is not None:
                 jobs.append((f, st["vt"]))
-        cmds = [self._snippet_cmd(m, t, seconds) for m, t in jobs]
-        if not cmds or any(c is None for c in cmds):
-            self.lbl_status.config(text="Listening needs ffplay (install ffmpeg with ffplay).")
+        if not jobs:
             return []
-        for cmd in cmds:  # (started together: their sounds begin within a few milliseconds of each other)
-            try:
-                st["procs"].append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-            except Exception as exc:  # noqa: BLE001
-                self.lbl_status.config(text=f"Could not play the sound: {exc}")
+        fd, name = tempfile.mkstemp(prefix="condense_listen_", suffix=".wav")
+        os.close(fd)
+        wav = Path(name)
+        st.setdefault("wavs", []).append(wav)
+        try:
+            res = subprocess.run(self._snippet_extract_cmd(jobs, seconds, wav), capture_output=True, timeout=60)
+        except Exception as exc:  # noqa: BLE001
+            self.lbl_status.config(text=f"Could not cut the sound: {exc}")
+            return []
+        if res.returncode != 0 or not wav.exists() or wav.stat().st_size < 1000:
+            err = (res.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+            self.lbl_status.config(text=f"Could not cut the sound: {err[-1] if err else 'ffmpeg failed'}")
+            return []
+        player = self._snippet_player(wav)
+        if player is None:
+            self.lbl_status.config(text="Listening needs afplay (on a Mac) or ffplay (with ffmpeg).")
+            return []
+        try:
+            st["procs"].append(subprocess.Popen(player, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        except Exception as exc:  # noqa: BLE001
+            self.lbl_status.config(text=f"Could not play the sound: {exc}")
+            return []
         st["listened"] = [(str(m), round(t, 2)) for m, t in jobs]
-        return cmds
+        st["wav"] = wav
+        return [player]
 
     def _nudge_video(self, delta: float):
         """The shown video's picture delta seconds later (+) or earlier (−) against the sound; saved once you stop."""
