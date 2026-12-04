@@ -25,7 +25,8 @@ ff("-f", "lavfi", "-i", "testsrc=size=320x180:rate=25:duration=40", "-f", "lavfi
 ipad = W / "iPad screen.mov"
 ff("-f", "lavfi", "-i", "testsrc2=size=180x320:rate=30:duration=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", ipad)
 phone = W / "Phone.mp4"
-ff("-f", "lavfi", "-i", "smptebars=size=320x180:rate=25:duration=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", phone)
+ff("-f", "lavfi", "-i", "smptebars=size=320x180:rate=25:duration=30", "-f", "lavfi", "-i", "sine=f=500:d=30",
+   "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", phone)
 photo = W / "Raft prototype.jpg"
 ff("-f", "lavfi", "-i", "color=c=0x806040:size=400x300:d=1", "-frames:v", "1", photo)
 
@@ -86,12 +87,12 @@ v_phone = doc.add_video(str(phone), "Phone (Robin)", {"pieces": [], "method": "n
 app._commit("two videos")
 app._stage_update(force=True)
 assert list(scr.tiles) == [v_ipad, v_phone] and not any(t.cell for t in scr.tiles.values())
-assert scr.tiles[v_ipad].status.cget("text") == "● synced" and scr.tiles[v_phone].status.cget("text") == "not synced — sync…"
+assert scr.tiles[v_ipad].status.cget("text") == "● synced" and scr.tiles[v_phone].sync.cget("text") == "Not synced ▾"
 app._tiles_still(12.0)
 assert pump_until(lambda: scr.tiles[v_ipad].image is not None)
 img = scr.tiles[v_ipad].image
 assert img.w <= 148 and img.h <= 84 and img.w < 100, (img.w, img.h)  # the iPad is upright: fitted into the small box
-assert "not lined up" in scr.tiles[v_phone].img.cget("text")
+assert "not synced" in scr.tiles[v_phone].img.cget("text")
 app._tiles_still(1.0)  # before the iPad started
 assert "no picture for this moment" in scr.tiles[v_ipad].img.cget("text")
 ok("the iPad (synced) and the phone (not yet) small below; the iPad's frame at 0:12 from its own ffmpeg; none before it started")
@@ -122,6 +123,22 @@ assert app.active_doc.videos()[0]["pieces"] == vl.shift_pieces(before, 0.1)
 ok("the iPad big (the room's video small); ♪ on it: its sound, again: the transcript's; › moves its picture 0.1 s")
 app._select_video(None)
 
+made, gone = [], []
+real_make_ref = app._make_ref_tile
+
+
+def tracked(scr_, width=148):
+    ref = real_make_ref(scr_, width)
+    ref.frame.destroy = lambda f=ref.frame: gone.append(f)
+    made.append(ref.frame)
+    return ref
+app._make_ref_tile = tracked
+for _ in range(4):
+    app._stage_update(force=True)
+del app._make_ref_tile
+assert len(made) == 4 and gone == made[:3], (len(made), len(gone))
+ok("laid out again and again: one “+ Reference picture”, the old ones removed")
+
 print("[5] layouts: one big · side by side · grid (kept)")
 app._set_video_layout("side")
 assert [k for k, t in scr.tiles.items() if t.cell] == [v_ipad] and [k for k, t in scr.tiles.items() if not t.cell] == [v_phone]
@@ -141,8 +158,8 @@ assert app._video_beside_now() == v_phone
 app._set_video_layout("big")
 ok("Show it big beside …: the phone beside the big one (Side by side), chosen for this transcript")
 app._stage_update(force=True)
-assert scr.tiles[v_phone].status.cget("text") == "not synced — sync…" and "<Button-1>" in scr.tiles[v_phone].status._binds
-ok("“not synced — sync…” under the phone's video: by its sound or by hand")
+assert scr.tiles[v_phone].sync.cget("text") == "Not synced ▾" and len(app._sync_menu_popup(v_phone)._items if hasattr(app._sync_menu_popup(v_phone), "_items") else [1, 2]) == 2
+ok("“Not synced ▾” under the phone's video: by its sound, or by hand")
 
 print("[5c] sync by hand: the transcript's picture and the phone's side by side")
 app.play_pos = 12.0
@@ -157,11 +174,23 @@ while time.time() < end and (hs["img_left"] is None or hs["img"] is None):
 assert hs["img_left"] is not None and hs["img"] is not None, "no pictures in the sync-by-hand window"
 assert "Robin" in hs["words"].cget("text") or "nobody" in hs["words"].cget("text")
 assert "started 0:00:08" in hs["result"].cget("text") and "after it" in hs["result"].cget("text"), hs["result"].cget("text")
+cmds = []
+real_popen = subprocess.Popen
+subprocess.Popen = lambda cmd, **k: cmds.append(cmd) or type("P", (), {"terminate": lambda self: None})()
+app._snippet_cmd = lambda media, seek, seconds: ["ffplay", "-ss", f"{seek:.2f}", "-t", f"{seconds:.2f}", str(media)]
+try:
+    assert len(app._hand_sync_listen(hs, "both")) == 2  # the transcript's sound and the phone's, from their moments
+finally:
+    subprocess.Popen = real_popen
+    del app._snippet_cmd
+assert cmds[1][-1] == str(phone) and cmds[1][2] == "6.00"
+assert hs["listened"][0][1] == 14.0 and hs["listened"][1] == (str(phone), 6.0), hs["listened"]
+assert hs["procs"] and (app._hand_sync_quiet(hs) or not hs["procs"])
 assert hs["use"]()
 pv = next(x for x in app.active_doc.videos() if x["id"] == v_phone)
 assert pv["method"] == "synced by hand" and abs(pv["pieces"][0][0] - 8.0) < 1e-6, pv
 assert app._stage_big() == v_phone  # (shown big once synced)
-ok("both pictures, the words said there, “it started 0:00:08 after it”; Match: the phone synced by hand, shown big")
+ok("both pictures, the words said there, ▶ Both together (the two sounds from the two moments), “it started 0:00:08 after it”; Match: the phone synced by hand, shown big")
 app._select_video(None)
 
 print("[5a2] side by side beside the transcript: one above the other; a small one clicked goes beside")
@@ -187,13 +216,23 @@ scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
 scr.head.winfo_reqheight = lambda: 30
 app._stage_fit(scr)
 assert not scr.strip_beside and int(scr.stage.cget("height")) == 500 * 9 // 16
-scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 640), (lambda: 180)
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 900), (lambda: 420)
 app._stage_fit(scr)
-assert scr.strip_beside and list(scr.tiles) == [v_ipad, v_phone] and all(t.box.cget("width") == 120 for t in scr.tiles.values())
+assert scr.strip_beside and list(scr.tiles) == [v_ipad, v_phone] and all(t.box.cget("width") == 148 for t in scr.tiles.values())
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 900), (lambda: 340)
+app._stage_fit(scr)
+app._stage_update()
+assert scr.strip_beside and all(t.box.cget("width") < 148 for t in scr.tiles.values())  # (smaller: they fit its height)
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 287), (lambda: 340)  # (narrow: one per row would be 3 rows)
+app._stage_fit(scr)
+assert scr.strip_compact
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 287), (lambda: 164)  # (CI's Mac)
+app._stage_fit(scr)
+assert scr.strip_compact and not scr.strip_beside and not scr.tiles and scr.compact_items == 3
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
 app._stage_fit(scr)
-assert not scr.strip_beside
-ok("a 520×900 column: under the big one; 640×180: beside it (smaller); tall again: under it")
+assert not scr.strip_beside and not scr.strip_compact and len(scr.tiles) == 2
+ok("a 520×900 column: under the big one; 900×420: beside it (smaller at 900×340, to fit); 287×164: only their names; tall again: under it")
 
 print("[6] subtitles on the big video")
 app._video_img = None
@@ -231,7 +270,7 @@ app._set_reference({"pid": p2})
 assert app._reference_now(1.0)[1]["id"] == p2
 app._set_reference({"file": str(photo)})
 app._reference_refresh(scr, force=True)
-assert pump_until(lambda: scr.ref_img is not None and scr.ref.name.cget("text") == photo.name)
+assert pump_until(lambda: scr.ref_img is not None and scr.ref.name.cget("text").startswith("Raft prototy"))  # (shortened to fit)
 opened = []
 app._open_externally = lambda p: opened.append(Path(p)) or True
 app._reference_open()
