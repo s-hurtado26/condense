@@ -205,16 +205,28 @@ while time.time() < end and (hs["img_left"] is None or hs["img"] is None):
 assert hs["img_left"] is not None and hs["img"] is not None, "no pictures in the sync-by-hand window"
 assert "Robin" in hs["words"].cget("text") or "nobody" in hs["words"].cget("text")
 assert "started 0:00:08" in hs["result"].cget("text") and "after it" in hs["result"].cget("text"), hs["result"].cget("text")
-cmds = []
-real_popen = subprocess.Popen
-subprocess.Popen = lambda cmd, **k: cmds.append(cmd) or type("P", (), {"terminate": lambda self: None})()
-app._snippet_cmd = lambda media, seek, seconds: ["ffplay", "-ss", f"{seek:.2f}", "-t", f"{seconds:.2f}", str(media)]
+app._snippet_player = lambda wav: ["true", str(wav)]  # (a player that plays nothing)
 try:
-    assert len(app._hand_sync_listen(hs, "both")) == 2  # the transcript's sound and the phone's, from their moments
+    got = app._hand_sync_listen(hs, "both")
+    assert len(got) == 1, app.lbl_status.cget("text")  # one sound: the two, cut and mixed (they start at once)
 finally:
-    subprocess.Popen = real_popen
-    del app._snippet_cmd
-assert cmds[1][-1] == str(phone) and cmds[1][2] == "6.00"
+    del app._snippet_player
+cmds = [p.args for p in hs["procs"]]
+assert cmds[0][-1] == str(hs["wav"]) and hs["wav"].stat().st_size > 100_000  # (4 s of 48 kHz stereo)
+both = app._snippet_extract_cmd([(room, 14.0), (phone, 6.0)], 4.0, Path("/tmp/x.wav"))
+assert both.index("-ss") < both.index("-i") and "amix=inputs=2" in " ".join(both)
+# to the sample: a beep at exactly 5.0 s in a video with a keyframe only every 10 s (a player's own seek starts at 0 s)
+beep = W / "beep.mp4"
+ff("-f", "lavfi", "-i", "testsrc=size=160x90:rate=25:duration=12", "-f", "lavfi", "-i",
+   "sine=f=1000:d=12,volume='if(gte(t,5),1,0)':eval=frame", "-c:v", "libx264", "-g", "250", "-pix_fmt", "yuv420p",
+   "-c:a", "aac", "-shortest", beep)
+cut = W / "cut.wav"
+subprocess.run(app._snippet_extract_cmd([(beep, 4.5)], 2.0, cut), check=True)
+log = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(cut), "-af", "silencedetect=n=-30dB:d=0.1", "-f", "null", "-"],
+                     capture_output=True, text=True).stderr
+starts = [float(x.split("silence_end: ")[1].split()[0]) for x in log.splitlines() if "silence_end" in x]
+assert starts and abs(starts[0] - 0.5) < 0.03, (starts, log[-400:])
+ok("Listen cuts the sound to the sample: from 4.5 s, the beep at 5.0 s is heard 0.5 s in (keyframes 10 s apart)")
 assert hs["listened"][0][1] == 14.0 and hs["listened"][1] == (str(phone), 6.0), hs["listened"]
 assert hs["procs"] and (app._hand_sync_quiet(hs) or not hs["procs"])
 assert hs["use"]()

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.41.4 — 2026-12-04
+
+- **Sync by hand: *Listen* plays from the exact moment.** It played with ffplay's own seek, which jumps to the
+  nearest point the video can be decoded from — often seconds before (a GoPro's or an iPad's keyframes) — so a
+  step of 0.5 s, or 0.1 s, often sounded the same. The sound is now cut first, to the sample, and then played.
+  *Both together* mixes the two cuts into one sound, so they start at the same instant (two players started one
+  after the other were a little apart).
+
 ## 0.41.3 — 2026-12-04
 
 - **Sync by hand, by the words said:** under each picture, the lines of its transcript around its moment (the
