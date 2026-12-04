@@ -403,10 +403,14 @@ class VideoStageMixin:
         it (the big picture keeping at least 60 % of its height); "beside" it (one column, as small as it takes) in a short, wide column; "compact" — their names only, in
         a row under it — when neither fits (a small column: the big picture keeps the room)."""
         head = int(scr.head.winfo_reqheight())
-        strip = 24 + STRIP_TILE_W.get(scr.name, 148) * 9 // 16 + 52
+        tw = STRIP_TILE_W.get(scr.name, 148)
+        others = len([k for k in self._stage_sources() if k != self._stage_big()])
+        per_row = max(1, w // (tw + 10))
+        rows = -(-(others + 1) // per_row)  # (the reference, or its button, too)
+        strip = 24 + rows * (tw * 9 // 16 + 52)
         if frame_h - head - 30 - strip >= 0.6 * (w * 9 // 16):  # (the big picture a little smaller, if need be)
             return "below"
-        n = len([k for k in self._stage_sources() if k != self._stage_big()]) + (1 if self._reference() else 0)
+        n = others + (1 if self._reference() else 0)
         usable = frame_h - head - 40 - 24 - (0 if self._reference() else 34)
         if w > 360 and usable >= max(1, n) * (72 * 9 // 16 + 52) and w * 0.4 >= 72 + 30:
             return "beside"

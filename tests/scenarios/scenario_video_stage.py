@@ -223,6 +223,9 @@ scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 900), (lambda: 340)
 app._stage_fit(scr)
 app._stage_update()
 assert scr.strip_beside and all(t.box.cget("width") < 148 for t in scr.tiles.values())  # (smaller: they fit its height)
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 287), (lambda: 340)  # (narrow: one per row would be 3 rows)
+app._stage_fit(scr)
+assert scr.strip_compact
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 287), (lambda: 164)  # (CI's Mac)
 app._stage_fit(scr)
 assert scr.strip_compact and not scr.strip_beside and not scr.tiles and scr.compact_items == 3
