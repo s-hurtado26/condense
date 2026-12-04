@@ -121,6 +121,18 @@ def main():
         print(f"  ✓ its own window, {layout}", flush=True)
     app._video_pop_in()
     pump(app, 0.3)
+    # sync by hand: both pictures
+    v_new = doc.add_video(str(phone), "Phone, not synced", {"pieces": [], "method": "not synced yet"})
+    app._commit("(demo) a video to sync by hand")
+    hs = app._sync_by_hand_dialog(v_new)
+    hs["set_to"](8.0)
+    end = time.time() + 15
+    while time.time() < end and (hs["img"] is None or hs["img_left"] is None):
+        pump(app, 0.1)
+    assert hs["img"] is not None and hs["img_left"] is not None, "sync by hand: no pictures"
+    shot(app, "sync-by-hand", hs["win"])
+    hs["done"]()
+    print("  ✓ sync by hand: both pictures", flush=True)
     assert "pop" not in app._video_screens
     app.destroy()
     print("VIDEO WINDOW SHOTS DONE", flush=True)

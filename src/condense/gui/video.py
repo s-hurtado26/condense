@@ -14,6 +14,7 @@ from condense.media import trim as trimlib
 class VideoMixin:
     # ----- video preview -----
     VIDEO_FPS = 15
+    _stream_fps = 15  # (the big picture's rate of the stream now: VIDEO_FPS, or fewer when the window can't keep up)
 
     def _make_video_screen(self, name: str, parent, controls: bool = False, link: bool = True) -> SimpleNamespace:
         """A place the video is shown: the big picture with the stage around it (gui/video_stage.py) — the other videos,
@@ -232,7 +233,7 @@ class VideoMixin:
         self._video_last_size = (w, h)
         # fitted to the screen, enlarged too; lanczos keeps text and faces sharp when making the picture smaller
         scale = f"scale=w={w}:h={h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
-        vf = scale if single else f"fps={self.VIDEO_FPS},{scale}"
+        vf = scale if single else f"fps={self._stream_fps},{scale}"
         cmd += ["-vf", vf] + (["-frames:v", "1"] if single else []) + ["-f", "image2pipe", "-vcodec", "ppm", "-"]
         return cmd
 
@@ -251,6 +252,7 @@ class VideoMixin:
             return
         self._video_gen += 1
         gen = self._video_gen
+        self._stream_fps = fps = self._video_fps()
         self._video_q = queue.Queue(maxsize=6)
         q = self._video_q
         duration = (change_at - pos) if change_at is not None else None
@@ -270,7 +272,7 @@ class VideoMixin:
                     frame = read_ppm_frame(proc.stdout)
                     if frame is None:
                         break
-                    item = (gen, pos + i / self.VIDEO_FPS, frame)
+                    item = (gen, pos + i / fps, frame)
                     i += 1
                     frames += 1
                     while self._video_gen == gen:  # bounded queue = ffmpeg is paced by playback
@@ -407,8 +409,10 @@ class VideoMixin:
         self._set_link_button(False)
 
     def _video_pump(self):
+        frame_tick = False
         try:
             playing = bool(self.__dict__.get("playing", False))
+            self._video_load_check(playing)
             for scr in self.__dict__.get("_video_screens", {}).values():
                 if scr.play_btn is not None and getattr(scr, "shows_playing", None) != playing:
                     scr.play_btn.configure(text="⏸" if playing else "▶")
@@ -435,6 +439,7 @@ class VideoMixin:
                         break
                 if latest is not None:
                     self._show_frame(latest[1], latest[2])
+                    frame_tick = True
             while True:
                 try:
                     req, pos, frame, err = self._still_q.get_nowait()
@@ -451,11 +456,52 @@ class VideoMixin:
                 if pending[0] == self._still_req:
                     self._still_grab(*pending)
             try:
-                self._stage_pump()
+                # while the big picture plays, the small videos and the subtitles change with its frames: one redraw
+                # of the window a frame (on the Mac Tk draws the whole window again for any change in it)
+                self._stage_pump(frame_tick or not (playing and self._video_proc is not None))
             except Exception as exc:  # noqa: BLE001 — the small videos must never stop the big one
                 self.__dict__["_stage_error"] = str(exc)
         finally:
             self.after(40, self._video_pump)
+
+    FPS_STEPS = (15, 10, 7)  # the big picture's frames a second: lower when the window can't keep up
+
+    def _video_fps(self) -> int:
+        scr = self._video_screen()
+        return int((self.__dict__.get("_fps_by_screen") or {}).get(scr.name if scr is not None else "", self.VIDEO_FPS))
+
+    def _video_load_check(self, playing: bool):
+        """While playing, how late the video's ticks come (each is asked for 40 ms after the last): when the window is
+        so busy drawing that they come 65 ms apart and more for two seconds (the Mac, beside a long transcript), the
+        big picture plays at fewer frames a second (15 → 10 → 7) instead of making everything wait; when they come on
+        time again for 20 s, back up a step."""
+        now = time.monotonic()
+        last = self.__dict__.get("_pump_last")
+        self._pump_last = now
+        if not playing or last is None or self._video_proc is None:
+            self._pump_avg, self._pump_since = 0.04, now
+            return
+        dt = min(1.0, now - last)
+        avg = self._pump_avg = 0.9 * self.__dict__.get("_pump_avg", 0.04) + 0.1 * dt
+        since = self.__dict__.get("_pump_since", now)
+        scr = self._video_screen()
+        if scr is None:
+            return
+        fps_now = self._video_fps()
+        steps = list(self.FPS_STEPS)
+        k = steps.index(fps_now) if fps_now in steps else 0
+        new = None
+        if avg > 0.065 and now - since > 2.0 and k < len(steps) - 1:
+            new = steps[k + 1]
+        elif avg < 0.046 and now - since > 20.0 and k > 0:
+            new = steps[k - 1]
+        if new is None:
+            return
+        self.__dict__.setdefault("_fps_by_screen", {})[scr.name] = new
+        self._pump_since = now
+        self._pump_avg = 0.04
+        self.__dict__["_fps_changes"] = self.__dict__.get("_fps_changes", 0) + 1
+        self._video_start(self._current_pos())
 
     def _open_externally(self, path) -> bool:
         """Open a file or folder with the desktop's default app (Finder / Files / the video player)."""

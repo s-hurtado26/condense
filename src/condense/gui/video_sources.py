@@ -43,7 +43,8 @@ class VideoSourcesMixin:
         self._video_refresh()
         v = self._selected_video()
         if v is not None and not v.get("pieces"):
-            self.lbl_status.config(text=f"{v['label']} isn't lined up with the transcript yet: ⋯ ▸ Sync by hand.")
+            self.lbl_status.config(text=f"{v['label']} isn't lined up with the transcript yet: click “not synced” under it, or its "
+                                        "⋯ ▸ Sync by hand.")
 
     def _preview_pieces(self) -> Optional[List[List[float]]]:
         """How the shown video's time relates to the transcript's ([] = it has no picture for any of it)."""
@@ -138,6 +139,11 @@ class VideoSourcesMixin:
         items: List[Tuple] = []
         if self._stage_big() != key:
             items.append(("Show it big", lambda: self._select_video(key or None)))
+        if self._video_layout() == "side" and self._video_beside_now() == key:
+            items.append(("Back to small (one big)", lambda: self._set_video_layout("big")))
+        elif len(self._stage_sources()) > 1:
+            items.append((f"Show it big beside {self._source_label(self._stage_big())}" if self._stage_big() != key
+                          else "Show another video big beside it", lambda: self._show_beside(key)))
         items.append(("Its sound plays ✓ (click: the transcript's audio)" if key and self._sound_is(key) else
                       ("Play its sound" if key else "The transcript's audio"), lambda: self._toggle_sound_of(key)))
         if v is not None:
@@ -359,7 +365,7 @@ class VideoSourcesMixin:
             except Exception:
                 video_dur = 0.0
         # with an earlier moment set by hand far from this one, the two together correct the clock's drift
-        apart = getattr(self, "HAND_SYNC_APART_S", HAND_SYNC_APART_S)
+        apart = float(self.__dict__.get("HAND_SYNC_APART_S", HAND_SYNC_APART_S))
         anchors = [] if only else [a for a in (v.get("anchors") or []) if abs(a[0] - transcript_time) > apart]
         anchors = (anchors[:1] + [[round(transcript_time, 3), round(video_time, 3)]])
         anchors.sort()
@@ -383,7 +389,11 @@ class VideoSourcesMixin:
         return True
 
     def _sync_by_hand_dialog(self, vid: str):
-        """Find the moment in the other video that matches the transcript's position now; ◂ ▸ steps."""
+        """Sync a video by hand: the transcript's video on the left, this one on the right, each with its own slider
+        and steps; move both to the same moment (a tap on the screen, a hand, a clap), then Match. Then, for a long
+        recording, a second moment near its end corrects how its clock drifts."""
+        from condense.core import captions as caplib
+        from condense.gui.video_decoder import Decoder
         doc = self.active_doc
         v = next((x for x in doc.videos() if x["id"] == vid), None) if doc is not None else None
         if v is None:
@@ -393,98 +403,157 @@ class VideoSourcesMixin:
         if info is None:
             return None
         self._player_pause()
+        T = THEME
+        bg = T["bg_panel"]
         t_now = float(self.__dict__.get("play_pos", 0.0))
         vdur = float(info["duration"] or 0.0)
+        tdur = max(1.0, self._duration())
         mapped, _ = videolink.to_video_time(v.get("pieces"), t_now) if v.get("pieces") else (t_now, None)
+        main_media = self._video_media()
+        main_pieces = self._video_pieces()
         win = tk.Toplevel(self)
         self._tie(win)
         win.title(f"Sync {v['label']} by hand")
-        win.configure(bg=THEME["bg_panel"])
+        win.configure(bg=bg, padx=14, pady=10)
         st = {"win": win, "t": t_now, "vt": max(0.0, min(vdur, mapped if mapped is not None else t_now)), "img": None,
-              "req": 0, "busy": False, "pending": None, "q": queue.Queue(), "vdur": vdur}
-        first = next((a for a in (v.get("anchors") or []) if abs(a[0] - t_now) > getattr(self, "HAND_SYNC_APART_S", HAND_SYNC_APART_S)), None)
-        self._label(win, f"The transcript is at {short_ts(t_now)[:-1]} (where the player is). Find the same moment in "
-                         f"{v['label']} — a clap, a tap on the screen, someone starting to speak — then Use this moment."
-                    + (f"\n\nWith the moment at {short_ts(first[0])[:-2]} already set, this second one corrects how its "
-                       "clock drifts (the further apart the two, the better)." if first else
-                       "\n\nFor a long recording, set a second moment near its end afterwards: Condense then corrects "
-                       "how its clock drifts."),
-                    font="small", wraplength=520, justify=tk.LEFT).pack(fill=tk.X, padx=12, pady=(10, 6))
-        pic = tk.Label(win, bg="#000000", width=480, height=270, text="…", fg=THEME["fg_dim"])
-        pic.pack(padx=12)
-        st["pic"] = pic
-        st["time"] = self._label(win, "", font="mono_small")
-        st["time"].pack(pady=(4, 2))
-        var = tk.DoubleVar(value=st["vt"])
-        scale = ttk.Scale(win, from_=0.0, to=max(1.0, vdur), orient=tk.HORIZONTAL, variable=var, length=480,
-                          command=lambda x: set_to(float(x), from_scale=True))
-        scale.pack(padx=12)
-        steps = tk.Frame(win, bg=THEME["bg_panel"])
-        steps.pack(pady=6)
-        for d, txt in ((-10, "−10 s"), (-1, "−1 s"), (-0.1, "−0.1 s"), (-1 / 25, "−1 frame"),
-                       (1 / 25, "+1 frame"), (0.1, "+0.1 s"), (1, "+1 s"), (10, "+10 s")):
-            self._tool(steps, txt, lambda d=d: set_to(st["vt"] + d)).pack(side=tk.LEFT, padx=1)
-        btns = tk.Frame(win, bg=THEME["bg_panel"])
-        btns.pack(fill=tk.X, padx=12, pady=(4, 10))
+              "img_left": None, "vdur": vdur, "matched": 0, "dec_l": Decoder(), "dec_r": Decoder()}
+        apart = float(self.__dict__.get("HAND_SYNC_APART_S", HAND_SYNC_APART_S))
+        first = next((a for a in (v.get("anchors") or []) if abs(a[0] - t_now) > apart), None)
+        st["steps"] = self._label(win, "", font="small", wraplength=980, justify=tk.LEFT, bg=bg)
+        st["steps"].pack(fill=tk.X, pady=(0, 8))
+        cols = tk.Frame(win, bg=bg)
+        cols.pack()
+        main_name = self._main_video_label() if main_media is not None else "The transcript"
+
+        def side(col, title, to, on_move, steps):
+            box = tk.Frame(cols, bg=bg)
+            box.grid(row=0, column=col, padx=(0, 16) if col == 0 else 0, sticky="n")
+            self._label(box, title, font="body_bold", bg=bg).pack(anchor="w")
+            pic = tk.Label(box, bg="#000000", width=480, height=270, text="…", fg=T["fg_dim"], wraplength=440)
+            pic.pack(pady=(4, 0))
+            time_lbl = self._label(box, "", font="mono_small", bg=bg)
+            time_lbl.pack(pady=(4, 2))
+            var = tk.DoubleVar(value=0.0)
+            scale = ttk.Scale(box, from_=0.0, to=max(1.0, to), orient=tk.HORIZONTAL, variable=var, length=480,
+                              command=lambda x: on_move(float(x), True))
+            scale.pack()
+            row = tk.Frame(box, bg=bg)
+            row.pack(pady=(6, 0))
+            for d, txt in steps:
+                self._tool(row, txt, lambda d=d: on_move(None, False, d)).pack(side=tk.LEFT, padx=1)
+            return box, pic, time_lbl, var
+
+        steps = ((-10, "−10 s"), (-1, "−1 s"), (-1 / 25, "−1 frame"), (1 / 25, "+1 frame"), (1, "+1 s"), (10, "+10 s"))
+
+        def move_left(x, from_scale=False, d=0.0):
+            st["t"] = max(0.0, min(tdur, (st["t"] + d) if x is None else x))
+            if not from_scale:
+                st["var_l"].set(st["t"])
+            cap = caplib.caption_at(doc, st["t"], hold=1.5)
+            st["time_l"].configure(text=f"the transcript at {short_ts(st['t'])[:-1]}")
+            st["words"].configure(text=(f"{cap['speaker']}: " if cap and cap["speaker"] else "")
+                                  + (" ".join(cap["words"]) if cap else "(nobody speaks here)"))
+            if main_media is not None:
+                mt = videolink.to_video_time(main_pieces, st["t"])[0] if main_pieces else st["t"]
+                if mt is None:
+                    st["pic_l"].configure(image="", text="No picture of the transcript's video at this moment")
+                else:
+                    st["dec_l"].still(main_media, mt, st["t"], (480, 270))
+            status()
+
+        def move_right(x, from_scale=False, d=0.0):
+            st["vt"] = max(0.0, min(vdur, (st["vt"] + d) if x is None else x))
+            if not from_scale:
+                st["var_r"].set(st["vt"])
+            st["time_r"].configure(text=f"{v['label']} at {short_ts(st['vt'])[:-1]}")
+            st["dec_r"].still(path, st["vt"], st["vt"], (480, 270))
+            status()
+
+        left_box, st["pic_l"], st["time_l"], st["var_l"] = side(0, f"{main_name} (the transcript's)", tdur, move_left, steps)
+        st["words"] = self._label(left_box, "", font="small", fg=T["fg_secondary"], bg=bg, wraplength=470, justify=tk.LEFT)
+        st["words"].pack(anchor="w", pady=(6, 0))
+        if main_media is None:
+            st["pic_l"].configure(text="The transcript has no video: find the moment by its words below.")
+        _rb, st["pic_r"], st["time_r"], st["var_r"] = side(1, v["label"], vdur, move_right, steps)
+        st["result"] = self._label(win, "", font="small", fg=T["fg_secondary"], bg=bg)
+        st["result"].pack(fill=tk.X, pady=(10, 4))
+        btns = tk.Frame(win, bg=bg)
+        btns.pack(fill=tk.X)
+        st["btns"] = btns
+
+        def status():
+            off = st["vt"] - st["t"]
+            st["result"].configure(text=f"Matched like this, {v['label']} at {short_ts(st['vt'])[:-1]} shows what happens at "
+                                        f"{short_ts(st['t'])[:-1]} of the transcript: it started {short_ts(abs(off))[:-1]} "
+                                        f"{'before' if off >= 0 else 'after'} it.")
+
+        def set_steps():
+            if st["matched"] == 0 and not first:
+                text = ("1. Find a moment you can see in both: a tap on the screen, a hand reaching for it, a new screen, a "
+                        "clap.   2. Move the left picture to it (its slider and steps), then the right one to the same "
+                        "moment.   3. Match.")
+            elif st["matched"] == 0:
+                text = (f"A moment at {short_ts(first[0])[:-2]} is matched already. Match a second one far from it (near the "
+                        "end is best): together they correct how the recording's clock drifts.")
+            else:
+                text = (f"✓ Matched. {v['label']} plays in step now. For a long recording, match a second moment near its "
+                        "end: Condense then corrects how its clock drifts against the transcript's. Both pictures are "
+                        "there now, as it is synced: adjust the right one, then Match again — or Done.")
+            st["steps"].configure(text=text)
+            for c in btns.winfo_children():
+                c.destroy()
+            self._tool(btns, "Match these two moments", lambda: use(), primary=True).pack(side=tk.RIGHT)
+            if first and st["matched"] == 0:
+                self._tool(btns, "Match only this one (forget the other)", lambda: use(True)).pack(side=tk.RIGHT, padx=4)
+            self._tool(btns, "Done" if st["matched"] else "Cancel", lambda: close()).pack(side=tk.RIGHT, padx=4)
+
+        def close():
+            st["dec_l"].cancel_still()
+            st["dec_r"].cancel_still()
+            if win.winfo_exists():
+                win.destroy()
 
         def use(only: bool = False):
-            if self._apply_hand_sync(vid, st["vt"], st["t"], vdur, only=only):
-                win.destroy()
-        self._tool(btns, "Use this moment", use, primary=True).pack(side=tk.RIGHT)
-        if first:
-            self._tool(btns, "Use only this moment", lambda: use(True)).pack(side=tk.RIGHT, padx=4)
-        self._tool(btns, "Cancel", win.destroy).pack(side=tk.RIGHT, padx=4)
-
-        def grab(req, vt):
-            cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", f"{max(0.0, vt):.3f}", "-i", str(path),
-                   "-an", "-sn", "-frames:v", "1", "-vf", "scale=w=480:h=270:force_original_aspect_ratio=decrease:force_divisible_by=2",
-                   "-f", "image2pipe", "-vcodec", "ppm", "-"]
-            try:
-                import io
-                frame = read_ppm_frame(io.BytesIO(subprocess.run(cmd, capture_output=True, timeout=20).stdout))
-            except Exception:  # noqa: BLE001
-                frame = None
-            st["q"].put((req, frame))
-
-        def request():
-            st["req"] += 1
-            if st["busy"]:
-                st["pending"] = (st["req"], st["vt"])
-                return
-            st["busy"] = True
-            threading.Thread(target=grab, args=(st["req"], st["vt"]), daemon=True).start()
+            if not self._apply_hand_sync(vid, st["vt"], st["t"], vdur, only=only):
+                return False
+            st["matched"] += 1
+            nv = next((x for x in self.active_doc.videos() if x["id"] == vid), None)
+            if nv is None or len(nv.get("anchors") or []) >= 2 or st["matched"] >= 2:
+                close()
+                return True
+            spans = videolink.covered(nv.get("pieces"), tdur)
+            end = spans[-1][1] if spans else tdur
+            t2 = max(0.0, end - 60.0)
+            if abs(t2 - st["t"]) <= apart:  # (a short recording: nothing to correct)
+                close()
+                return True
+            v2 = videolink.to_video_time(nv.get("pieces"), t2)[0]
+            set_steps()
+            move_left(t2)
+            if v2 is not None:
+                move_right(v2)
+            return True
 
         def pump():
             if not win.winfo_exists():
                 return
-            try:
-                while True:
-                    req, frame = st["q"].get_nowait()
-                    st["busy"] = False
-                    if frame is not None and req == st["req"]:
-                        w, h, data = frame
-                        st["img"] = tk.PhotoImage(data=b"P6\n%d %d\n255\n" % (w, h) + data, format="ppm")
-                        pic.configure(image=st["img"], text="", width=w, height=h)
-                    if st["pending"] is not None:
-                        _, vt = st["pending"]
-                        st["pending"] = None
-                        st["busy"] = True
-                        threading.Thread(target=grab, args=(st["req"], vt), daemon=True).start()
-            except queue.Empty:
-                pass
+            for key, dec, pic in (("img_left", st["dec_l"], st["pic_l"]), ("img", st["dec_r"], st["pic_r"])):
+                got = dec.poll(0.0, False)
+                if got is not None:
+                    w, h, data = got[1]
+                    st[key] = tk.PhotoImage(data=b"P6\n%d %d\n255\n" % (w, h) + data, format="ppm")
+                    pic.configure(image=st[key], text="", width=w, height=h)
+                elif dec.error and st[key] is None:
+                    pic.configure(text=f"ffmpeg: {dec.error[:200]}")
+                    dec.error = ""
             win.after(60, pump)
 
-        def set_to(vt: float, from_scale: bool = False):
-            st["vt"] = max(0.0, min(vdur, vt))
-            if not from_scale:
-                var.set(st["vt"])
-            off = st["vt"] - st["t"]
-            st["time"].configure(text=f"{v['label']} at {short_ts(st['vt'])[:-1]}   ·   it starts "
-                                      f"{short_ts(abs(off))[:-1]} {'before' if off >= 0 else 'after'} the transcript")
-            request()
-
-        st["set_to"], st["use"] = set_to, use
-        set_to(st["vt"])
+        win.bind("<Left>", lambda e: move_right(None, False, -1 / 25))
+        win.bind("<Right>", lambda e: move_right(None, False, 1 / 25))
+        st.update(set_to=lambda x: move_right(x), set_t=lambda x: move_left(x), use=use, done=close, pump=pump)
+        set_steps()
+        move_left(t_now)
+        move_right(st["vt"])
         win.after(60, pump)
         self._hand_sync = st
         return st

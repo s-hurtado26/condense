@@ -86,7 +86,7 @@ v_phone = doc.add_video(str(phone), "Phone (Robin)", {"pieces": [], "method": "n
 app._commit("two videos")
 app._stage_update(force=True)
 assert list(scr.tiles) == [v_ipad, v_phone] and not any(t.cell for t in scr.tiles.values())
-assert scr.tiles[v_ipad].status.cget("text") == "● synced" and scr.tiles[v_phone].status.cget("text") == "not synced"
+assert scr.tiles[v_ipad].status.cget("text") == "● synced" and scr.tiles[v_phone].status.cget("text") == "not synced — sync…"
 app._tiles_still(12.0)
 assert pump_until(lambda: scr.tiles[v_ipad].image is not None)
 img = scr.tiles[v_ipad].image
@@ -133,6 +133,55 @@ app._set_video_layout("big")
 assert not any(t.cell for t in scr.tiles.values())
 ok("side by side: the iPad beside the big one, the phone small; grid: both beside it (12 frames a second); kept")
 
+print("[5a] two big: the one you choose beside the big one")
+app._show_beside(v_phone)
+assert app._video_layout() == "side" and [k for k, t in scr.tiles.items() if t.cell] == [v_phone]
+assert app._video_beside_now() == v_phone
+
+app._set_video_layout("big")
+ok("Show it big beside …: the phone beside the big one (Side by side), chosen for this transcript")
+app._stage_update(force=True)
+assert scr.tiles[v_phone].status.cget("text") == "not synced — sync…" and "<Button-1>" in scr.tiles[v_phone].status._binds
+ok("“not synced — sync…” under the phone's video: by its sound or by hand")
+
+print("[5c] sync by hand: the transcript's picture and the phone's side by side")
+app.play_pos = 12.0
+hs = app._sync_by_hand_dialog(v_phone)
+assert hs["steps"].cget("text").startswith("1. Find a moment you can see in both")
+hs["set_t"](14.0)
+hs["set_to"](6.0)
+end = time.time() + 20
+while time.time() < end and (hs["img_left"] is None or hs["img"] is None):
+    hs["pump"]()
+    time.sleep(0.05)
+assert hs["img_left"] is not None and hs["img"] is not None, "no pictures in the sync-by-hand window"
+assert "Robin" in hs["words"].cget("text") or "nobody" in hs["words"].cget("text")
+assert "started 0:00:08" in hs["result"].cget("text") and "after it" in hs["result"].cget("text"), hs["result"].cget("text")
+assert hs["use"]()
+pv = next(x for x in app.active_doc.videos() if x["id"] == v_phone)
+assert pv["method"] == "synced by hand" and abs(pv["pieces"][0][0] - 8.0) < 1e-6, pv
+assert app._stage_big() == v_phone  # (shown big once synced)
+ok("both pictures, the words said there, “it started 0:00:08 after it”; Match: the phone synced by hand, shown big")
+app._select_video(None)
+
+print("[5a2] side by side beside the transcript: one above the other; a small one clicked goes beside")
+scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 1000)
+scr.head.winfo_reqheight = lambda: 30
+app._show_beside(v_ipad)
+assert scr.side_stacked and [k for k, t in scr.tiles.items() if t.cell] == [v_ipad]
+assert int(scr.stage.cget("height")) == 2 * (500 * 9 // 16) + 30
+scr.tiles[v_phone].img._binds["<Button-1>"](None)
+assert app._video_beside_now() == v_phone and app._stage_big() == "" and [k for k, t in scr.tiles.items() if t.cell] == [v_phone]
+cell = scr.tiles[v_phone]
+cell.box.winfo_width, cell.box.winfo_height = (lambda: 500), (lambda: 281)
+cell.size = (148, 82)
+app._tile_resized(cell)
+cell.resize_settle()  # (what the timer does once the size settles)
+assert cell.size == (500, 280), cell.size  # its pictures again at the cell's size
+app._set_video_layout("big")
+ok("a tall column: the two one above the other, each the column's width; a click on a small one puts it beside; "
+   "a cell that grew gets its pictures at its size")
+
 print("[5b] a short, wide column: the small videos beside the big one")
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
 scr.head.winfo_reqheight = lambda: 30
@@ -151,12 +200,16 @@ app._video_img = None
 app._still_busy = False
 app._video_still(4.1)
 assert pump_until(lambda: app._video_img is not None)
-assert app._subtitles_update(4.1) is None and not scr.sub_shown  # off unless asked
+assert app._subtitles_update(4.1, force=True) is None and not scr.sub_shown  # off unless asked
 app._set_subtitles(True)
 assert app.var_subtitles.get() and app.settings["video_subtitles"]
-cap = app._subtitles_update(4.1)
-assert cap is not None and scr.sub_shown and "Robin" in scr.sub.content and "sticks" in scr.sub.content
-app._subtitles_update(15.0)
+cap = app._subtitles_update(4.1, force=True)
+said = app._subtitle_text(scr)
+assert cap is not None and scr.sub_shown and said.startswith("Robin  we built") and "sticks" in said, said
+assert scr.sub_lines[0]["cur"].cget("text") == "sticks"  # (the word now: its own label, underlined)
+key = scr.sub_key
+assert app._subtitles_update(4.12) is None and scr.sub_key == key  # (looked up at most 12 times a second)
+app._subtitles_update(15.0, force=True)
 assert not scr.sub_shown  # nobody speaks
 app._set_subtitles(False)
 ok("CC: Robin's words on the big picture while she speaks, gone in the pause; off again")
@@ -197,6 +250,38 @@ text = Path(ed_mod.__file__).read_text()
 playback = text[text.index('"Playback ▾"'):text.index("]))", text.index('"Playback ▾"'))]
 assert "Link a video" not in playback and "Picture of this moment" not in playback and "Subtitles on the video" in playback
 ok("the video's ⋯ has adding, linking, sound, subtitles, pictures, the reference; Playback ▾ only playing (sound, subtitles mirrored)")
+
+print("[8b] a window too busy drawing to keep up: the big picture plays at fewer frames a second")
+import condense.gui.video as video_mod
+clock = [1000.0]
+real_monotonic = video_mod.time.monotonic
+video_mod.time.monotonic = lambda: clock[0]
+starts = []
+app._video_start = lambda pos: starts.append(pos)
+try:
+    app.playing = True
+    app._video_proc = object()
+    app._pump_last = None
+    assert app._video_fps() == 15
+    for _ in range(30):  # 2.4 s of ticks 80 ms apart (asked for every 40 ms)
+        clock[0] += 0.08
+        app._video_load_check(True)
+    assert app._video_fps() == 10 and len(starts) == 1, (app._video_fps(), starts)
+    for _ in range(30):
+        clock[0] += 0.08
+        app._video_load_check(True)
+    assert app._video_fps() == 7
+    for _ in range(600):  # 24 s on time again
+        clock[0] += 0.04
+        app._video_load_check(True)
+    assert app._video_fps() == 10
+finally:
+    video_mod.time.monotonic = real_monotonic
+    del app._video_start
+    app._video_proc = None
+    app.playing = False
+    app._fps_by_screen = {}
+ok("ticks 80 ms apart for 2 s: 15 → 10, then 7 frames a second; on time for 20 s: back to 10")
 
 print("[9] its own window: the same stage, with a player bar")
 pop = app._video_pop_out()

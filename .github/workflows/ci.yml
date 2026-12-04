@@ -77,6 +77,21 @@ jobs:
           PYTHONPATH: src:tests/realtk
         run: xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/perf_ui.py
 
+      - name: How much subtitles over the video cost (macOS, informational)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: python tests/realtk/video_overlay_timing.py
+
+      - name: Playing with and without subtitles, timed (macOS and Linux, informational)
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        env:
+          PYTHONPATH: src:tests/realtk
+        run: |
+          export CONDENSE_WORK="${{ runner.temp }}/playback_timing" HOME="${{ runner.temp }}/timing_home"; mkdir -p "$HOME"
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/playback_timing.py
+          else python tests/realtk/playback_timing.py; fi
+
       - name: Screenshots of the video window (Linux, informational; kept as an artifact)
         if: runner.os == 'Linux'
         continue-on-error: true
@@ -131,6 +146,8 @@ jobs:
         env:
           CONDENSE_SHOT: ${{ github.workspace }}/mac-homebrew-tk.png
         run: venv/bin/python tests/realtk/mac_tk_check.py
+      - name: How much subtitles over the video cost with this Tk
+        run: venv/bin/python tests/realtk/video_overlay_timing.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
