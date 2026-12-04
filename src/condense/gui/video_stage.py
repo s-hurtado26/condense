@@ -400,11 +400,11 @@ class VideoStageMixin:
 
     def _strip_mode(self, scr: SimpleNamespace, w: int, frame_h: int) -> str:
         """Where the small videos go beside the transcript: "below" the big picture when a row of them fits under
-        it; "beside" it (one column, as small as it takes) in a short, wide column; "compact" — their names only, in
+        it (the big picture keeping at least 60 % of its height); "beside" it (one column, as small as it takes) in a short, wide column; "compact" — their names only, in
         a row under it — when neither fits (a small column: the big picture keeps the room)."""
         head = int(scr.head.winfo_reqheight())
-        room_below = frame_h - head - 30 - w * 9 // 16
-        if room_below >= 24 + STRIP_TILE_W.get(scr.name, 148) * 9 // 16 + 52:
+        strip = 24 + STRIP_TILE_W.get(scr.name, 148) * 9 // 16 + 52
+        if frame_h - head - 30 - strip >= 0.6 * (w * 9 // 16):  # (the big picture a little smaller, if need be)
             return "below"
         n = len([k for k in self._stage_sources() if k != self._stage_big()]) + (1 if self._reference() else 0)
         usable = frame_h - head - 40 - 24 - (0 if self._reference() else 34)

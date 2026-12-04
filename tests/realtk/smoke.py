@@ -112,10 +112,15 @@ def check_video_sources(app):
         if app._video_img is not None:
             break
     pump(app, 0.3)
-    assert list(scr.tiles) == [""], list(scr.tiles)
-    assert scr.tiles[""].frame.winfo_ismapped(), ("the main video isn't shown small below the iPad's", scr.frame.winfo_height(),
-                                                  scr.head.winfo_reqheight(), scr.stage.winfo_height(), scr.strip.winfo_reqheight(),
-                                                  scr.strip.winfo_ismapped())
+    mode = "compact" if scr.strip_compact else "beside" if scr.strip_beside else "below"
+    print(f"    the video column {scr.frame.winfo_width()}×{scr.frame.winfo_height()}: the small videos {mode}", flush=True)
+    if scr.strip_compact:  # (CI's small screens: only their names under the big picture)
+        assert scr.compact_items == 2 and scr.strip.winfo_ismapped(), "the main video's name isn't under the iPad's"
+    else:
+        assert list(scr.tiles) == [""], list(scr.tiles)
+        assert scr.tiles[""].frame.winfo_ismapped(), ("the main video isn't shown small below the iPad's", scr.frame.winfo_height(),
+                                                      scr.head.winfo_reqheight(), scr.stage.winfo_height(),
+                                                      scr.strip.winfo_reqheight(), scr.strip.winfo_ismapped())
     assert scr.caption.cget("text") == "iPad screen ▾"
     assert app._video_img is not None, "no picture from the iPad video"
     # a long name and an unsynced video must not push the big picture away (it did, in 0.41.1)
