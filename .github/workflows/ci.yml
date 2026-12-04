@@ -103,7 +103,7 @@ jobs:
           export HOME="${{ runner.temp }}/shots_home"; mkdir -p "$HOME"
           xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/video_window_shots.py
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with:
           name: video-window
@@ -148,7 +148,7 @@ jobs:
         run: venv/bin/python tests/realtk/mac_tk_check.py
       - name: How much subtitles over the video cost with this Tk
         run: venv/bin/python tests/realtk/video_overlay_timing.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mac-homebrew-tk
