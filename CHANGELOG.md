@@ -7,6 +7,9 @@
   "RPReplay_Final…") made the row of small videos so wide that it pushed the big picture away. Names are shortened
   to the video's width now (the whole name when you point at it), and a video that isn't synced yet says so with one
   orange *Not synced ▾* (by its sound, or by hand).
+- **The small videos fit the column:** under the big picture when a row of them fits; in a short, wide column, beside
+  it in one column, as small as it takes to fit its height; and in a column too small for either, only their names
+  under the big picture (click one to show it big) — the big picture keeps the room.
 - **Sync by hand:** the *Match* button was off the window: the empty picture on the right made the window far too
   big until it had a picture — and it had none, because an unsynced video opened at the transcript's moment, past its
   own end. It opens at its start now, and a picture that can't be shown says why under it.

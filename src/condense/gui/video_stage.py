@@ -90,6 +90,7 @@ class VideoStageMixin:
         scr.ref_checked = 0.0
         scr.stage_sig = None
         scr.strip_beside = False  # a short, wide column: the small videos beside the big one, not under it
+        scr.strip_compact = False  # a small column: only their names under the big one
         self._stage_header(scr)
         if window:
             self._stage_transport(scr)
@@ -282,7 +283,8 @@ class VideoStageMixin:
         return (id(doc), vids, bool(doc.find_video()), self._stage_big(), self._video_layout(), self._sound_choice(),
                 self._main_video_label(), repr(self._reference()), width, getattr(scr, "strip_beside", False),
                 self._video_beside(), self._video_layout() == "side" and self._side_stacked(scr),
-                (int(scr.frame.winfo_height()) // 40) if getattr(scr, "strip_beside", False) else 0)
+                (int(scr.frame.winfo_height()) // 40) if getattr(scr, "strip_beside", False) else 0,
+                getattr(scr, "strip_compact", False))
 
     def _update_source_bars(self, force: bool = False):
         """(the old name, called wherever the videos or the one shown may have changed)"""
@@ -356,6 +358,11 @@ class VideoStageMixin:
         except Exception:  # noqa: BLE001
             width, height = 480, 400
         items = [("video", k) for k in rest] + [("ref", None)]
+        if getattr(scr, "strip_compact", False) and not scr.window:
+            self._strip_compact(scr, rest, width)
+            self._stage_overlay(scr)
+            self._stage_fit(scr)
+            return
         per_row = max(1, width // (tw + 10)) if not scr.window else 99
         per_col = 0
         if beside:  # one column beside the big picture, its videos as small as it takes to fit the height
@@ -391,9 +398,23 @@ class VideoStageMixin:
                 self._tiles_still(pos)
             self._reference_refresh(scr, force=True)
 
-    def _stage_pack(self, scr: SimpleNamespace, beside: bool):
+    def _strip_mode(self, scr: SimpleNamespace, w: int, frame_h: int) -> str:
+        """Where the small videos go beside the transcript: "below" the big picture when a row of them fits under
+        it; "beside" it (one column, as small as it takes) in a short, wide column; "compact" — their names only, in
+        a row under it — when neither fits (a small column: the big picture keeps the room)."""
+        head = int(scr.head.winfo_reqheight())
+        room_below = frame_h - head - 30 - w * 9 // 16
+        if room_below >= 24 + STRIP_TILE_W.get(scr.name, 148) * 9 // 16 + 52:
+            return "below"
+        n = len([k for k in self._stage_sources() if k != self._stage_big()]) + (1 if self._reference() else 0)
+        usable = frame_h - head - 40 - 24 - (0 if self._reference() else 34)
+        if w > 360 and usable >= max(1, n) * (72 * 9 // 16 + 52) and w * 0.4 >= 72 + 30:
+            return "beside"
+        return "compact"
+
+    def _stage_pack(self, scr: SimpleNamespace, beside: bool, force: bool = False):
         """The small videos under the big one, or (a short, wide column) beside it."""
-        if beside == scr.strip_beside:
+        if beside == scr.strip_beside and not force:
             return False
         scr.strip_beside = beside
         scr.stage.pack_forget()
@@ -417,6 +438,36 @@ class VideoStageMixin:
             return False
         return w > 100 and h > w * 1.1
 
+    def _strip_compact(self, scr: SimpleNamespace, rest: List[str], width: int):
+        """A column too small for the small videos: their names in a row under the big picture (click: show it big;
+        an orange one isn't synced yet: click to sync it), and the reference's."""
+        T = THEME
+        per_row = max(1, width // 120)
+        self._label(scr.strip, "Also filmed:", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(
+            row=0, column=0, sticky="w", padx=(0, 6))
+        n = 1
+        for key in rest:
+            media, pieces, _why = self._tile_source(key)
+            unsynced = bool(key) and media is not None and pieces == []
+            b = self._mini(scr.strip, self._fit(self._source_label(key), 112), lambda: None,
+                           tip=("Not synced yet: click to sync it" if unsynced else "Click to show it big; "
+                                "the column is too small for its picture (widen it, or ⤢)"))
+            if unsynced:
+                b.configure(bg=T["warn"], fg="#111111")
+                b.cmd = lambda k=key, w=b: self._sync_menu_popup(k, w)
+            else:
+                b.cmd = lambda k=key: self._tile_clicked(k, False)
+            b.bind("<Button-1>", lambda e, w=b: w.cmd())
+            b.grid(row=n // per_row, column=n % per_row, sticky="w", padx=(0, 4), pady=(0, 4))
+            n += 1
+        ref = self._reference()
+        r = self._mini(scr.strip, "Reference ▾" if ref else "+ Reference picture", lambda: None,
+                       tip="The reference picture" if ref else "A picture to keep in view")
+        r.cmd = lambda w=r: self._reference_menu_popup(w)
+        r.bind("<Button-1>", lambda e, w=r: w.cmd())
+        r.grid(row=n // per_row, column=n % per_row, sticky="w", pady=(0, 4))
+        scr.compact_items = n
+
     def _stage_fit(self, scr: SimpleNamespace):
         """Beside the transcript the stage is as tall as the layout needs for the column's width (the small videos and
         the reference under it); in its own window it takes the room there is. A column too short for the small videos
@@ -430,13 +481,12 @@ class VideoStageMixin:
             return
         if w < 100:
             return
-        has_small = bool(scr.tiles) or scr.ref is not None
+        has_small = bool(scr.tiles) or scr.ref is not None or scr.strip_compact
         if frame_h > 60 and has_small:
-            room_below = frame_h - int(scr.head.winfo_reqheight()) - 30 - w * 9 // 16
-            need = 18 + STRIP_TILE_W.get(scr.name, 148) * 9 // 16 + 34
-            want = room_below < need and w > 360
-            if want != scr.strip_beside and (want or room_below > need + 40):  # (a little hysteresis: no flapping)
-                self._stage_pack(scr, want)
+            mode = self._strip_mode(scr, w, frame_h)
+            if mode != ("beside" if scr.strip_beside else "compact" if scr.strip_compact else "below"):
+                scr.strip_compact = mode == "compact"
+                self._stage_pack(scr, mode == "beside", force=True)
                 scr.stage_sig = None
                 self.after_idle(lambda: self._stage_update())
                 return

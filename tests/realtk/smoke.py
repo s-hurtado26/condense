@@ -125,7 +125,8 @@ def check_video_sources(app):
         app._stage_update(force=True)
         pump(app, 0.2)
     pump(app, 0.4)
-    assert scr.label.winfo_width() > 200 and scr.label.winfo_height() > 100, (
+    cw, ch = scr.frame.winfo_width(), scr.frame.winfo_height()  # (CI's Mac has a tiny screen: shares, not sizes)
+    assert scr.label.winfo_width() >= 0.5 * cw and scr.label.winfo_height() >= 0.35 * ch, (
         "the big picture is squeezed", scr.label.winfo_width(), scr.label.winfo_height(), "column",
         scr.frame.winfo_width(), scr.frame.winfo_height(), "strip", scr.strip.winfo_reqwidth(), scr.strip.winfo_reqheight(),
         "beside" if scr.strip_beside else "below", "tiles", [(t.key[:6], t.frame.winfo_reqwidth()) for t in scr.tiles.values()])
