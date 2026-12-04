@@ -165,6 +165,37 @@ print("[5c] sync by hand: the transcript's picture and the phone's side by side"
 app.play_pos = 12.0
 hs = app._sync_by_hand_dialog(v_phone)
 assert hs["steps"].cget("text").startswith("1. Find a moment you can see in both")
+assert hs["tdoc_r"] is None and hs["list_left"].size() >= 2  # (the session's words; the phone has none yet)
+queued = []
+app._enqueue_video_paths = lambda paths: queued.extend(paths)
+assert hs["transcribe"]() and queued == [str(phone)]
+del app._enqueue_video_paths
+(W / "Phone").mkdir(exist_ok=True)
+own = TD.create(W / "Phone", "Phone", {"segments": [
+    {"start": 4.0, "end": 5.5, "speaker": "Robin", "text": " hello from the phone"},
+    {"start": 9.0, "end": 10.5, "speaker": "Sam", "text": " mine floats"}]}, "small", {}, {}, {"playback": str(phone)},
+    {"inputs": [{"path": str(phone)}]})
+own.save()
+hs["words_checked"] = 0.0
+hs["pump"]()
+assert hs["tdoc_r"] is not None and hs["list_right"].size() == 2  # (transcribed: its words show, the window open)
+assert hs["find_left"].set("mine floats") or hs["find"]("left") == 20.0 and hs["t"] == 20.0
+hs["find_right"].set("MINE floats")
+assert hs["find"]("right") == 9.0 and hs["vt"] == 9.0
+assert "started 0:00:11.00 after it" in hs["result"].cget("text"), hs["result"].cget("text")
+assert abs(hs["frame_r"] - 1 / 25) < 1e-6 and abs(hs["frame_l"] - 1 / 25) < 1e-6  # (their own frame rates)
+from condense.media import trim as trimlib
+assert trimlib.probe(phone)["fps"] == 25.0 and trimlib.probe(ipad)["fps"] == 30.0
+hs["set_to"](9.0)
+for step in (0.1, 0.1, 1 / 25, -0.5):
+    hs["set_to"](hs["vt"] + step)
+assert abs(hs["vt"] - 8.74) < 1e-6 and hs["tvar_r"].get() == "0:00:08.74", (hs["vt"], hs["tvar_r"].get())
+assert [hs["parse"](x) for x in ("1:23.45", "0:01:23.45", "83.45", "1,5", "x")] == [83.45, 83.45, 83.45, 1.5, None]
+ok("finer steps: ±0.5 s, ±0.1 s, ±1 frame of each video's own rate (25 fps here, the iPad's 30); the time to 1/100 s")
+hs["list_right"].selection_set(0)
+assert hs["pick"]("right") == 4.0 and hs["vt"] == 4.0
+ok("words on both sides: the phone transcribed while the window is open, “mine floats” found in both (Find, or a "
+   "click on a line) — it started 0:00:11 after the transcript")
 hs["set_t"](14.0)
 hs["set_to"](6.0)
 end = time.time() + 20

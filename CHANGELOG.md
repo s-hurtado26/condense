@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.41.3 — 2026-12-04
+
+- **Sync by hand, by the words said:** under each picture, the lines of its transcript around its moment (the
+  current one chosen) — the session's on the left, and on the right the other video's own transcript, if it has
+  one. Click a line to go there, or type words you hear and *Find* them; find the same sentence on both sides and
+  *Match*. A video with sound but no transcript yet: *Transcribe it, to match by its words* puts it in the queue, and
+  its words show in the window (it can stay open) once it is done.
+- **Sync by hand, more precise:** steps of ±10 s, ±1 s, ±0.5 s, and a second row of ±0.1 s and ±1 frame — a frame of
+  that video's own rate (it was always 1/25 s, so a 60 fps GoPro or iPad video skipped frames); ← → one frame, Shift
+  ← → 0.1 s. Each side's time can be typed (1:23.45 or 83.45, Return) to go exactly there, and the window says how
+  far apart they are to 1/100 s.
+- The times in the window no longer read "0:10:57.".
+
 ## 0.41.2 — 2026-12-04
 
 - **The video beside the transcript is tidy again:** "+ Reference picture" was left behind each time the videos were

@@ -9,8 +9,10 @@ Lining up: by sound (core/videolink.find_extra_link — a single offset, then ch
 devices' clocks drifting apart), or by hand when there is no sound to compare (an iPad recording without its
 microphone): pick the moment in the other video that matches where the transcript is, then nudge in 0.1 s steps.
 """
+import bisect
 from types import SimpleNamespace
 
+from condense.core import cliplink as cl
 from condense.core import videolink
 from condense.core.util import read_ppm_frame
 from condense.gui._common import *  # noqa: F401,F403
@@ -429,7 +431,7 @@ class VideoSourcesMixin:
         cols.pack()
         main_name = self._main_video_label() if main_media is not None else "The transcript"
 
-        def side(col, title, to, on_move, steps):
+        def side(col, title, to, on_move, steps, fine):
             box = tk.Frame(cols, bg=bg)
             box.grid(row=0, column=col, padx=(0, 16) if col == 0 else 0, sticky="n")
             self._label(box, title, font="body_bold", bg=bg).pack(anchor="w")
@@ -438,8 +440,16 @@ class VideoSourcesMixin:
             holder.pack(pady=(4, 0))
             pic = tk.Label(holder, bg="#000000", text="…", fg=T["fg_dim"], wraplength=440)
             pic.pack(fill=tk.BOTH, expand=True)
-            time_lbl = self._label(box, "", font="mono_small", bg=bg)
-            time_lbl.pack(pady=(4, 2))
+            trow = tk.Frame(box, bg=bg)
+            trow.pack(pady=(4, 2))
+            time_lbl = self._label(trow, "", font="mono_small", bg=bg)
+            time_lbl.pack(side=tk.LEFT)
+            tvar = tk.StringVar(value="")
+            tent = self._entry(trow, tvar, width=11)
+            tent.pack(side=tk.LEFT, padx=(8, 0))
+            tent.bind("<Return>", lambda e: on_move(parse_time(tvar.get()), False) if parse_time(tvar.get()) is not None else None)
+            self._tip(tent, "Type a time (1:23.45, or 83.45) and press Return to go exactly there")
+            box.tvar = tvar
             var = tk.DoubleVar(value=0.0)
             scale = ttk.Scale(box, from_=0.0, to=max(1.0, to), orient=tk.HORIZONTAL, variable=var, length=480,
                               command=lambda x: on_move(float(x), True))
@@ -448,7 +458,11 @@ class VideoSourcesMixin:
             row.pack(pady=(6, 0))
             for d, txt in steps:
                 self._tool(row, txt, lambda d=d: on_move(None, False, d)).pack(side=tk.LEFT, padx=1)
-            listen = self._tool(row, "▶ Listen", lambda c=col: self._hand_sync_listen(st, "left" if c == 0 else "right"),
+            row2 = tk.Frame(box, bg=bg)
+            row2.pack(pady=(3, 0))
+            for d, txt in fine:
+                self._tool(row2, txt, lambda d=d: on_move(None, False, d)).pack(side=tk.LEFT, padx=1)
+            listen = self._tool(row2, "▶ Listen", lambda c=col: self._hand_sync_listen(st, "left" if c == 0 else "right"),
                                 tip="Its sound from here, 4 s")
             listen.pack(side=tk.LEFT, padx=(8, 0))
             box.listen = listen
@@ -456,16 +470,44 @@ class VideoSourcesMixin:
             box.note.pack(anchor="w", pady=(4, 0))
             return box, pic, time_lbl, var
 
-        steps = ((-10, "−10 s"), (-1, "−1 s"), (-1 / 25, "−1 frame"), (1 / 25, "+1 frame"), (1, "+1 s"), (10, "+10 s"))
+        steps = ((-10, "−10 s"), (-1, "−1 s"), (-0.5, "−0.5 s"), (0.5, "+0.5 s"), (1, "+1 s"), (10, "+10 s"))
+        main_info = trimlib.probe(main_media) if main_media is not None and main_media.exists() else {}
+        frame_l = 1.0 / float(main_info.get("fps") or 25.0)
+        frame_r = 1.0 / float(info.get("fps") or 30.0)
+        st["frame_l"], st["frame_r"] = frame_l, frame_r
+
+        def precise(t: float) -> str:
+            t = max(0.0, t)
+            h, rem = divmod(t, 3600)
+            m, sec = divmod(rem, 60)
+            return f"{int(h)}:{int(m):02d}:{sec:05.2f}"
+
+        def fine(frame):
+            return ((-0.1, "−0.1 s"), (-frame, "−1 frame"), (frame, "+1 frame"), (0.1, "+0.1 s"))
+
+        def parse_time(text: str) -> Optional[float]:
+            """1:23.45 · 0:01:23.45 · 83.45 → seconds."""
+            try:
+                parts = [float(x) for x in str(text).strip().replace(",", ".").split(":")]
+            except ValueError:
+                return None
+            if not parts or len(parts) > 3 or any(x < 0 for x in parts):
+                return None
+            secs = 0.0
+            for x in parts:
+                secs = secs * 60 + x
+            return secs
 
         def move_left(x, from_scale=False, d=0.0):
             st["t"] = max(0.0, min(tdur, (st["t"] + d) if x is None else x))
             if not from_scale:
                 st["var_l"].set(st["t"])
             cap = caplib.caption_at(doc, st["t"], hold=1.5)
-            st["time_l"].configure(text=f"the transcript at {short_ts(st['t'])[:-1]}")
+            st["time_l"].configure(text="the transcript at")
+            st["tvar_l"].set(precise(st["t"]))
             st["words"].configure(text=(f"{cap['speaker']}: " if cap and cap["speaker"] else "")
                                   + (" ".join(cap["words"]) if cap else "(nobody speaks here)"))
+            words_refresh("left")
             if main_media is not None:
                 mt = videolink.to_video_time(main_pieces, st["t"])[0] if main_pieces else st["t"]
                 if mt is None:
@@ -478,17 +520,133 @@ class VideoSourcesMixin:
             st["vt"] = max(0.0, min(vdur, (st["vt"] + d) if x is None else x))
             if not from_scale:
                 st["var_r"].set(st["vt"])
-            st["time_r"].configure(text=f"{v['label']} at {short_ts(st['vt'])[:-1]}")
+            st["time_r"].configure(text=f"{v['label']} at")
+            st["tvar_r"].set(precise(st["vt"]))
             st["dec_r"].still(path, st["vt"], st["vt"], (480, 270))
+            words_refresh("right")
             status()
 
-        left_box, st["pic_l"], st["time_l"], st["var_l"] = side(0, f"{main_name} (the transcript's)", tdur, move_left, steps)
+        # ----- the words said around each moment: a few lines of each side's transcript (the other video's own, if
+        # it has one), the one now chosen; click a line to go there; or find words — match the same sentence by hand
+        def words_panel(box, which):
+            holder = tk.Frame(box, bg=bg)
+            holder.pack(fill=tk.X, pady=(6, 0))
+            row = tk.Frame(holder, bg=bg)
+            row.pack(fill=tk.X)
+            var = tk.StringVar(value="")
+            ent = self._entry(row, var, width=28)
+            ent.pack(side=tk.LEFT)
+            ent.bind("<Return>", lambda e: words_find(which))
+            self._tool(row, "Find", lambda: words_find(which), tip="Words you hear: the next line that has them").pack(side=tk.LEFT, padx=4)
+            lb = tk.Listbox(holder, height=7, width=70, activestyle="none", exportselection=False, bg=T["bg_input"],
+                            fg=T["fg_primary"], selectbackground=T["accent"], selectforeground="#ffffff",
+                            font=self.f["small"], relief=tk.FLAT, highlightthickness=0)
+            lb.pack(fill=tk.X, pady=(4, 0))
+            lb.bind("<<ListboxSelect>>", lambda e: words_pick(which))
+            st[f"find_{which}"], st[f"list_{which}"], st[f"words_box_{which}"] = var, lb, holder
+            st[f"rows_{which}"] = []
+
+        def words_doc(which):
+            return doc if which == "left" else st.get("tdoc_r")
+
+        def words_refresh(which):
+            d = words_doc(which)
+            lb = st.get(f"list_{which}")
+            if lb is None or d is None or not d.segments:
+                return
+            starts = st.setdefault(f"starts_{which}", [float(x.get("start", 0.0)) for x in d.segments])
+            at = st["t"] if which == "left" else st["vt"]
+            i = max(0, bisect.bisect_right(starts, at + 0.05) - 1)
+            lo = max(0, min(i - 3, len(starts) - 7))
+            rows = list(range(lo, min(len(starts), lo + 7)))
+            if rows != st[f"rows_{which}"]:
+                st[f"rows_{which}"] = rows
+                lb.delete(0, tk.END)
+                for j in rows:
+                    sg = d.segments[j]
+                    lb.insert(tk.END, f"{short_ts(float(sg['start']))[:-2]}  " + (f"{sg.get('speaker')}: " if sg.get("speaker") else "")
+                              + str(sg.get("text", "")).strip())
+            lb.selection_clear(0, tk.END)
+            if i in rows:
+                lb.selection_set(rows.index(i))
+                lb.see(rows.index(i))
+
+        def words_go(which, j):
+            t = float(words_doc(which).segments[j]["start"])
+            (move_left if which == "left" else move_right)(t)
+            return t
+
+        def words_pick(which):
+            sel = st[f"list_{which}"].curselection()
+            if not sel or int(sel[0]) >= len(st[f"rows_{which}"]):
+                return None
+            return words_go(which, st[f"rows_{which}"][int(sel[0])])
+
+        def words_find(which):
+            d = words_doc(which)
+            q = st[f"find_{which}"].get().strip().lower()
+            if d is None or not q:
+                return None
+            starts = st.setdefault(f"starts_{which}", [float(x.get("start", 0.0)) for x in d.segments])
+            at = st["t"] if which == "left" else st["vt"]
+            i = bisect.bisect_right(starts, at + 0.05)
+            n = len(d.segments)
+            for k in range(n):
+                j = (i + k) % n
+                if q in str(d.segments[j].get("text", "")).lower():
+                    return words_go(which, j)
+            (st["note_l"] if which == "left" else st["note_r"]).configure(text=f"“{q}” isn't in its transcript.", fg=T["warn"])
+            return None
+
+        def words_load_right():
+            """The other video's own transcript (transcribed in Condense), if it has one: its words, on its clock."""
+            tp = cl.clip_transcript_for(path)
+            if tp is None or Path(tp).resolve() == Path(doc.path).resolve():
+                return False
+            try:
+                st["tdoc_r"] = TranscriptDocument.load(Path(tp))
+            except Exception:  # noqa: BLE001
+                return False
+            st.pop("starts_right", None)
+            st["rows_right"] = []
+            for c in st["words_none_r"].winfo_children():
+                c.destroy()
+            st["words_none_r"].pack_forget()
+            st["words_box_right"].pack(fill=tk.X, pady=(6, 0))
+            words_refresh("right")
+            return True
+
+        def transcribe_right():
+            self._enqueue_video_paths([str(path)])
+            st["words_wait"] = True
+            for c in st["words_none_r"].winfo_children():
+                c.destroy()
+            self._label(st["words_none_r"], f"{v['label']} is in the queue: its words show here once it is transcribed "
+                                            "(this window can stay open).", font="small", fg=T["fg_secondary"], bg=bg,
+                        wraplength=470, justify=tk.LEFT).pack(anchor="w")
+            return True
+
+        left_box, st["pic_l"], st["time_l"], st["var_l"] = side(0, f"{main_name} (the transcript's)", tdur, move_left, steps,
+                                                                fine(frame_l))
         st["words"] = self._label(left_box, "", font="small", fg=T["fg_secondary"], bg=bg, wraplength=470, justify=tk.LEFT)
         st["words"].pack(anchor="w", pady=(6, 0))
         if main_media is None:
             st["pic_l"].configure(text="The transcript has no video: find the moment by its words below.")
-        right_box, st["pic_r"], st["time_r"], st["var_r"] = side(1, v["label"], vdur, move_right, steps)
+        words_panel(left_box, "left")
+        right_box, st["pic_r"], st["time_r"], st["var_r"] = side(1, v["label"], vdur, move_right, steps, fine(frame_r))
+        st["tvar_l"], st["tvar_r"] = left_box.tvar, right_box.tvar
         st["note_l"], st["note_r"] = left_box.note, right_box.note
+        words_panel(right_box, "right")
+        st["words_box_right"].pack_forget()
+        st["words_none_r"] = tk.Frame(right_box, bg=bg)
+        st["words_none_r"].pack(fill=tk.X, pady=(6, 0))
+        st["tdoc_r"] = None
+        if not words_load_right():
+            if st["has_audio"]:
+                self._label(st["words_none_r"], f"{v['label']} has no transcript yet. With one, its words show here too: "
+                                                "find the same sentence on both sides.", font="small", fg=T["fg_secondary"],
+                            bg=bg, wraplength=470, justify=tk.LEFT).pack(anchor="w")
+                self._tool(st["words_none_r"], "Transcribe it, to match by its words", transcribe_right).pack(anchor="w", pady=(4, 0))
         if not st["has_audio"]:
             right_box.listen.state(["disabled"])
             st["note_r"].configure(text=f"{v['label']} has no sound: match it by what you see.", fg=T["fg_secondary"])
@@ -500,8 +658,8 @@ class VideoSourcesMixin:
 
         def status():
             off = st["vt"] - st["t"]
-            st["result"].configure(text=f"Matched like this, {v['label']} at {short_ts(st['vt'])[:-1]} shows what happens at "
-                                        f"{short_ts(st['t'])[:-1]} of the transcript: it started {short_ts(abs(off))[:-1]} "
+            st["result"].configure(text=f"Matched like this, {v['label']} at {short_ts(st['vt'])[:-2]} shows what happens at "
+                                        f"{short_ts(st['t'])[:-2]} of the transcript: it started {precise(abs(off))} "
                                         f"{'before' if off >= 0 else 'after'} it.")
 
         def set_steps():
@@ -561,6 +719,10 @@ class VideoSourcesMixin:
         def pump():
             if not win.winfo_exists():
                 return
+            if st.get("words_wait") and time.monotonic() - st.get("words_checked", 0.0) > 2.0:
+                st["words_checked"] = time.monotonic()
+                if words_load_right():
+                    st["words_wait"] = False
             for key, dec, pic in (("img_left", st["dec_l"], st["pic_l"]), ("img", st["dec_r"], st["pic_r"])):
                 got = dec.poll(0.0, False)
                 if got is not None:
@@ -575,9 +737,18 @@ class VideoSourcesMixin:
                     dec.error = ""
             win.after(60, pump)
 
-        win.bind("<Left>", lambda e: move_right(None, False, -1 / 25))
-        win.bind("<Right>", lambda e: move_right(None, False, 1 / 25))
-        st.update(set_to=lambda x: move_right(x), set_t=lambda x: move_left(x), use=use, done=close, pump=pump, vid=vid)
+        def key_step(e, d):
+            if e.widget.winfo_class() in ("Entry", "TEntry", "Listbox"):  # (typing a time or words: the arrows are theirs)
+                return None
+            move_right(None, False, d)
+            return "break"
+        win.bind("<Left>", lambda e: key_step(e, -frame_r))
+        win.bind("<Right>", lambda e: key_step(e, frame_r))
+        win.bind("<Shift-Left>", lambda e: key_step(e, -0.1))
+        win.bind("<Shift-Right>", lambda e: key_step(e, 0.1))
+        st.update(set_to=lambda x: move_right(x), set_t=lambda x: move_left(x), use=use, done=close, pump=pump, vid=vid,
+                  find=words_find, pick=words_pick, go=words_go, transcribe=transcribe_right, load_right=words_load_right,
+                  parse=parse_time)
         win.protocol("WM_DELETE_WINDOW", close)
         set_steps()
         move_left(t_now)

@@ -142,6 +142,9 @@ class Listbox(W):
     def selection_set(self, i): self.sel = (i,)
     def selection_clear(self, a=0, b=None): self.sel = ()
     def selection_add(self, i): self.sel = tuple(self.sel) + (i,)
+    def size(self): return len(self.items)
+    def get(self, i, j=None): return self.items[i] if j is None else tuple(self.items[i:])
+    def see(self, i): pass
 
 
 tk.Listbox = Listbox
