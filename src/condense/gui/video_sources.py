@@ -408,15 +408,19 @@ class VideoSourcesMixin:
         t_now = float(self.__dict__.get("play_pos", 0.0))
         vdur = float(info["duration"] or 0.0)
         tdur = max(1.0, self._duration())
-        mapped, _ = videolink.to_video_time(v.get("pieces"), t_now) if v.get("pieces") else (t_now, None)
+        if v.get("pieces"):
+            mapped, _ = videolink.to_video_time(v.get("pieces"), t_now)
+        else:  # not synced: its start (the transcript's time may be past its end)
+            mapped = t_now if t_now < vdur - 1.0 else 0.0
         main_media = self._video_media()
         main_pieces = self._video_pieces()
         win = tk.Toplevel(self)
         self._tie(win)
         win.title(f"Sync {v['label']} by hand")
         win.configure(bg=bg, padx=14, pady=10)
-        st = {"win": win, "t": t_now, "vt": max(0.0, min(vdur, mapped if mapped is not None else t_now)), "img": None,
-              "img_left": None, "vdur": vdur, "matched": 0, "dec_l": Decoder(), "dec_r": Decoder()}
+        st = {"win": win, "t": t_now, "vt": max(0.0, min(max(0.0, vdur - 0.2), mapped if mapped is not None else 0.0)),
+              "img": None, "img_left": None, "vdur": vdur, "matched": 0, "dec_l": Decoder(), "dec_r": Decoder(),
+              "procs": [], "has_audio": bool(info.get("audio", True))}
         apart = float(self.__dict__.get("HAND_SYNC_APART_S", HAND_SYNC_APART_S))
         first = next((a for a in (v.get("anchors") or []) if abs(a[0] - t_now) > apart), None)
         st["steps"] = self._label(win, "", font="small", wraplength=980, justify=tk.LEFT, bg=bg)
@@ -429,8 +433,11 @@ class VideoSourcesMixin:
             box = tk.Frame(cols, bg=bg)
             box.grid(row=0, column=col, padx=(0, 16) if col == 0 else 0, sticky="n")
             self._label(box, title, font="body_bold", bg=bg).pack(anchor="w")
-            pic = tk.Label(box, bg="#000000", width=480, height=270, text="…", fg=T["fg_dim"], wraplength=440)
-            pic.pack(pady=(4, 0))
+            holder = tk.Frame(box, bg="#000000", width=480, height=270)  # (pixels: a Label's width is in characters
+            holder.pack_propagate(False)                                 #  until it has a picture)
+            holder.pack(pady=(4, 0))
+            pic = tk.Label(holder, bg="#000000", text="…", fg=T["fg_dim"], wraplength=440)
+            pic.pack(fill=tk.BOTH, expand=True)
             time_lbl = self._label(box, "", font="mono_small", bg=bg)
             time_lbl.pack(pady=(4, 2))
             var = tk.DoubleVar(value=0.0)
@@ -441,6 +448,12 @@ class VideoSourcesMixin:
             row.pack(pady=(6, 0))
             for d, txt in steps:
                 self._tool(row, txt, lambda d=d: on_move(None, False, d)).pack(side=tk.LEFT, padx=1)
+            listen = self._tool(row, "▶ Listen", lambda c=col: self._hand_sync_listen(st, "left" if c == 0 else "right"),
+                                tip="Its sound from here, 4 s")
+            listen.pack(side=tk.LEFT, padx=(8, 0))
+            box.listen = listen
+            box.note = self._label(box, "", font="small", fg=T["warn"], bg=bg, wraplength=470, justify=tk.LEFT)
+            box.note.pack(anchor="w", pady=(4, 0))
             return box, pic, time_lbl, var
 
         steps = ((-10, "−10 s"), (-1, "−1 s"), (-1 / 25, "−1 frame"), (1 / 25, "+1 frame"), (1, "+1 s"), (10, "+10 s"))
@@ -474,7 +487,11 @@ class VideoSourcesMixin:
         st["words"].pack(anchor="w", pady=(6, 0))
         if main_media is None:
             st["pic_l"].configure(text="The transcript has no video: find the moment by its words below.")
-        _rb, st["pic_r"], st["time_r"], st["var_r"] = side(1, v["label"], vdur, move_right, steps)
+        right_box, st["pic_r"], st["time_r"], st["var_r"] = side(1, v["label"], vdur, move_right, steps)
+        st["note_l"], st["note_r"] = left_box.note, right_box.note
+        if not st["has_audio"]:
+            right_box.listen.state(["disabled"])
+            st["note_r"].configure(text=f"{v['label']} has no sound: match it by what you see.", fg=T["fg_secondary"])
         st["result"] = self._label(win, "", font="small", fg=T["fg_secondary"], bg=bg)
         st["result"].pack(fill=tk.X, pady=(10, 4))
         btns = tk.Frame(win, bg=bg)
@@ -503,6 +520,12 @@ class VideoSourcesMixin:
             for c in btns.winfo_children():
                 c.destroy()
             self._tool(btns, "Match these two moments", lambda: use(), primary=True).pack(side=tk.RIGHT)
+            both = self._tool(btns, "▶ Both together (4 s)", lambda: self._hand_sync_listen(st, "both"),
+                              tip="The two sounds at once, from the two moments: one sound when they are in step, an echo "
+                                  "when not")
+            both.pack(side=tk.LEFT)
+            if not st["has_audio"]:
+                both.state(["disabled"])
             if first and st["matched"] == 0:
                 self._tool(btns, "Match only this one (forget the other)", lambda: use(True)).pack(side=tk.RIGHT, padx=4)
             self._tool(btns, "Done" if st["matched"] else "Cancel", lambda: close()).pack(side=tk.RIGHT, padx=4)
@@ -510,6 +533,7 @@ class VideoSourcesMixin:
         def close():
             st["dec_l"].cancel_still()
             st["dec_r"].cancel_still()
+            self._hand_sync_quiet(st)
             if win.winfo_exists():
                 win.destroy()
 
@@ -542,21 +566,75 @@ class VideoSourcesMixin:
                 if got is not None:
                     w, h, data = got[1]
                     st[key] = tk.PhotoImage(data=b"P6\n%d %d\n255\n" % (w, h) + data, format="ppm")
-                    pic.configure(image=st[key], text="", width=w, height=h)
-                elif dec.error and st[key] is None:
-                    pic.configure(text=f"ffmpeg: {dec.error[:200]}")
+                    pic.configure(image=st[key], text="")
+                elif dec.error:
+                    note = st["note_l"] if key == "img_left" else st["note_r"]
+                    note.configure(text=f"No picture here (ffmpeg: {dec.error[:160]})", fg=T["warn"])
+                    pic.configure(image="", text="No picture at this moment")
+                    st[key] = None
                     dec.error = ""
             win.after(60, pump)
 
         win.bind("<Left>", lambda e: move_right(None, False, -1 / 25))
         win.bind("<Right>", lambda e: move_right(None, False, 1 / 25))
-        st.update(set_to=lambda x: move_right(x), set_t=lambda x: move_left(x), use=use, done=close, pump=pump)
+        st.update(set_to=lambda x: move_right(x), set_t=lambda x: move_left(x), use=use, done=close, pump=pump, vid=vid)
+        win.protocol("WM_DELETE_WINDOW", close)
         set_steps()
         move_left(t_now)
         move_right(st["vt"])
         win.after(60, pump)
         self._hand_sync = st
         return st
+
+    def _hand_sync_quiet(self, st: Dict):
+        for proc in st.get("procs") or []:
+            try:
+                proc.terminate()
+            except Exception:  # noqa: BLE001
+                pass
+        st["procs"] = []
+
+    def _snippet_cmd(self, media: Path, seek: float, seconds: float) -> Optional[List[str]]:
+        if shutil.which("ffplay"):
+            return ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-ss", f"{max(0.0, seek):.2f}",
+                    "-t", f"{seconds:.2f}", str(media)]
+        if shutil.which("ffmpeg") and shutil.which("afplay"):
+            chunk = Path(tempfile.gettempdir()) / f"condense_listen_{abs(hash((str(media), round(seek, 2)))) % 10**8}.wav"
+            try:
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, seek):.2f}",
+                                "-t", f"{seconds:.2f}", "-i", str(media), "-vn", str(chunk)], capture_output=True, timeout=60,
+                               check=True)
+            except Exception:  # noqa: BLE001
+                return None
+            return ["afplay", str(chunk)]
+        return None
+
+    def _hand_sync_listen(self, st: Dict, which: str, seconds: float = 4.0):
+        """Sync by hand: listen to one side from its moment, or to both at once (in step: one sound; not: an echo)."""
+        self._player_pause()
+        self._hand_sync_quiet(st)
+        doc = self.active_doc
+        v = next((x for x in doc.videos() if x["id"] == st.get("vid")), None) if doc is not None else None
+        jobs = []
+        if which in ("left", "both"):
+            own = self._media()
+            if own is not None:
+                jobs.append((own, st["t"]))
+        if which in ("right", "both") and v is not None and st.get("has_audio"):
+            f = doc.video_file(v)
+            if f is not None:
+                jobs.append((f, st["vt"]))
+        cmds = [self._snippet_cmd(m, t, seconds) for m, t in jobs]
+        if not cmds or any(c is None for c in cmds):
+            self.lbl_status.config(text="Listening needs ffplay (install ffmpeg with ffplay).")
+            return []
+        for cmd in cmds:  # (started together: their sounds begin within a few milliseconds of each other)
+            try:
+                st["procs"].append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            except Exception as exc:  # noqa: BLE001
+                self.lbl_status.config(text=f"Could not play the sound: {exc}")
+        st["listened"] = [(str(m), round(t, 2)) for m, t in jobs]
+        return cmds
 
     def _nudge_video(self, delta: float):
         """The shown video's picture delta seconds later (+) or earlier (−) against the sound; saved once you stop."""

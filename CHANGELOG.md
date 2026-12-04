@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.41.2 — 2026-12-04
+
+- **The video beside the transcript is tidy again:** "+ Reference picture" was left behind each time the videos were
+  laid out again (several of them, one over another); a long file name under a small video (an iPad's
+  "RPReplay_Final…") made the row of small videos so wide that it pushed the big picture away. Names are shortened
+  to the video's width now (the whole name when you point at it), and a video that isn't synced yet says so with one
+  orange *Not synced ▾* (by its sound, or by hand).
+- **Sync by hand:** the *Match* button was off the window: the empty picture on the right made the window far too
+  big until it had a picture — and it had none, because an unsynced video opened at the transcript's moment, past its
+  own end. It opens at its start now, and a picture that can't be shown says why under it.
+- **Sync by hand, by ear:** *▶ Listen* under each picture plays its sound from that moment (4 s), and *▶ Both
+  together* plays the two at once — one sound when they are in step, an echo when not.
+
 ## 0.41.1 — 2026-12-03
 
 - **Sync by hand, made clear:** the transcript's video on the left and the other video on the right, each with its own

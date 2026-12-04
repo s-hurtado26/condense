@@ -81,6 +81,9 @@ def check_video_picture(app, pos=20.0):
     print(f"video picture: still and playing ({w}×{h}) from {media.name}", flush=True)
 
 
+STRIP_W_MAX = 240
+
+
 def check_video_sources(app):
     """Another device's video of the session: an iPad-like clip (lined up by its sound), one without sound (by hand);
     the chips above the picture, the timeline's lanes, the sync-by-hand window — then removed again."""
@@ -115,6 +118,24 @@ def check_video_sources(app):
                                                   scr.strip.winfo_ismapped())
     assert scr.caption.cget("text") == "iPad screen ▾"
     assert app._video_img is not None, "no picture from the iPad video"
+    # a long name and an unsynced video must not push the big picture away (it did, in 0.41.1)
+    v_long = app.active_doc.add_video(str(ipad), "RPReplay_Final1786609650_a_very_long_name", {"pieces": [], "method": "x"})
+    app._commit("(test) a video with a long name")
+    for _ in range(4):
+        app._stage_update(force=True)
+        pump(app, 0.2)
+    pump(app, 0.4)
+    assert scr.label.winfo_width() > 200 and scr.label.winfo_height() > 100, ("the big picture is squeezed",
+                                                                             scr.label.winfo_width(), scr.label.winfo_height())
+    for t in scr.tiles.values():
+        assert t.frame.winfo_reqwidth() <= STRIP_W_MAX, ("a small video is too wide", t.key, t.frame.winfo_reqwidth())
+    refs = [w for w in scr.frame.winfo_children() if w.winfo_ismapped() and any(
+        "Reference picture" in str(c.cget("text")) for c in w.winfo_children() if "text" in c.keys())]
+    assert len(refs) == 1, f"{len(refs)} “+ Reference picture” buttons"
+    shot(app, "video_column_long_name")
+    app.active_doc.remove_video(v_long)
+    app._commit("(test) removed")
+    pump(app, 0.2)
     app._cdt_draw()
     pump(app, 0.3)
     assert "videos" in app.cdt["rows"] and len(app.cdt["video_lanes"]) == 2
@@ -135,6 +156,11 @@ def check_video_sources(app):
         if st["img"] is not None:
             break
     assert st["img"] is not None and st["img_left"] is not None, "no pictures in the sync-by-hand window"
+    sw = st["win"]
+    assert sw.winfo_reqwidth() < 1300 and sw.winfo_reqheight() < 900, ("the sync-by-hand window is too big",
+                                                                       sw.winfo_reqwidth(), sw.winfo_reqheight())
+    match = [b for b in st["btns"].winfo_children() if "Match" in str(b.cget("text"))]
+    assert match and match[0].winfo_ismapped(), "no Match button to be seen"
     shot(app, "video_sync_by_hand", st["win"])
     assert st["use"]()
     pump(app, 0.2)

@@ -306,6 +306,8 @@ class VideoStageMixin:
         scr.tiles = {}
         for c in scr.strip.winfo_children():
             c.destroy()
+        if scr.ref is not None:  # (a child of the screen, placed in the strip: not among the strip's children)
+            scr.ref.frame.destroy()
         scr.ref = None
         lay = self._video_layout()
         big = self._stage_big()
@@ -356,8 +358,8 @@ class VideoStageMixin:
         per_row = max(1, width // (tw + 10)) if not scr.window else 99
         per_col = max(1, (height - 18) // (tw * 9 // 16 + 30)) if beside else 0
         if rest:
-            self._label(scr.strip, "Also filmed — click one to show it big", font="small", fg=T["fg_secondary"],
-                        bg=T["bg_panel"], anchor="w", wraplength=max(tw * 2, 160) if beside else 0).grid(
+            self._label(scr.strip, "Also filmed — click to show big", font="small", fg=T["fg_secondary"],
+                        bg=T["bg_panel"], anchor="w", wraplength=tw if beside else 0, justify=tk.LEFT).grid(
                 row=0, column=0, columnspan=99, sticky="w", pady=(0, 4))
         for n, (kind, key) in enumerate(items):
             r, c = (1 + n % per_col, n // per_col) if beside else (1 + n // per_row, n % per_row)
@@ -454,60 +456,91 @@ class VideoStageMixin:
             scr.stage.configure(height=h)
 
     # ================================================================== a small video (a tile)
+    def _mini(self, parent, text: str, cmd, on: bool = False, tip: str = ""):
+        """A small button under a small video (they must fit in its width)."""
+        T = THEME
+        b = tk.Label(parent, text=text, font=self.f["small"], bg=T["accent"] if on else T["bg_soft"], fg="#ffffff",
+                     padx=5, pady=1, cursor="hand2")
+        b.bind("<Button-1>", lambda e: cmd())
+        b.cmd = cmd
+        if tip:
+            self._tip(b, tip)
+        return b
+
+    @staticmethod
+    def _fit(text: str, px: int, char_px: int = 7) -> str:
+        n = max(4, px // char_px)
+        return text if len(text) <= n else text[: n - 1] + "…"
+
     def _make_tile(self, scr: SimpleNamespace, key: str, cell: bool, width: int = 148) -> SimpleNamespace:
-        """One of the other videos: its picture (click: show it big), its name and how it is synced, ♪, ‹ ›, ⋯."""
+        """One of the other videos: its picture (click: show it big), under it its name, and how it is synced with ♪,
+        ‹ › and ⋯ — all within its width (a long file name is shortened)."""
         T = THEME
         bg = T["bg_panel"]
         frame = tk.Frame(scr.frame, bg=bg)
         box = tk.Frame(frame, bg=STAGE_BG, width=width, height=width * 9 // 16)
         box.pack_propagate(False)
-        row = tk.Frame(frame, bg=bg)
+        rows = tk.Frame(frame, bg=bg)
         if cell:
-            row.pack(side=tk.BOTTOM, fill=tk.X, pady=(3, 0))
+            rows.pack(side=tk.BOTTOM, fill=tk.X, pady=(3, 0))
             box.pack(fill=tk.BOTH, expand=True)
         else:
-            box.pack()
-            row.pack(fill=tk.X, pady=(3, 0))
+            box.pack(anchor="w")
+            rows.pack(anchor="w", pady=(3, 0))
         img = tk.Label(box, bg=STAGE_BG, fg=T["fg_dim"], font=self.f["small"], text="…", bd=0, cursor="hand2",
                        wraplength=max(100, width - 10))
         img.pack(fill=tk.BOTH, expand=True)
         img.bind("<Button-1>", lambda e, k=key, c=cell: self._tile_clicked(k, c))
-        name = tk.Label(row, text=self._source_label(key), font=self.f["small"], bg=bg, fg=T["fg_primary"], cursor="hand2", anchor="w")
-        name.pack(side=tk.LEFT)
+        full = self._source_label(key)
+        room = width if not cell else 600
+        name = tk.Label(rows, text=self._fit(full, room), font=self.f["small"], bg=bg, fg=T["fg_primary"], cursor="hand2",
+                        anchor="w")
+        name.pack(anchor="w")
         name.bind("<Button-1>", lambda e, k=key, c=cell: self._tile_clicked(k, c))
+        if full != name.cget("text"):
+            self._tip(name, full)
+        row = tk.Frame(rows, bg=bg)
+        row.pack(anchor="w", pady=(2, 0))
         tile = SimpleNamespace(key=key, frame=frame, box=box, img=img, name=name, row=row, cell=cell, image=None, size=None)
         media, pieces, why = self._tile_source(key)
         status, color = "", T["fg_secondary"]
         if media is None:
             status, color = why, T["warn"]
         elif pieces == []:
-            status, color = "not synced", T["warn"]
+            status = ""  # (the orange “Not synced ▾” says it, and syncs it)
         elif key:
             ep = self._episode_of_video(key)
             status = f"{ep['type']} {ep.get('label') or ''}".strip() if ep is not None else "● synced"
             color = T["fg_secondary"] if ep is not None else T["ok"]
-        tile.status = tk.Label(row, text=status, font=self.f["small"], bg=bg, fg=color)
-        tile.status.pack(side=tk.LEFT, padx=(6, 0))
-        if key and media is not None and pieces == []:  # not synced: click to sync by hand
-            tile.status.configure(text="not synced — sync…", cursor="hand2", font=self.f["small_bold"])
-            tile.status.bind("<Button-1>", lambda e, k=key: self._sync_menu_popup(k, tile.status))
-        more = self._tool(row, "⋯", lambda: None)
-        more.configure(command=lambda b=more, k=key: self._video_source_menu(vid=k, at=b))
-        more.pack(side=tk.RIGHT)
-        if key and pieces:
-            self._tool(row, "›", lambda k=key: self._nudge_key(k, +1), tip="Its picture 0.1 s later").pack(side=tk.RIGHT, padx=(0, 2))
-            self._tool(row, "‹", lambda k=key: self._nudge_key(k, -1), tip="Its picture 0.1 s earlier").pack(side=tk.RIGHT, padx=(0, 2))
+        buttons = 2 + (2 if key and pieces else 0)
+        tile.status = tk.Label(row, text=self._fit(status, max(48, room - 21 * buttons - 6), 6), font=self.f["small"], bg=bg,
+                               fg=color)
+        if status:
+            tile.status.pack(side=tk.LEFT, padx=(0, 4))
         on = self._sound_is(key)
-        tile.snd = ttk.Button(row, text="♪", style=rounded.style_for(row, "Primary" if on else "Tool"), takefocus=0,
-                              command=lambda k=key: self._toggle_sound_of(k))
-        self._tip(tile.snd, "Play its sound" if not on else "Its sound plays (click: the transcript's audio)")
-        tile.snd.pack(side=tk.RIGHT, padx=(0, 2))
-        if cell:
-            box.bind("<Configure>", lambda e, t=tile: self._tile_resized(t), add="+")
+        tile.snd = self._mini(row, "♪", lambda k=key: self._toggle_sound_of(k), on=on,
+                              tip="Play its sound" if not on else "Its sound plays (click: the transcript's audio)")
+        if key and media is not None and pieces == []:  # not synced: sync it (by its sound, or by hand)
+            sync = self._mini(row, "Not synced ▾", lambda: None, tip="Line it up with the transcript: by its sound, or by hand")
+            sync.configure(bg=T["warn"], fg="#111111")
+            sync.cmd = lambda k=key, b=sync: self._sync_menu_popup(k, b)
+            sync.bind("<Button-1>", lambda e, b=sync: b.cmd())
+            sync.pack(side=tk.LEFT, padx=(0, 2))
+            tile.sync = sync
+        tile.snd.pack(side=tk.LEFT, padx=(0, 2))
+        if key and pieces:
+            self._mini(row, "‹", lambda k=key: self._nudge_key(k, -1), tip="Its picture 0.1 s earlier").pack(side=tk.LEFT, padx=(0, 2))
+            self._mini(row, "›", lambda k=key: self._nudge_key(k, +1), tip="Its picture 0.1 s later").pack(side=tk.LEFT, padx=(0, 2))
+        more = self._mini(row, "⋯", lambda: None, tip="Its menu: show it big or beside, its sound, sync, rename, remove")
+        more.cmd = lambda k=key, b=more: self._video_source_menu(vid=k, at=b)
+        more.bind("<Button-1>", lambda e, b=more: b.cmd())
+        more.pack(side=tk.LEFT)
         if key not in scr.decoders:
             scr.decoders[key] = Decoder(CELL_FPS if cell else TILE_FPS)
         else:
             scr.decoders[key].fps = CELL_FPS if cell else TILE_FPS
+        if cell:
+            box.bind("<Configure>", lambda e, t=tile: self._tile_resized(t), add="+")
         tile.dec = scr.decoders[key]
         last = scr.frames.get(key)
         if last is not None:
@@ -594,7 +627,7 @@ class VideoStageMixin:
         if media is None:
             return None, why, None
         if pieces == []:
-            return None, "not lined up with the transcript yet (⋯ ▸ sync)", None
+            return None, "not synced yet", None
         vpos, change_at = videolink.to_video_time(pieces, pos)
         if vpos is None:
             return None, "no picture for this moment", None
@@ -920,9 +953,10 @@ class VideoStageMixin:
         if kind == "pid":
             cb = self._cd_codebook()
             codes = [((cb.get(c["code"]) or {}).get("name") if cb else None) for c in piclib.codes_of(doc, p["id"])]
-            scr.ref.name.configure(text=(p.get("title") or piclib.when(p)) + (f" · {codes[0]}" if codes and codes[0] else ""))
+            scr.ref.name.configure(text=self._fit((p.get("title") or piclib.when(p)) + (f" · {codes[0]}" if codes and codes[0] else ""),
+                                                  scr.ref.width - 30))
         else:
-            scr.ref.name.configure(text=path.name if path else "")
+            scr.ref.name.configure(text=self._fit(path.name if path else "", scr.ref.width - 30))
         w = scr.ref.width
         h = w * 9 // 16
         q = self.__dict__.setdefault("_ref_q", queue.Queue())
