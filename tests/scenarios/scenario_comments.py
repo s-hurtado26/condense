@@ -1,6 +1,7 @@
 """Comments: on selected words (Code mode), a range marked on the timeline, the open segment (Edit mode), a whole block
 of the timeline; editing, deleting, undo; the Comments lane and the codings list; the commentary export (one transcript
-and the whole project) as a spreadsheet with a video frame per block."""
+and the whole project) as a spreadsheet with a video frame per block, the Word report and the overview — all layouts of
+Export ▾ ▸ Report…"""
 import os
 import sys, tempfile
 from pathlib import Path
@@ -118,8 +119,10 @@ w2 = cod.get_coding(app.active_doc, kid)
 app.active_doc.set_segment_note(20, "check the word 'raft'")
 cod.update_coding(app.active_doc, cod.add_coding(app.active_doc, making, 30.0, 40.0), memo="making by time")
 app._cd_commit("test")
-win, st = app._commentary_dialog()
-st["minutes"].set("1")
+st = app._report_dialog()                                    # Export ▾ ▸ Report…, in blocks
+st["layout"].set("blocks"); st["minutes"].set("1"); st["frames"].set(1)
+for k, v in st["include"].items():
+    v.set(k in ("comment", "memo"))
 out = Path(tempfile.mkdtemp()) / "c.xlsx"
 res = st["go"](target=out, wait=True, open_after=False)
 assert out.exists() and res["sessions"] == 1
@@ -139,8 +142,9 @@ assert "rows from 1 transcript" in app.lbl_status.cget("text")
 ok("one transcript: every 1-minute block a row, comments + coding memo + note, a video frame per block")
 
 print("[5] the export: the whole project")
-win, st = app._commentary_dialog()
-st["scope"].set("project"); st["minutes"].set("5"); st["per_sheet"].set(True); st["fmt"].set("csv")
+st = app._report_dialog()
+assert st["layout"].get() == "blocks" and st["minutes"].get() == "1"          # as chosen last time
+st["scope"].set("project"); st["minutes"].set("5"); st["per_sheet"].set(True)
 out2 = out.with_suffix(".csv")
 res2 = st["go"](target=out2, wait=True, open_after=False)
 assert res2["sessions"] == 2 and res2["frames"] == 0
@@ -153,9 +157,11 @@ ok("the whole project in one sheet (CSV here), with Day and Group of each transc
 
 print("[6] the comment report (Word)")
 import zipfile
-win, st = app._comment_report_dialog()
+st = app._report_dialog()                                    # one entry each (Word)
 assert set(st["filters"]) >= {"Day", "Group"} and set(st["filters"]["Group"]) == {"Group 1", "Group 2"}
-st["include"]["memo"].set(True)
+st["layout"].set("entries"); st["scope"].set("doc"); st["passage"].set("short"); st["sheet"].set(True); st["frames"].set(2)
+for k, v in st["include"].items():
+    v.set(k in ("comment", "memo"))
 docx_out = out.with_name("report.docx")
 res3 = st["go"](target=docx_out, wait=True, open_after=False)
 assert docx_out.exists() and res3["sessions"] == 1 and res3["entries"] == 6, res3
@@ -166,10 +172,10 @@ if shutil.which("ffmpeg"):
     assert res3["frames"] > 0 and any(n.startswith("word/media/") for n in zipfile.ZipFile(docx_out).namelist())
 assert "Comment report: 6 entries" in app.lbl_status.cget("text")
 ok(f"this transcript: {res3['entries']} entries, {res3['frames']} frames, a spreadsheet beside it")
-win, st = app._comment_report_dialog()
+st = app._report_dialog()
 st["scope"].set("project")
 st["filters"]["Group"]["Group 2"].set(False)  # only Group 1
-assert [str(Path(x["path"]).parent.name) for x in st["sessions"]("project")] and len(st["sessions"]("project")) == 1
+assert [str(Path(x["path"]).parent.name) for x in st["chosen"]()] and len(st["chosen"]()) == 1
 st["frames"].set(0); st["passage"].set("none"); st["sheet"].set(False)
 res4 = st["go"](target=docx_out, wait=True, open_after=False)
 assert res4["frames"] == 0 and res4["sessions"] == 1 and res4["spreadsheet"] is None
@@ -206,29 +212,33 @@ assert first["start"] == 20.0
 assert data["colors"]["Building"] == "#e11d48" and set(data["colors"]) == {"Welcome", "Building", "Presenting"}, data["colors"]
 assert len(set(data["colors"].values())) == 3
 win.destroy()
-win, st = app._comment_report_dialog()
+st = app._report_dialog()
+st["scope"].set("doc"); st["frames"].set(2); st["passage"].set("short")
 res5 = st["go"](target=docx_out, wait=True, open_after=False)
 xml = zipfile.ZipFile(docx_out).read("word/document.xml").decode("utf-8")
 assert "Building" in xml and "Welcome 0:00:00" in xml, "the sections are not in the report"
 assert sum(1 for n in zipfile.ZipFile(docx_out).namelist() if n.endswith(".png")) >= 2  # overview and an entry's strip
 ok("an agenda for the day, one group shifted 5 s; the report's timelines and titles show the sections")
 
-print("[8] the timeline overview: days, their sections, each group's episodes")
-win, st = app._timeline_export_dialog()
-assert st["days"] and st["groups"], (st["days"], st["groups"])
+print("[8] the timeline overview: days, their sections, each group's episodes — a layout of Report…")
+st = app._report_dialog()
+st["layout"].set("overview")
+ov = app._report_overview_choices(st, app._cd_project())
+assert ov["days"] and ov["groups"], ov
 xl = docx_out.with_name("timeline.xlsx")
 grid = st["go"](target=xl, open_after=False)
 assert xl.exists() and grid["rows"][0]["kind"] == "day"
 names = [t for r in grid["rows"] if r["kind"] == "day" for t, _c in r["cells"].values() if t]
 joined = " · ".join(names)  # (this agenda is 2 minutes: all three share the first 5-minute column)
 assert all(n in joined for n in ("Welcome", "Building", "Presenting")), names
-st["comments"].set(True); st["slot"].set(60)
+st["comment_rows"].set(True); st["slot"].set(60)
 grid = st["go"](target=xl.with_suffix(".csv"), open_after=False)
 assert any(r["kind"] == "comments" for r in grid["rows"]) and grid["slot_s"] == 60
-assert app.settings["timeline_slot"] == 60
-for v in st["days"].values():
+assert app.settings["timeline_slot"] == 60 and app.settings["report_layout"] == "overview"
+st["filters"]["Group"]["Group 2"].set(False)
+assert app._report_overview_choices(st, app._cd_project())["groups"] == ["Group 1"]
+for v in st["filters"]["Day"].values():
     v.set(False)
-assert st["go"](target=xl, open_after=False) is None and "Tick at least one day" in st["msg"].cget("text")
-win.destroy()
+assert st["go"](target=xl, open_after=False) is None and "Tick at least one day" in st["progress"].cget("text")
 ok("Excel and CSV; the days' sections; comment rows on request; a column of 1 min remembered; nothing ticked → nothing")
 print("\nALL TESTS PASSED")

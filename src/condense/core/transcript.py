@@ -705,10 +705,6 @@ class TranscriptDocument:
         segs = self.segments
         return [i for i in self.segments_near(ep["start"], ep["end"]) if eplib.segment_in(segs[i], ep)]
 
-    def segment_episode_types(self, index: int) -> List[str]:
-        seg = self.segments[index]
-        return [e["type"] for e in self.episodes if eplib.segment_in(seg, e)]
-
     def checked_fraction(self) -> float:
         """Share of speech (by duration) in segments marked as checked; cut parts do not count."""
         total = done = 0.0

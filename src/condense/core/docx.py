@@ -139,9 +139,6 @@ class Document:
         self.body.append(f'<w:p><w:pPr>{kn}<w:spacing w:before="{int(before * 20)}" w:after="{int(after * 20)}" '
                          f'w:line="240" w:lineRule="auto"/></w:pPr>{self._drawing(data, width_cm, width_cm * float(aspect))}</w:p>')
 
-    def page_break(self) -> None:
-        self.body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
-
     # ----- the file -----
     def save(self, path: Path) -> Path:
         path = Path(path)

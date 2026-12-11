@@ -2,8 +2,8 @@
 
 macOS and Windows: Tk's dialogs already are the system's own. Linux: Tk's are the old Motif-style ones (no sidebar,
 no drives), so Condense asks the desktop's file chooser instead — GTK through `zenity` (GNOME, Ubuntu, Mint …) or
-KDE's through `kdialog` — with external drives, bookmarks, recent places and search. If neither is installed, or the
-native dialog fails, Tk's dialog is used. CONDENSE_FILE_DIALOG=tk|zenity|kdialog chooses explicitly.
+KDE's through `kdialog` — with external drives, bookmarks, recent places and search; for opening files and folders
+and for saving (every export). If neither is installed, or the native dialog fails, Tk's dialog is used. CONDENSE_FILE_DIALOG=tk|zenity|kdialog chooses explicitly.
 """
 import os
 import shutil
@@ -55,10 +55,33 @@ def _start_dir(initialdir: Optional[str]) -> str:
     return str(Path.home())
 
 
+_ZENITY_MAJOR: List[int] = []
+
+
+def zenity_major() -> int:
+    """zenity's major version (4 asks before replacing a file by itself and dropped --confirm-overwrite; 3 needs it)."""
+    if not _ZENITY_MAJOR:
+        try:
+            out = subprocess.run(["zenity", "--version"], capture_output=True, text=True, timeout=10).stdout
+            _ZENITY_MAJOR.append(int((out.strip() or "3").split(".")[0]))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            _ZENITY_MAJOR.append(3)
+    return _ZENITY_MAJOR[0]
+
+
 def native_command(backend: str, kind: str, title: str, initialdir: Optional[str],
-                   filetypes: Sequence[Tuple[str, str]] = ()) -> List[str]:
-    """kind: 'files' (several), 'file' (one) or 'dir'."""
+                   filetypes: Sequence[Tuple[str, str]] = (), initialfile: str = "") -> List[str]:
+    """kind: 'files' (several), 'file' (one), 'dir', or 'save' (a file to write: asks before replacing one)."""
     start = _start_dir(initialdir)
+    if backend == "zenity" and kind == "save":
+        cmd = ["zenity", "--file-selection", "--save", f"--title={title}", "--modal",
+               f"--filename={start.rstrip('/')}/{initialfile}"]
+        if zenity_major() < 4:
+            cmd.append("--confirm-overwrite")
+        return cmd + [f"--file-filter={label} | {' '.join(pats)}" for label, pats in _patterns(filetypes)]
+    if backend == "kdialog" and kind == "save":
+        filters = "\n".join(f"{' '.join(pats)}|{label}" for label, pats in _patterns(filetypes)) or "*"
+        return ["kdialog", "--title", title, "--getsavefilename", str(Path(start) / initialfile), filters]
     if backend == "zenity":
         cmd = ["zenity", "--file-selection", f"--title={title}", "--modal", f"--filename={start.rstrip('/')}/"]
         if kind == "dir":
@@ -121,6 +144,22 @@ class FileDialogsMixin:
             if out is not None:
                 return out.strip().splitlines()[0] if out.strip() else ""
         return filedialog.askopenfilename(title=title, initialdir=_start_dir(initialdir), filetypes=filetypes) or ""
+
+    def _ask_save_file(self, title: str, initialdir: Optional[str], initialfile: str = "", defaultextension: str = "",
+                       filetypes=(), parent=None) -> str:
+        """Where to write a file (every export): the desktop's own chooser on Linux, as for opening files; Tk's (the
+        system's own) on macOS and Windows. The default extension is added when none is typed."""
+        backend = native_backend()
+        if backend != "tk":
+            out = self._run_native_dialog(native_command(backend, "save", title, initialdir, filetypes, initialfile))
+            if out is not None:
+                name = out.strip().splitlines()[0] if out.strip() else ""
+                if name and defaultextension and not Path(name).suffix:
+                    name += defaultextension
+                return name
+        return filedialog.asksaveasfilename(parent=parent or self, title=title, initialdir=_start_dir(initialdir),
+                                            initialfile=initialfile, defaultextension=defaultextension,
+                                            filetypes=list(filetypes) or [("All files", "*")]) or ""
 
     def _ask_directory(self, title: str, initialdir: Optional[str]) -> str:
         backend = native_backend()

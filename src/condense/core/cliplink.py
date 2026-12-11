@@ -83,10 +83,6 @@ def _moved(segs: List[Dict], f: Callable[[float], float]) -> List[Dict]:
     return segs
 
 
-def _shift(segs: List[Dict], dt: float) -> List[Dict]:
-    return _moved(segs, lambda t: t + dt)
-
-
 def codings_within(doc, a: float, b: float, resolved: Optional[List[Dict]] = None) -> List[Dict]:
     """Codings and comments that lie inside [a, b] (as resolved now: where their words are)."""
     pos = {r["id"]: r for r in (resolved if resolved is not None else cod.resolve(doc))}

@@ -18,9 +18,8 @@ import subprocess
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
-MAX_IMAGE_H_CM = 13.0
 PHOTO_TYPES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".webp", ".dng")
 
 
@@ -295,51 +294,21 @@ def when(p: Dict) -> str:
     return _hms(s) if e is None or e - s < 1 else f"{_hms(s)} – {_hms(e)}"
 
 
-def export(doc, target: Path, images_dir: Optional[Path] = None, title: str = "",
-           section_at: Optional[Callable[[float], str]] = None, progress: Optional[Callable[[float], None]] = None,
-           stop=None, code_names: Optional[Dict[str, str]] = None) -> Dict:
-    """A Word document with the placed pictures in time order (time, section, source, title, image, note), and with
-    images_dir the images themselves (full size, named by their time). Returns {"path", "pictures", "missing", "images"}."""
-    from condense.core import docx
-    pics = placed(doc)
-    d = docx.Document(title or f"Pictures — {doc.base_name}")
-    d.heading(title or f"Pictures — {doc.base_name}", 1)
-    d.paragraph([(f"{len(pics)} picture(s), in the order of the session.", {"color": "666666"})], after=10)
-    missing, written = [], []
-    if images_dir is not None:
-        images_dir.mkdir(parents=True, exist_ok=True)
-    for n, p in enumerate(pics, 1):
+def save_images(doc, folder: Path, stop=None) -> Dict:
+    """The placed pictures themselves, full size, in folder: numbered in time order and named by their time and title
+    (Report…, "each picture full size, in a folder beside it"). Returns {"images": [paths], "missing": n}."""
+    written: List[Path] = []
+    missing = 0
+    for n, p in enumerate(placed(doc), 1):
         if stop is not None and stop.is_set():
             raise InterruptedError("Cancelled.")
-        if progress:
-            progress((n - 1) / max(1, len(pics)))
         data = image_bytes(doc, p, fmt="jpeg")
-        sec = section_at(p["start"]) if section_at else ""
-        head = [(f"{n}. ", {"bold": True}), (p.get("title") or source_label(doc, p), {"bold": True}),
-                ("   " + " · ".join(x for x in (when(p), sec, source_label(doc, p)) if x), {"color": "777777", "size": 9})]
-        d.paragraph(head, before=10, after=3, keep_next=True)
-        if data:
-            w, h = image_size(data)
-            aspect = h / max(1, w)
-            d.picture(data, aspect, width_cm=min(docx.TEXT_W_CM, MAX_IMAGE_H_CM / aspect), after=3,
-                      keep_next=bool(p.get("note")))  # (a portrait photo: no higher than about half a page)
-            if images_dir is not None:
-                stem = f"{n:03d} {when(p).replace(':', '-').replace(' ', '')}"
-                name = f"{stem} {p.get('title') or ''}".strip()
-                safe = "".join(c for c in name if c not in '\\/:*?"<>|')[:80]
-                out = images_dir / f"{safe}.jpg"
-                full = data if p.get("kind") == "frame" else (image_bytes(doc, p, fmt="jpeg") or data)
-                out.write_bytes(full)
-                written.append(out)
-        else:
-            missing.append(p)
-            d.paragraph([("(no image: the video or photo was not found)", {"color": "b91c1c"})], after=3)
-        codes = [(code_names or {}).get(c["code"], c["code"]) for c in codes_of(doc, p["id"])]
-        if codes:
-            d.paragraph([("Codes: ", {"color": "777777", "size": 9}), (", ".join(codes), {"size": 9})], after=3)
-        if p.get("note"):
-            d.paragraph([(p["note"], None)], after=6)
-    path = d.save(Path(target))
-    if progress:
-        progress(1.0)
-    return {"path": path, "pictures": len(pics), "missing": len(missing), "images": written}
+        if not data:
+            missing += 1
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        name = f"{n:03d} {when(p).replace(':', '-').replace(' ', '')} {p.get('title') or ''}".strip()
+        out = folder / ("".join(c for c in name if c not in '\\/:*?"<>|')[:80] + ".jpg")
+        out.write_bytes(data)
+        written.append(out)
+    return {"images": written, "missing": missing}
