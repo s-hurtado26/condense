@@ -1096,10 +1096,15 @@ def main():
     w_c2.destroy()
     ok("the comment window is a window of its own (not transient) and opens where the last one was")
     assert cod.COMMENT in app._cdt_lane_codes(app._cd["resolved"])
-    w_x, xst = app._commentary_dialog()
-    xst["minutes"].set("1")
+    xst = app._report_dialog()                                  # Report…, in blocks of a few minutes
+    w_x = xst["win"]
+    xst["layout"].set("blocks")
+    xst["minutes"].set("1"); xst["frames"].set(1)
+    for k_, v_ in xst["include"].items():
+        v_.set(k_ in ("comment", "memo"))
     pump(app, 0.3)
-    shot(app, "commentary", w_x)
+    assert xst["layout_options"]["blocks"].winfo_ismapped() and not xst["layout_options"]["overview"].winfo_ismapped()
+    shot(app, "report-blocks", w_x)
     out_x = WORK / "commentary.xlsx"
     res_x = xst["go"](target=out_x, wait=True, open_after=False)
     assert out_x.exists() and res_x["rows"] >= 2 and res_x["frames"] >= 1, res_x
@@ -1143,18 +1148,25 @@ def main():
         app._cdt_zoom("whole")
         pump(app, 0.3)
         ok(f"the timeline shows the sections ({', '.join(names)}); Section zooms to one; the overview strip above")
-    w_tx, txst = app._timeline_export_dialog()
+    txst = app._report_dialog()                                 # Report…, the overview
+    w_tx = txst["win"]
+    txst["layout"].set("overview")
     pump(app, 0.3)
-    shot(app, "timeline-export", w_tx)
+    assert txst["layout_options"]["overview"].winfo_ismapped() and not txst["layout_options"]["blocks"].winfo_ismapped()
+    shot(app, "report-overview", w_tx)
     tx_out = WORK / "timeline.xlsx"
     grid_tx = txst["go"](target=tx_out, open_after=False)
     assert tx_out.exists() and any(r["kind"] == "day" for r in grid_tx["rows"])
     w_tx.destroy()
     ok(f"the timeline overview: {sum(1 for r in grid_tx['rows'] if r['kind'] == 'day')} day(s), {grid_tx['slots']} columns, in Excel")
     # the comment report: each comment as an entry of a Word document, with frames; a spreadsheet beside it
-    w_cr, crst = app._comment_report_dialog()
-    crst["include"]["memo"].set(True)
+    crst = app._report_dialog()                                 # Report…, one entry each (Word)
+    w_cr = crst["win"]
+    crst["layout"].set("entries"); crst["sheet"].set(True); crst["frames"].set(2)
+    for k_, v_ in crst["include"].items():
+        v_.set(k_ in ("comment", "memo"))
     pump(app, 0.4)
+    assert not any(f.winfo_ismapped() for f in crst["layout_options"].values())
     shot(app, "comment-report", w_cr)
     out_cr = WORK / "comments.docx"
     res_cr = crst["go"](target=out_cr, wait=True, open_after=False)

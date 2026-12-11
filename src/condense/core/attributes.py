@@ -56,10 +56,6 @@ def clean_value(value) -> str:
     return " ".join(str(value or "").split())
 
 
-def values_of(doc) -> Dict[str, str]:
-    return {k: v for k, v in (doc.data.get("attributes") or {}).items() if v not in (None, "")}
-
-
 def set_value(doc, name: str, value: str) -> bool:
     """Set (or with an empty value: remove) one attribute of a transcript. Returns True if it changed."""
     attrs = dict(doc.data.get("attributes") or {})

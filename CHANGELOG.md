@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.42.0 — 2026-12-11
+
+The first step of the cleanup: one way to do each thing, and less code that nothing uses.
+
+- **Every export asks where to save with the same window as adding videos.** On Linux, saving a report, a picture or
+  the overview opened Tk's old file window, while adding videos already used the desktop's own (GNOME's or KDE's,
+  with your drives, bookmarks and recent places). Saving now uses it too, and asks before replacing a file. On macOS
+  and Windows nothing changes: the system's own window, as before.
+- **The overview of days, sections and episodes is now a layout of *Report…* like the others,** with its options
+  under it: how long a column is, the kinds of episode, a row of comment counts. Its days and groups are the ones
+  ticked in the transcript boxes above. It used to open a second, older window.
+- **In blocks of a few minutes** has its options back under it in *Report…*: how many minutes a block is, and a
+  sheet per transcript when there are several.
+- ***Report…* can also save the pictures full size,** in a folder beside the Word file (with pictures ticked), as the
+  old pictures export did.
+- **Removed:** the three old windows *Report…* replaced in 0.38 (the comment report, commentary over time, the
+  pictures export; none could be opened from the menus any more), ten functions nothing called, and three settings
+  only those windows used: about 290 lines fewer, with the new options in.
+
 ## 0.41.4 — 2026-12-04
 
 - **Sync by hand: *Listen* plays from the exact moment.** It played with ffplay's own seek, which jumps to the

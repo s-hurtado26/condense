@@ -15,7 +15,6 @@ import os
 import subprocess
 import tempfile
 import threading
-import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
@@ -213,12 +212,3 @@ class WhisperWorker:
     def describe(self) -> str:
         """'Whisper large-v3 loaded' while the worker holds a model, else ''."""
         return f"Whisper {self.model} loaded" if self.alive and self.model else ""
-
-
-def wait_until(pred: Callable[[], bool], timeout: float) -> bool:
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if pred():
-            return True
-        time.sleep(0.05)
-    return pred()
