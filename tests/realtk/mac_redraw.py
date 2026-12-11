@@ -198,6 +198,75 @@ def main():
         ms(app, lambda: (app.geometry("1499x950"), app.update_idletasks(), app.tk.call(pt._w, "sync"),
                          app.geometry("1500x950")), 1))
 
+    print("\nThe window 1 px narrower, Edit mode, from the middle with a segment open — areas hidden one at a time",
+          flush=True)
+    app._set_tx_mode("edit")
+    pump(app, 0.3)
+
+    def narrower():
+        return ms(app, lambda: (app.geometry("1499x950"), app.update_idletasks(), app.update(),
+                                app.geometry("1500x950")), 1) / 2
+
+    def profiled(label, fn, top=22):
+        import cProfile
+        import io
+        import pstats
+        prof = cProfile.Profile()
+        prof.enable()
+        fn()
+        app.update_idletasks()
+        app.update()
+        prof.disable()
+        out = io.StringIO()
+        st = pstats.Stats(prof, stream=out)
+        st.sort_stats("tottime").print_stats("condense", top)
+        st.sort_stats("ncalls").print_stats("condense", 12)
+        print(f"  [profile: {label}]", flush=True)
+        print("\n".join("      " + ln[:170] for ln in out.getvalue().splitlines()
+                        if ln.strip() and not ln.strip().startswith(("Ordered", "List reduced"))), flush=True)
+
+    row("as it is", narrower())
+    profiled("the window 1 px narrower, Edit mode", lambda: (app.geometry("1499x950"), app.update_idletasks(), app.update(),
+                                                            app.geometry("1500x950")))
+    hides = []
+    vf = app.video_frame if app.__dict__.get("_video_panel_shown") else None
+    if vf is not None:
+        hides.append(("the video column", lambda: app.tx_paned.paneconfigure(vf, hide=True),
+                      lambda: app.tx_paned.paneconfigure(vf, hide=False)))
+    hides.append(("the segment editor", lambda: app.tx_edit_panel.grid_remove(), lambda: app.tx_edit_panel.grid()))
+    if app.tl_frame.winfo_manager() == "panedwindow":
+        hides.append(("the timeline", lambda: app.right_area.paneconfigure(app.tl_frame, hide=True),
+                      lambda: app.right_area.paneconfigure(app.tl_frame, hide=False)))
+    hides.append(("the side panel", lambda: app.paned.paneconfigure(app.side_left, hide=True),
+                  lambda: app.paned.paneconfigure(app.side_left, hide=False)))
+    for label, hide, unhide in hides:
+        try:
+            hide()
+            pump(app, 0.5)
+            row(f"without {label}", narrower())
+            unhide()
+            pump(app, 0.5)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  ({label}: {exc})", flush=True)
+    try:
+        for _label, hide, _u in hides:
+            hide()
+        pump(app, 0.5)
+        row("without all of them", narrower())
+        for _label, _h, unhide in hides:
+            unhide()
+        pump(app, 0.5)
+    except Exception as exc:  # noqa: BLE001
+        print(f"  (all: {exc})", flush=True)
+    if vf is not None:
+        app.tx_paned.paneconfigure(vf, hide=True)
+        pump(app, 0.5)
+        row("Edit → Code, without the video column", ms(app, lambda: app._set_tx_mode("code"), 1))
+        row("Code → Edit, without the video column", ms(app, lambda: app._set_tx_mode("edit"), 1))
+        app.tx_paned.paneconfigure(vf, hide=False)
+        pump(app, 0.5)
+    profiled("Code → Edit from the middle", lambda: (app._set_tx_mode("code"), app.update(), app._set_tx_mode("edit")))
+
     print("\nThe parts of a switch, by hand (Code mode shown)", flush=True)
     app._set_tx_mode("code")
     pump(app, 0.3)
