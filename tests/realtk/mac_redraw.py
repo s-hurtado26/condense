@@ -1,0 +1,193 @@
+"""Why large redraws are slow on the Mac: Edit ↔ Code takes 2–2.6 s there (0.2–0.3 s on Linux), scrolling the coded
+text 9× longer than with Show ▾ all off. Each part is turned off on its own, to find which one costs the time.
+
+Prints a table (also to $GITHUB_STEP_SUMMARY). Informational: nothing is asserted.
+
+    PYTHONPATH=src:tests/realtk python tests/realtk/mac_redraw.py      (Linux: xvfb-run)
+"""
+import os
+import platform
+import statistics
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WORK = Path(os.environ.get("CONDENSE_WORK") or tempfile.mkdtemp(prefix="mac_redraw_"))
+os.environ["CONDENSE_WORK"] = str(WORK)
+os.environ.setdefault("HOME", str(WORK / "home"))
+Path(os.environ["HOME"]).mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(HERE))
+
+ROWS = []
+
+
+def pump(app, seconds=0.0):
+    end = time.perf_counter() + seconds
+    app.update()
+    while time.perf_counter() < end:
+        app.update()
+        time.sleep(0.01)
+
+
+def ms(app, fn, repeat=3):
+    """Median ms of fn() and the redraw after it."""
+    got = []
+    for _ in range(repeat):
+        pump(app, 0.05)
+        t = time.perf_counter()
+        fn()
+        app.update_idletasks()
+        app.update()
+        got.append((time.perf_counter() - t) * 1000)
+    return statistics.median(got)
+
+
+def row(label, value):
+    ROWS.append((label, value))
+    print(f"  {label:<72} {value:8.1f} ms", flush=True)
+
+
+def main():
+    import perf_long as pl
+    from condense.core import coding as cod
+    from condense.core import project as proj
+    from condense.gui.app import CondenseApp
+    import random
+
+    study = WORK / "Study"
+    folder = study / "Day 1" / "Group 1" / "Session Recordings" / "G1D1_session"
+    folder.mkdir(parents=True)
+    proj.create_project(study)
+    proj.update_project(study, levels=["Day", "Group"])
+    doc = pl.make_session(folder)
+    cbk = cod.Codebook.for_project(study)
+    codes = [cbk.add(n) for n in ("Making", "Materials", "Help", "Ideas", "Rules", "Feelings", "Play", "Tools")]
+    cbk.save()
+    words = [(si, wi, w) for si, s in enumerate(doc.segments) for wi, w in enumerate(s["words"])]
+    random.seed(3)
+    for _ in range(500):
+        i = random.randrange(0, len(words) - 12)
+        a, b = words[i][2], words[i + random.randint(2, 10)][2]
+        cod.add_coding(doc, random.choice(codes), a["start"], b["end"], a["wid"], b["wid"])
+    doc.save()
+
+    app = CondenseApp()
+    app.geometry("1500x950+20+20")
+    pump(app, 1.0)
+    app._open_at(doc.path)
+    pump(app, 1.0)
+    app.notebook.select(app.tab_preview)
+    app._set_tx_mode("code")
+    pump(app, 1.0)
+    app._set_tx_mode("edit")
+    pump(app, 0.5)
+    ct, pt = app.cd_text, app.preview_text
+    show = app.var_cd_show
+
+    def set_show(**kw):
+        for kind, on in kw.items():
+            show[kind].set(on)
+            app._cd_show_changed(kind)
+
+    def wheel(txt, n=20):
+        txt.yview_moveto(0.4)
+        app.update()
+        t = time.perf_counter()
+        for _ in range(n):
+            txt.yview_scroll(3, "units")
+            app.update()
+        return (time.perf_counter() - t) * 1000 / n
+
+    def switch_pair():
+        return ms(app, lambda: app._set_tx_mode("code")), ms(app, lambda: app._set_tx_mode("edit"))
+
+    tk_ver = f"{app.tk.call('info', 'patchlevel')} {app.tk.call('tk', 'windowingsystem')}"
+    print(f"Tk {tk_ver}; {len(doc.segments)} segments, {ct.count('1.0', 'end', 'lines')[0]} lines in Code mode", flush=True)
+
+    print("\nEdit ↔ Code", flush=True)
+    a, b = switch_pair()
+    row("Edit → Code, as it is", a)
+    row("Code → Edit, as it is", b)
+    for label, kw in (("codes off (no underline)", {"codes": False}), ("episodes off (no tints)", {"episodes": False}),
+                      ("comments off", {"comments": False}),
+                      ("all off", {"codes": False, "episodes": False, "comments": False})):
+        set_show(**kw)
+        a, b = switch_pair()
+        row(f"Edit → Code, {label}", a)
+        row(f"Code → Edit, {label}", b)
+        set_show(codes=True, episodes=True, comments=True)
+
+    print("\nThe parts of a switch, by hand (Code mode shown)", flush=True)
+    app._set_tx_mode("code")
+    pump(app, 0.3)
+    paned = app.tx_paned
+    row("cd_text unmapped and mapped again (pack_forget / pack)",
+        ms(app, lambda: (ct.pack_forget(), app.update_idletasks(), ct.pack(side="left", fill="both", expand=True))))
+    w0 = ct.winfo_width()
+    row("cd_text 1 px narrower (its frame's width)", ms(app, lambda: paned.paneconfigure(app.cd_body, width=w0 - 1), 1))
+    row("cd_text 1 px wider again", ms(app, lambda: paned.paneconfigure(app.cd_body, width=w0), 1))
+    row("cd_text.sync() after a width change (all lines measured)",
+        ms(app, lambda: (paned.paneconfigure(app.cd_body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
+    paned.paneconfigure(app.cd_body, width=w0)
+    pump(app, 0.3)
+    for label, kw in (("episodes off", {"episodes": False}), ("codes off", {"codes": False})):
+        set_show(**kw)
+        row(f"cd_text 1 px narrower and sync(), {label}",
+            ms(app, lambda: (paned.paneconfigure(app.cd_body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
+        paned.paneconfigure(app.cd_body, width=w0)
+        set_show(codes=True, episodes=True, comments=True)
+        pump(app, 0.3)
+    try:
+        for k in range(8):
+            ct.tag_config(f"EPB{k}", lmargincolor="", rmargincolor="")
+        row("cd_text 1 px narrower and sync(), episodes tinted but no margin colours",
+            ms(app, lambda: (paned.paneconfigure(app.cd_body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
+        paned.paneconfigure(app.cd_body, width=w0)
+        for k, tint in enumerate(app._cd_ep_tints):
+            ct.tag_config(f"EPB{k}", lmargincolor=tint, rmargincolor=tint)
+    except Exception as exc:  # noqa: BLE001
+        print(f"  (margin colours: {exc})", flush=True)
+
+    print("\nScrolling, ms per wheel step", flush=True)
+    row("Code mode, as it is", wheel(ct))
+    for label, kw in (("codes off (no underline)", {"codes": False}), ("episodes off (no tints)", {"episodes": False}),
+                      ("comments off", {"comments": False}), ("all off", {"codes": False, "episodes": False, "comments": False})):
+        set_show(**kw)
+        row(f"Code mode, {label}", wheel(ct))
+        set_show(codes=True, episodes=True, comments=True)
+    for k in range(8):
+        ct.tag_config(f"EPB{k}", lmargincolor="", rmargincolor="")
+    row("Code mode, episodes tinted but no margin colours", wheel(ct))
+    for k, tint in enumerate(app._cd_ep_tints):
+        ct.tag_config(f"EPB{k}", lmargincolor=tint, rmargincolor=tint)
+    ysc = ct.cget("yscrollcommand")
+    ct.configure(yscrollcommand="")
+    row("Code mode, without the margin redrawn on each step", wheel(ct))
+    ct.configure(yscrollcommand=ysc)
+    app._set_tx_mode("edit")
+    pump(app, 0.3)
+    row("Edit mode, as it is", wheel(pt))
+
+    print("\nThe window 1 px wider", flush=True)
+    for mode in ("edit", "code"):
+        app._set_tx_mode(mode)
+        pump(app, 0.3)
+        row(f"in {mode.capitalize()} mode", ms(app, lambda: app.geometry(f"{1500 + (int(time.time() * 10) % 2) + 1}x950"), 3))
+    app.destroy()
+
+    lines = [f"### Mac redraw — {platform.system()} {platform.machine()}, Tk {tk_ver}", "", "| | ms |", "|---|---:|"]
+    lines += [f"| {label} | {value:.1f} |" for label, value in ROWS]
+    table = "\n".join(lines)
+    print("\n" + table, flush=True)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write(table + "\n\n")
+    print("MAC REDRAW DONE", flush=True)
+
+
+if __name__ == "__main__":
+    import faulthandler
+    faulthandler.dump_traceback_later(int(os.environ.get("CONDENSE_PERF_TIMEOUT", "420")), exit=True)
+    main()
