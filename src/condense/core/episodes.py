@@ -4,6 +4,8 @@ phase (Dioramas, Risks intro …). Unlike cuts they remove nothing; they label t
 import uuid
 from typing import Dict, List, Optional, Sequence
 
+from condense.core.util import parse_time  # noqa: F401  (one parser for every time typed in; eplib.parse_time)
+
 DEFAULT_TYPES = ["Interview", "Phase"]
 PALETTE = ["#38bdf8", "#a3e635", "#f472b6", "#fbbf24", "#c084fc", "#2dd4bf", "#fb7185", "#94a3b8"]
 
@@ -49,18 +51,3 @@ def describe(ep: Dict, short_ts) -> str:
     return f"{ep['type']} {ep.get('label') or ''}".strip() + f"  {approx}{short_ts(ep['start'])[:-2]} – {short_ts(ep['end'])[:-2]}"
 
 
-def parse_time(text: str) -> Optional[float]:
-    """'3:47:37', '47:37', '227.5', '3:47:37.250' -> seconds."""
-    text = str(text).strip().replace(",", ".")
-    if not text:
-        return None
-    try:
-        parts = [float(p) for p in text.split(":")]
-    except ValueError:
-        return None
-    if len(parts) > 3 or any(p < 0 for p in parts):
-        return None
-    secs = 0.0
-    for p in parts:
-        secs = secs * 60 + p
-    return secs

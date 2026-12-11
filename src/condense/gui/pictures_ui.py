@@ -6,6 +6,7 @@ from typing import Sequence
 
 from condense.core import pictures as piclib
 from condense.gui._common import *  # noqa: F401,F403
+from condense.core.log import logged
 
 PHOTO_FILETYPES = [("Photos", " ".join(f"*{e} *{e.upper()}" for e in piclib.PHOTO_TYPES)), ("All Files", "*.*")]
 THUMB_H = 30
@@ -325,12 +326,10 @@ class PicturesMixin:
     def _after_picture_codes(self):
         """A picture's codes changed: the Code mode's list and text, the codebook's counts, the timeline."""
         doc = self.active_doc
-        try:
+        with logged("Showing the picture's codes in Code mode"):
             if self._cd_visible():
                 self._cd_render(doc)
             self._cd_fill_codebook()
-        except Exception:  # noqa: BLE001
-            pass
         self._timeline_redraw()
 
     def _section_name_at(self, t: float) -> str:
@@ -363,39 +362,31 @@ class PicturesMixin:
         self._pic_thumb_busy = True
         doc = self.active_doc
         jobs = list(want.items())
-        q = self.__dict__.setdefault("_pic_thumb_q", queue.Queue())
 
         def work():
-            for pid, (sig, p) in jobs:
-                q.put((pid, sig, piclib.image_bytes(doc, p, max_h=THUMB_H, max_w=THUMB_H * 2, fmt="ppm") if doc else None))
-            q.put(None)
-        threading.Thread(target=work, daemon=True).start()
-        self.after(120, self._pic_thumb_poll)
+            return [(pid, sig, piclib.image_bytes(doc, p, max_h=THUMB_H, max_w=THUMB_H * 2, fmt="ppm") if doc else None)
+                    for pid, (sig, p) in jobs]
 
-    def _pic_thumb_poll(self):
-        q = self.__dict__.get("_pic_thumb_q")
-        done = False
-        try:
-            while True:
-                item = q.get_nowait()
-                if item is None:
-                    done = True
-                    break
-                pid, sig, data = item
+        def done(got):
+            for pid, sig, data in got:
                 self.__dict__.get("_pic_thumb_want", {}).pop(pid, None)
                 img = None
                 if data:
                     try:
                         img = tk.PhotoImage(data=data, format="ppm")
-                    except Exception:  # noqa: BLE001
+                    except tk.TclError:  # (not a picture Tk can read: drawn without its thumbnail)
                         img = None
                 self._pic_thumbs[pid] = (sig, img if img is not None else False)
-        except queue.Empty:
-            pass
-        if done:
+            finished()
+
+        def finished(exc=None):
+            if exc is not None:
+                self._append_log(f"The pictures' thumbnails: {exc}", "WARN")
+                for pid, _ in jobs:  # (not asked again and again: drawn without thumbnails)
+                    self.__dict__.get("_pic_thumb_want", {}).pop(pid, None)
             self._pic_thumb_busy = False
             self._timeline_redraw()
             if self.__dict__.get("_pic_thumb_want"):
                 self._pic_thumb_work()
-        else:
-            self.after(120, self._pic_thumb_poll)
+
+        self._background(work, done, finished, "The pictures' thumbnails")

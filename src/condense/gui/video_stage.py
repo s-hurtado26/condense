@@ -1026,36 +1026,28 @@ class VideoStageMixin:
             scr.ref.name.configure(text=self._fit(path.name if path else "", scr.ref.width - 30))
         w = scr.ref.width
         h = w * 9 // 16
-        q = self.__dict__.setdefault("_ref_q", queue.Queue())
-
         def load():
-            try:
-                data = piclib.image_bytes(doc, p, w, h, fmt="ppm") if kind == "pid" else piclib._photo_bytes(path, w, h, "ppm")
-            except Exception:  # noqa: BLE001
-                data = None
-            q.put((scr, key, data))
+            return piclib.image_bytes(doc, p, w, h, fmt="ppm") if kind == "pid" else piclib._photo_bytes(path, w, h, "ppm")
 
-        threading.Thread(target=load, daemon=True).start()
+        self._background(load, lambda data: self._reference_show(scr, key, data),
+                         lambda exc: self._reference_show(scr, key, None), "The reference picture")
         return key
 
+    def _reference_show(self, scr, key, data: Optional[bytes]):
+        if scr.ref is None or key != scr.ref_key or getattr(scr.ref, "img", None) is None:
+            return  # (another picture was chosen meanwhile, or the column was rebuilt)
+        if not data:
+            scr.ref.img.configure(image="", text="The picture could not be read")
+            return
+        try:
+            img = tk.PhotoImage(data=data, format="ppm")
+        except tk.TclError:
+            scr.ref.img.configure(image="", text="The picture could not be read")
+            return
+        scr.ref_img = img
+        scr.ref.img.configure(image=img, text="")
+
     def _reference_pump(self):
-        q = self.__dict__.get("_ref_q")
-        while q is not None:
-            try:
-                scr, key, data = q.get_nowait()
-            except queue.Empty:
-                break
-            if scr.ref is None or key != scr.ref_key or getattr(scr.ref, "img", None) is None:
-                continue
-            if not data:
-                scr.ref.img.configure(image="", text="The picture could not be read")
-                continue
-            try:
-                img = tk.PhotoImage(data=data, format="ppm")
-            except Exception:  # noqa: BLE001
-                continue
-            scr.ref_img = img
-            scr.ref.img.configure(image=img, text="")
         scr = self._video_screen()
         if scr is not None and scr.ref is not None and self._reference().get("follow") \
                 and time.monotonic() - scr.ref_checked > REF_EVERY_S:

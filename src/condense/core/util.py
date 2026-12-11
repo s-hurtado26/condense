@@ -125,6 +125,31 @@ def tool_version(binary: str, flag: str = "-version") -> Optional[str]:
 # ---------------------------------------------------------------------------------------------
 
 
+def parse_time(text: str) -> Optional[float]:
+    """'3:47:37', '47:37', '227.5', '3:47:37.250', '1:23,5' -> seconds; None if it isn't a time."""
+    text = str(text if text is not None else "").strip().replace(",", ".")
+    if not text:
+        return None
+    try:
+        parts = [float(p) for p in text.split(":")]
+    except ValueError:
+        return None
+    if len(parts) > 3 or any(p < 0 for p in parts):
+        return None
+    secs = 0.0
+    for p in parts:
+        secs = secs * 60 + p
+    return secs
+
+
+def precise_ts(seconds: float) -> str:
+    """H:MM:SS.ss — to the hundredth (syncing by hand steps by a frame)."""
+    hundredths = int(round(max(0.0, float(seconds)) * 100))  # (rounded first: 59.999 is 0:01:00.00, not 0:00:60.00)
+    h, rem = divmod(hundredths, 360000)
+    m, rem = divmod(rem, 6000)
+    return f"{h}:{m:02d}:{rem // 100:02d}.{rem % 100:02d}"
+
+
 def short_ts(seconds: float) -> str:
     """H:MM:SS.s for display (exports keep full millisecond timestamps)."""
     tenths = int(round(max(0.0, float(seconds)) * 10))

@@ -6,6 +6,7 @@ import threading
 from condense.core import project as proj
 from condense.core.util import is_within
 from condense.gui._common import *  # noqa: F401,F403
+from condense.core.log import logged
 
 INTRO = ("A project is the folder of one study: the transcripts in it and in its subfolders belong to it. Condense keeps "
          "the project's speaker list there, so the same people have the same number keys and colours in every session.")
@@ -341,12 +342,10 @@ class ProjectMixin:
             for p in proj.transcripts_under(folder, skip=proj.project_settings(folder)["skip"]):
                 if scope != ALL and proj.group_key(folder, p) != scope:
                     continue
-                try:
+                with logged(f"Reading the speakers of {p.name}"):
                     for n in TranscriptDocument.load(p).roster():
                         if not n.startswith(proj.GENERIC_SPEAKER):
                             add(n)
-                except Exception:
-                    pass
 
         def save():
             for scope in st["changed"]:
