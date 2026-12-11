@@ -153,6 +153,45 @@ def main():
     row("Code → Edit from the middle", ms(app, lambda: app._set_tx_mode("edit"), 1))
     row("Edit → Code from the middle, again", ms(app, lambda: app._set_tx_mode("code"), 1))
     row("Code → Edit from the middle, again", ms(app, lambda: app._set_tx_mode("edit"), 1))
+    print("\nEach text measured again on its own (its padding changed, then sync: every line)", flush=True)
+
+    def remeasure(txt):
+        def go():
+            px = int(txt.cget("padx"))
+            txt.configure(padx=px + 1)
+            app.tk.call(txt._w, "sync")
+            txt.configure(padx=px)
+            app.tk.call(txt._w, "sync")
+        return ms(app, go, 1) / 2
+
+    app._set_tx_mode("code")
+    pump(app, 0.3)
+    row("Code mode's text: every line measured", remeasure(ct))
+    app._set_tx_mode("edit")
+    pump(app, 0.3)
+    row("Edit mode's text: every line measured", remeasure(pt))
+    counts = {tg: len(pt.tag_ranges(tg)) // 2 for tg in pt.tag_names() if pt.tag_ranges(tg)}
+    print("  (Edit's tags, ranges: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])[:14])
+          + ")", flush=True)
+    counts = {tg: len(ct.tag_ranges(tg)) // 2 for tg in ct.tag_names() if ct.tag_ranges(tg)}
+    print("  (Code's tags, ranges: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])[:14])
+          + ")", flush=True)
+    print(f"  (characters: Edit {len(pt.get('1.0', 'end'))}, Code {len(ct.get('1.0', 'end'))}; "
+          f"Edit's lines: {pt.count('1.0', 'end', 'lines')[0]}, display lines {pt.count('1.0', 'end', 'displaylines')[0]}; "
+          f"Code's: {ct.count('1.0', 'end', 'lines')[0]}, {ct.count('1.0', 'end', 'displaylines')[0]})", flush=True)
+    print(f"  (widths: Edit's text {pt.winfo_width()} px, Code's {ct.winfo_width()} px)", flush=True)
+    for group in (("HIGH", "MED", "LOW", "POOR"), ("SEG_HDR",), tuple(t for t in pt.tag_names() if t.startswith("SPK")),
+                  tuple(t for t in pt.tag_names() if t.startswith("EPC"))):
+        saved = {tg: pt.tag_ranges(tg) for tg in group}
+        for tg in group:
+            pt.tag_remove(tg, "1.0", "end")
+        row(f"Edit mode's text, without {'/'.join(group)[:40] or 'nothing'}", remeasure(pt))
+        for tg, rngs in saved.items():
+            for k in range(0, len(rngs), 2):
+                pt.tag_add(tg, rngs[k], rngs[k + 1])
+    f_t = app.f["transcript"]
+    print(f"  (fonts: transcript {app.tk.call('font', 'actual', f_t)}; small {app.tk.call('font', 'actual', app.f['small'])})",
+          flush=True)
     print(f"  (Edit mode's text: {len(pt.tag_names())} tags, {pt.count('1.0', 'end', 'lines')[0]} lines; "
           f"Code mode's: {len(ct.tag_names())} tags)", flush=True)
     row("Edit mode's text: sync() after the window 1 px narrower",
