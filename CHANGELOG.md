@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.44.0 — 2026-12-11
+
+The cleanup, step three: background work and errors.
+
+- **On Linux, paging down in Code mode could make the app hang** and keep a CPU core busy. The margin with the
+  coding lines changed its width to fit what was on screen, and that rewrapped the text beside it. A rewrap could
+  call for the old width again, so the two kept switching for ever. The margin now only widens while the same
+  transcript and *Show ▾* choices are shown. Found by the 5-hour timing test, which never finished on Linux.
+- **One failing background message no longer stops all the others.** If handling one message from background work
+  raised an error, Condense stopped listening to the rest until a restart: pipeline progress, finished exports and
+  test results never arrived. Each message is now handled on its own, and an error is logged with where it happened.
+- **Errors in background work are shown, not lost.** Work done in the background now goes through one helper. It
+  hands the result back to the window, or logs what failed on the Console tab. This covers the comment report, the
+  blocks report, the GPU test, counting the codes of the project, and the memory meter.
+- **Failures that don't stop the work are written down.** Before, a failed backup of a transcript or a failed TXT/SRT
+  of a linked clip went unnoticed. They now appear on the Console tab as warnings, and in the launcher's log file
+  with where they happened.
+- Tests now check that right-click and ▾ menus are all the same themed menu. On Linux, Tk's own popup looked like
+  another program's.
+
 ## 0.43.0 — 2026-12-11
 
 The cleanup, step two: one way to run ffmpeg.

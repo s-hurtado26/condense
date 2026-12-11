@@ -505,33 +505,25 @@ class CodingMixin:
         if self.__dict__.get("_cd_counts") is None:
             self._cd_counts = {}
         own = cod.counts(project, paths=[self.active_doc.path]) if self.active_doc is not None else {}
-        result = {}
+        cache_path = self._overview_cache(project).path
 
-        def work():
-            try:
-                result["counts"] = cod.counts(project, cache=proj.RowCache(self._overview_cache(project).path))
-            except Exception:
-                result["counts"] = None
-
-        def done():
-            if "counts" not in result:
-                self.after(150, done)
-                return
+        def done(counts):
             self._cd_counting = None
-            if result["counts"] is not None and self._cd_project() == project:
-                self._cd_counts = result["counts"]
+            if counts is not None and self._cd_project() == project:
+                self._cd_counts = counts
                 self._cd_fill_codebook()
-            return result["counts"]
+            return counts
+
+        def failed(exc):
+            self._cd_counting = None  # (the codebook keeps the numbers it has; the next change counts again)
+            self._append_log(f"Could not count the codings of the project: {exc}", "WARN")
+            return None
 
         if own:  # this transcript's numbers right away, the project's when counted
             for code, n in own.items():
                 self._cd_counts[code] = max(self._cd_counts.get(code, 0), n)
-        if wait:
-            work()
-            return done()
-        threading.Thread(target=work, daemon=True).start()
-        self.after(150, done)
-        return None
+        return self._background(lambda: cod.counts(project, cache=proj.RowCache(cache_path)), done, failed,
+                                "Counting the codings", wait=wait)
 
     def _cd_fill_codebook(self, recount: bool = False):
         cb = self._cd_codebook()
@@ -1082,6 +1074,14 @@ class CodingMixin:
         ep_cols, n_ep = packed(eps)
         codes_w = 4 + n_code * (STRIPE_W + STRIPE_GAP)
         width = codes_w + max(1, n_ep) * EP_LANE
+        # the margin only widens while the same view is shown: it sits beside the text, so a narrower margin rewraps
+        # the text, which changes what is on screen — and that could make it wider again, back and forth for ever
+        # (on Linux paging down in Code mode never returned). Another transcript or Show ▾ starts it afresh.
+        view = (self._cd.get("rendered_for"), tuple(self._cd_shown(k) for k in ("codes", "comments", "episodes")))
+        if self._cd.get("stripes_view") != view:
+            self._cd["stripes_view"], self._cd["stripes_w"] = view, 0
+        width = max(width, self._cd.get("stripes_w") or 0)
+        self._cd["stripes_w"] = width
         self._cd["stripe_hits"] = []
         for col, (y0, y1, r) in code_cols:
             x = 3 + col * (STRIPE_W + STRIPE_GAP) + STRIPE_W // 2

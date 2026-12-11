@@ -11,14 +11,12 @@ class GpuCheckMixin:
         self.lbl_status.config(text="Testing the GPU… (the first GPU use can take up to a minute)")
 
         def work():
-            try:
-                gpu = SystemProbe.detect_gpu()
-                info = SystemProbe.torch_info() if IS_MAC_PLATFORM else None  # Linux/Windows: already inside gpu
-            except Exception as exc:
-                gpu, info = {"gpu_name": "Unknown", "warning": f"The GPU test could not run: {exc}"}, None
-            self.msg_queue.put({"type": "gpu_test", "gpu": gpu, "torch": info})
+            gpu = SystemProbe.detect_gpu()
+            info = SystemProbe.torch_info() if IS_MAC_PLATFORM else None  # Linux/Windows: already inside gpu
+            return {"gpu": gpu, "torch": info}
 
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, self._on_gpu_test, lambda exc: self._on_gpu_test(
+            {"gpu": {"gpu_name": "Unknown", "warning": f"The GPU test could not run: {exc}"}, "torch": None}), "The GPU test")
 
     def _on_gpu_test(self, msg: Dict):
         self._gpu_test_running = False

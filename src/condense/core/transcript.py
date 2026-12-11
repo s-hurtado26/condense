@@ -21,6 +21,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from condense.core import cuts as cutlib
 from condense.core import episodes as eplib
 from condense.core.exports import RTFConfidenceWriter
+from condense.core.log import logged
 from condense.core.util import *  # noqa: F401,F403
 
 
@@ -137,10 +138,8 @@ class TranscriptDocument:
 
     def save(self, backup: bool = False) -> None:
         if backup:
-            try:
+            with logged(f"The backup of {self.base_name}"):  # (a failed backup must never block saving the work)
                 self._maybe_backup()
-            except Exception:
-                pass  # a failed backup must never block saving the work itself
         self.ensure_word_ids()
         self.data["updated"] = now_iso()
         tmp = self.path.with_name(self.path.name + ".tmp")

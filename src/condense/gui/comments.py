@@ -6,8 +6,6 @@ segments or the open one; on the timeline also a whole block ("Comment on this 5
 the timeline, ⌘K / Ctrl+Shift+K anywhere. Comments are codings with the COMMENT code (core/coding.py), so they follow
 the words through edits, have a lane on the timeline and are listed with the codings.
 """
-import queue
-import threading
 
 from condense.core import coding as cod
 from condense.core import commentary as cm
@@ -223,59 +221,28 @@ class CommentsMixin:
     def _commentary_export(self, sessions, target: Path, minutes: int, include, frames: bool, per_sheet: bool, attrs,
                            label=None, wait: bool = False, open_after: bool = True, done=None):
         """Write it in the background (frames take ffmpeg a moment each); the status line says how far it is."""
-        msgs: "queue.Queue" = queue.Queue()
         cb = self._cd_codebook()
-        out: Dict = {}
+        show = self._report_status(label)
 
         def work():
-            try:
-                out["res"] = cm.export(sessions, target, minutes, cb, include, frames, per_sheet, attrs,
-                                       progress=lambda m: msgs.put(("progress", m)))
-            except Exception as exc:  # e.g. the file is open in Excel (Windows locks it)
-                out["error"] = str(exc)
-            msgs.put(("done", None))
+            return cm.export(sessions, target, minutes, cb, include, frames, per_sheet, attrs,
+                             progress=show if wait else (lambda m: self._on_tk(show, m)))
 
-        def show(text):
-            self.lbl_status.config(text=text)
-            if label is not None:
-                try:
-                    label.config(text=text)
-                except Exception:
-                    pass
-
-        def finish():
-            if "error" in out:
-                show(f"Could not write the commentary: {out['error']}")
-            else:
-                res = out["res"]
-                show(f"Commentary: {res['rows']} rows from {res['sessions']} transcript(s)"
-                     + (f", {res['frames']} frames" if res.get("frames") else "") + f" → {Path(target).name}")
-                if open_after:
-                    self._open_externally(Path(target))
+        def finish(res):
+            show(f"Commentary: {res['rows']} rows from {res['sessions']} transcript(s)"
+                 + (f", {res['frames']} frames" if res.get("frames") else "") + f" → {Path(target).name}")
+            if open_after:
+                self._open_externally(Path(target))
             if done is not None:
-                done(out.get("res"))
-            return out.get("res")
+                done(res)
+            return res
 
-        def poll():
-            try:
-                while True:
-                    kind, m = msgs.get_nowait()
-                    if kind == "progress":
-                        show(m)
-                    else:
-                        return finish()
-            except queue.Empty:
-                pass
-            self.after(150, poll)
+        def failed(exc):  # e.g. the file is open in Excel (Windows locks it)
+            show(f"Could not write the commentary: {exc}")
+            if done is not None:
+                done(None)
             return None
 
-        if wait:
-            work()
-            while True:
-                kind, m = msgs.get()
-                if kind == "done":
-                    return finish()
-        show("Writing the commentary…")
-        threading.Thread(target=work, daemon=True).start()
-        self.after(150, poll)
-        return None
+        if not wait:
+            show("Writing the commentary…")
+        return self._background(work, finish, failed, "The commentary", wait=wait)
