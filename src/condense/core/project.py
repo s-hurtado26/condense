@@ -577,12 +577,9 @@ class DurationCache:
         return float(hit[2]) if hit and hit[0] == size and hit[1] == mtime else None
 
     def measure(self, p: Path) -> Optional[float]:
-        import subprocess
-        try:
-            out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(p)],
-                                 capture_output=True, text=True, timeout=60)
-            dur = float(out.stdout.strip())
-        except Exception:
+        from condense.media import ff
+        dur = ff.duration(p, timeout=60)
+        if dur is None:
             return None
         try:
             key, size, mtime = self._key(p)

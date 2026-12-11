@@ -75,3 +75,16 @@ def test_retired_settings_dropped(tmp_path, monkeypatch):
     monkeypatch.setattr(SettingsStore, "PATH", path)
     monkeypatch.setattr(SettingsStore, "_migrate", classmethod(lambda cls: None))
     assert SettingsStore.load() == {"commentary_minutes": 2}
+
+
+def test_one_way_to_run_ffmpeg():
+    """Every ffmpeg and ffprobe command is built by media/ff.py (the same flags everywhere, errors not lost)."""
+    by_hand = []
+    for path, mod in _modules():
+        if mod == "condense.media.ff":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.List) and node.elts and isinstance(node.elts[0], ast.Constant)
+                    and node.elts[0].value in ("ffmpeg", "ffprobe")):
+                by_hand.append(f"{mod}:{node.lineno}")
+    assert not by_hand, by_hand

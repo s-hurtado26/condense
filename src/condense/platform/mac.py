@@ -417,14 +417,10 @@ print(json.dumps(info))
         if codec in cls._encoder_cache:
             return cls._encoder_cache[codec]
         ok = False
-        if shutil.which("ffmpeg"):
-            try:
-                res = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
-                                      "color=c=black:s=256x256:d=0.2", "-frames:v", "3", "-c:v", codec, "-f", "null", "-"],
-                                     capture_output=True, text=True, timeout=30)
-                ok = res.returncode == 0
-            except Exception:
-                ok = False
+        from condense.media import ff
+        if ff.available():
+            ok = ff.run(ff.ffmpeg("-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.2", "-frames:v", "3", "-c:v", codec,
+                                  "-f", "null", "-"), timeout=30).ok
         cls._encoder_cache[codec] = ok
         return ok
 
@@ -493,18 +489,8 @@ print(json.dumps(info))
 
     @staticmethod
     def has_ffmpeg_videotoolbox() -> bool:
-        if not shutil.which("ffmpeg"):
-            return False
-        try:
-            res = subprocess.run(
-                ["ffmpeg", "-hide_banner", "-encoders"],
-                capture_output=True,
-                text=True,
-                timeout=4,
-            )
-            return "hevc_videotoolbox" in res.stdout or "h264_videotoolbox" in res.stdout
-        except Exception:
-            return False
+        from condense.media import ff
+        return ff.has_encoder("hevc_videotoolbox") or ff.has_encoder("h264_videotoolbox")
 
     @staticmethod
     def rf_to_videotoolbox_q(rf: float) -> int:

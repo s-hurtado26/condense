@@ -13,6 +13,7 @@ from typing import List, Optional, Tuple
 
 from condense.core.util import end_process, last_error_line, read_ppm_frame
 from condense.gui.widgets import IS_MAC
+from condense.media import ff
 
 Frame = Tuple[int, int, bytes]
 
@@ -20,9 +21,7 @@ Frame = Tuple[int, int, bytes]
 def ffmpeg_cmd(media: Path, vpos: float, size: Tuple[int, int], fps: Optional[int], duration: Optional[float] = None,
                sharp: bool = False) -> List[str]:
     """fps None: one frame. sharp: lanczos (the big picture); else bilinear (small tiles: cheaper)."""
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin"]
-    if IS_MAC:
-        cmd += ["-hwaccel", "videotoolbox"]
+    cmd = ff.ffmpeg(*(["-hwaccel", "videotoolbox"] if IS_MAC else []))
     cmd += ["-ss", f"{max(0.0, vpos):.3f}", "-i", str(media), "-an", "-sn"]
     if duration is not None and fps is not None:
         cmd += ["-t", f"{max(0.05, duration):.3f}"]

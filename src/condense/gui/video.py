@@ -220,19 +220,11 @@ class VideoMixin:
 
     def _video_ffmpeg(self, media: Path, pos: float, single: bool, duration: Optional[float] = None) -> List[str]:
         """pos: position in the video file (already mapped from transcript time). duration: stop after that long."""
-        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin"]
-        if IS_MAC:
-            cmd += ["-hwaccel", "videotoolbox"]
-        cmd += ["-ss", f"{max(0.0, pos):.3f}", "-i", str(media), "-an", "-sn"]
-        if duration is not None and not single:
-            cmd += ["-t", f"{max(0.05, duration):.3f}"]
+        from condense.gui.video_decoder import ffmpeg_cmd
         w, h = self._video_size()
         self._video_last_size = (w, h)
         # fitted to the screen, enlarged too; lanczos keeps text and faces sharp when making the picture smaller
-        scale = f"scale=w={w}:h={h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
-        vf = scale if single else f"fps={self._stream_fps},{scale}"
-        cmd += ["-vf", vf] + (["-frames:v", "1"] if single else []) + ["-f", "image2pipe", "-vcodec", "ppm", "-"]
-        return cmd
+        return ffmpeg_cmd(media, pos, (w, h), None if single else self._stream_fps, duration, sharp=True)
 
     def _video_start(self, pos: float):
         self._video_stop()
