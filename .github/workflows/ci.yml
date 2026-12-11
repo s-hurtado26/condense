@@ -53,6 +53,7 @@ jobs:
         env:
           PYTHONPATH: src${{ runner.os == 'Windows' && ';' || ':' }}tests/realtk
           PYTHONUTF8: "1"
+          CONDENSE_WORK: ${{ runner.temp }}/perf_long
         run: python tests/realtk/perf_long.py
 
       - name: Measure a 5-hour session in the real app (Linux, timings, informational)
@@ -60,6 +61,7 @@ jobs:
         continue-on-error: true
         env:
           PYTHONPATH: src:tests/realtk
+          CONDENSE_WORK: ${{ runner.temp }}/perf_long
         run: xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/perf_long.py
 
       - name: Time resizing, folding and menus in a big study (timings, informational)
@@ -91,6 +93,19 @@ jobs:
           export CONDENSE_WORK="${{ runner.temp }}/playback_timing" HOME="${{ runner.temp }}/timing_home"; mkdir -p "$HOME"
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/playback_timing.py
           else python tests/realtk/playback_timing.py; fi
+
+      - name: The refactor's baseline — start-up, redraws, and the timings above in one table (informational)
+        continue-on-error: true
+        shell: bash
+        env:
+          PYTHONPATH: src${{ runner.os == 'Windows' && ';' || ':' }}tests/realtk
+          PYTHONUTF8: "1"
+          PERF_JSON: ${{ runner.temp }}/perf_long/perf.json
+          PLAYBACK_JSON: ${{ runner.temp }}/playback_timing/playback.json
+        run: |
+          export CONDENSE_WORK="${{ runner.temp }}/baseline" HOME="${{ runner.temp }}/baseline_home"; mkdir -p "$HOME"
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/baseline.py
+          else python tests/realtk/baseline.py; fi
 
       - name: Screenshots of the video window (Linux, informational; kept as an artifact)
         if: runner.os == 'Linux'
