@@ -1,4 +1,6 @@
 """Task queue: adding, merging, details panel, running."""
+import traceback
+
 from condense.gui._common import *  # noqa: F401,F403
 from condense.gui.task_cards import TaskCards
 from condense.gui.trim_dialog import describe_trim
@@ -839,74 +841,85 @@ class QueueMixin:
             self._append_log("Stopping pipeline…", "WARN")
 
     def _poll_queue(self):
+        """The messages from background work, handled on the Tk thread. One that fails is logged and the rest go on:
+        an error used to end the polling for good (no more progress, no exports finishing) until a restart."""
         try:
             for _ in range(500):
-                msg = self.msg_queue.get_nowait()
-                mtype = msg.get("type")
-                if mtype == "log":
-                    self._append_log(msg["text"], msg.get("level", "INFO"))
-                elif mtype == "progress":
-                    self.progress_var.set(msg["percent"])
-                    self.lbl_status.config(text=msg["status"])
-                elif mtype in ("job_update", "job_info"):
-                    for j in self.jobs:
-                        if j["id"] == msg.get("job_id"):
-                            status_changed = "status" in msg and msg["status"] != j["status"]
-                            for k in ("status", "stage", "progress", "output_dir", "info", "kept"):
-                                if k in msg:
-                                    j[k] = msg[k]
-                            self._update_job_row(j)
-                            if status_changed or mtype == "job_info":
-                                self._save_queue()
-                                if self._selected_task() is j:
-                                    self._show_task_details(j)
-                elif mtype == "transcript_ready":
-                    names = []
-                    for j in self.jobs:
-                        if j["id"] in (msg.get("job_ids") or []):
-                            j["doc_path"] = msg["doc_path"]
-                            names.append(j["name"])
-                    self._save_queue()
-                    if self.active_doc is None:
-                        try:
-                            self._render_doc(TranscriptDocument.load(Path(msg["doc_path"])))
-                        except Exception as exc:
-                            self._append_log(f"Could not load transcript: {exc}", "ERROR")
-                    else:
-                        # Don't pull the editor away from what you're working on.
-                        self._append_log(f"✓ Transcript ready: {', '.join(names) or Path(msg['doc_path']).name} — double-click it in the queue to open.", "SUCCESS")
-                elif mtype in ("rerun_progress", "rerun_done", "rerun_failed"):
-                    self._handle_rerun_message(msg)
-                elif mtype == "trim_ui":
-                    self._on_trim_ui_msg(msg)
-                elif mtype == "trim":
-                    self._on_trim_msg(msg)
-                elif mtype == "episode":
-                    self._on_episode_msg(msg)
-                elif mtype == "subtitles":
-                    self._on_subtitles_msg(msg)
-                elif mtype == "maxqda_copy":
-                    self._on_maxqda_copy_msg(msg)
-                elif mtype == "gpu_test":
-                    self._on_gpu_test(msg)
-                elif mtype == "probe":
-                    self.gpu_info, self.deps = msg["gpu"], msg["deps"]
-                    self._update_header()
-                    missing = [k for k in ("ffmpeg", "whisper") if not self.deps.get(k)]
-                    if missing:
-                        self._append_log(f"Missing: {', '.join(missing)}. See Setup & Status.", "WARN")
-                elif mtype == "done":
-                    self._progress(1.0 if msg.get("success") else None)  # full for a moment, then gone
-                    self.btn_stop.config(state=tk.DISABLED)
-                    self.btn_run.config(state=tk.NORMAL)
-                    self._save_queue()
-                    ok = msg.get("success")
-                    self._append_log("Pipeline finished." if ok else "Pipeline finished with errors or was stopped.", "SUCCESS" if ok else "ERROR")
-                    if self.__dict__.get("pp_tree") is not None:
-                        self._refresh_project_panel()  # new transcripts appear in the project
-        except queue.Empty:
-            pass
-        self.after(100, self._poll_queue)
+                try:
+                    msg = self.msg_queue.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    self._handle_message(msg)
+                except Exception:  # noqa: BLE001  (a UI boundary: logged with where it happened)
+                    self._append_log(f"Error while handling a background message ({msg.get('type')}):\n"
+                                     + traceback.format_exc(limit=6).rstrip(), "ERROR")
+        finally:
+            self.after(100, self._poll_queue)
+
+    def _handle_message(self, msg: Dict):
+        mtype = msg.get("type")
+        if mtype == "call":  # (self._on_tk: any function, run here on the Tk thread)
+            msg["fn"](*msg.get("args", ()))
+        elif mtype == "log":
+            self._append_log(msg["text"], msg.get("level", "INFO"))
+        elif mtype == "progress":
+            self.progress_var.set(msg["percent"])
+            self.lbl_status.config(text=msg["status"])
+        elif mtype in ("job_update", "job_info"):
+            for j in self.jobs:
+                if j["id"] == msg.get("job_id"):
+                    status_changed = "status" in msg and msg["status"] != j["status"]
+                    for k in ("status", "stage", "progress", "output_dir", "info", "kept"):
+                        if k in msg:
+                            j[k] = msg[k]
+                    self._update_job_row(j)
+                    if status_changed or mtype == "job_info":
+                        self._save_queue()
+                        if self._selected_task() is j:
+                            self._show_task_details(j)
+        elif mtype == "transcript_ready":
+            names = []
+            for j in self.jobs:
+                if j["id"] in (msg.get("job_ids") or []):
+                    j["doc_path"] = msg["doc_path"]
+                    names.append(j["name"])
+            self._save_queue()
+            if self.active_doc is None:
+                try:
+                    self._render_doc(TranscriptDocument.load(Path(msg["doc_path"])))
+                except Exception as exc:
+                    self._append_log(f"Could not load transcript: {exc}", "ERROR")
+            else:
+                # Don't pull the editor away from what you're working on.
+                self._append_log(f"✓ Transcript ready: {', '.join(names) or Path(msg['doc_path']).name} — double-click it in the queue to open.", "SUCCESS")
+        elif mtype in ("rerun_progress", "rerun_done", "rerun_failed"):
+            self._handle_rerun_message(msg)
+        elif mtype == "trim_ui":
+            self._on_trim_ui_msg(msg)
+        elif mtype == "trim":
+            self._on_trim_msg(msg)
+        elif mtype == "episode":
+            self._on_episode_msg(msg)
+        elif mtype == "subtitles":
+            self._on_subtitles_msg(msg)
+        elif mtype == "maxqda_copy":
+            self._on_maxqda_copy_msg(msg)
+        elif mtype == "probe":
+            self.gpu_info, self.deps = msg["gpu"], msg["deps"]
+            self._update_header()
+            missing = [k for k in ("ffmpeg", "whisper") if not self.deps.get(k)]
+            if missing:
+                self._append_log(f"Missing: {', '.join(missing)}. See Setup & Status.", "WARN")
+        elif mtype == "done":
+            self._progress(1.0 if msg.get("success") else None)  # full for a moment, then gone
+            self.btn_stop.config(state=tk.DISABLED)
+            self.btn_run.config(state=tk.NORMAL)
+            self._save_queue()
+            ok = msg.get("success")
+            self._append_log("Pipeline finished." if ok else "Pipeline finished with errors or was stopped.", "SUCCESS" if ok else "ERROR")
+            if self.__dict__.get("pp_tree") is not None:
+                self._refresh_project_panel()  # new transcripts appear in the project
 
     def _probe_system(self):
         try:

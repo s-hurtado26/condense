@@ -22,27 +22,12 @@ class MemoryMixin:
         self._memory_history = deque(maxlen=720)  # 2 h of samples
         self._memory_last = None
         self._memory_level = "ok"
-        self._memory_q = queue.Queue()
         self.after(2000, self._memory_tick)
 
     def _memory_tick(self):
         """Measure in the background (ps can take a moment), show it on the main thread."""
-        def work():
-            try:
-                self._memory_q.put(memlib.usage())
-            except Exception:
-                pass
-
-        threading.Thread(target=work, daemon=True).start()
-        self.after(500, self._memory_drain)
+        self._background(memlib.usage, self._memory_show, lambda exc: None, "Measuring memory")
         self.after(self.MEMORY_EVERY_MS, self._memory_tick)
-
-    def _memory_drain(self):
-        try:
-            while True:
-                self._memory_show(self._memory_q.get_nowait())
-        except queue.Empty:
-            pass
 
     def _memory_show(self, u: Dict):
         T = THEME
