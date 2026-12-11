@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from condense.core.util import *  # noqa: F401,F403
+from condense.media import ff
 
 
 class LosslessCutHelper:
@@ -80,13 +81,8 @@ class LosslessCutHelper:
         for idx, (start_s, end_s) in enumerate(segments):
             part_out = work_dir / f"{video_path.stem}_llc_part{idx:03d}{video_path.suffix}"
             run_fn(
-                [
-                    "ffmpeg", "-hide_banner", "-y",
-                    "-ss", f"{start_s:.3f}", "-to", f"{end_s:.3f}",
-                    "-i", str(video_path),
-                    "-c", "copy", "-avoid_negative_ts", "make_zero",
-                    str(part_out),
-                ],
+                ff.ffmpeg("-ss", f"{start_s:.3f}", "-to", f"{end_s:.3f}", "-i", video_path, "-c", "copy",
+                          "-avoid_negative_ts", "make_zero", part_out, overwrite=True),
                 f"LosslessCut trim of {video_path.name} (segment {idx + 1})",
             )
             part_files.append(part_out)
@@ -98,7 +94,7 @@ class LosslessCutHelper:
         concat_list.write_text("\n".join(ffconcat_line(p) for p in part_files) + "\n", encoding="utf-8")
         merged_llc = work_dir / f"{video_path.stem}_llc_trimmed{video_path.suffix}"
         run_fn(
-            ["ffmpeg", "-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(merged_llc)],
+            ff.ffmpeg("-f", "concat", "-safe", "0", "-i", concat_list, "-c", "copy", merged_llc, overwrite=True),
             f"Joining LosslessCut segments of {video_path.name}",
         )
         return merged_llc, record

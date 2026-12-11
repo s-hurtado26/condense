@@ -1,5 +1,4 @@
 """Runs queued tasks: merge, compress, extract audio, transcribe."""
-import json
 import queue
 import shutil
 import subprocess
@@ -9,6 +8,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from condense.core.util import *  # noqa: F401,F403
+from condense.media import ff
 from condense.media.losslesscut import LosslessCutHelper
 from condense.pipeline.encode import EncodeMixin
 from condense.pipeline.transcribe import TranscribeMixin
@@ -94,20 +94,8 @@ class PipelineWorker(EncodeMixin, TranscribeMixin, threading.Thread):
 
     def probe_media_signature(self, path: Path) -> Optional[Tuple]:
         """Everything that must match for a lossless concat: video size/codec/frame rate AND audio codec/rate/channels."""
-        if not shutil.which("ffprobe"):
-            return None
-        try:
-            res = subprocess.run(
-                [
-                    "ffprobe", "-v", "error",
-                    "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels",
-                    "-of", "json", str(path),
-                ],
-                capture_output=True, text=True, timeout=10,
-            )
-            streams = json.loads(res.stdout).get("streams", [])
-        except Exception:
-            return None
+        streams = ff.probe(path, "stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels",
+                           timeout=10).get("streams") or []
         v = next((s for s in streams if s.get("codec_type") == "video"), None)
         a = next((s for s in streams if s.get("codec_type") == "audio"), None)
         if not v:
@@ -170,7 +158,7 @@ class PipelineWorker(EncodeMixin, TranscribeMixin, threading.Thread):
             concat_txt = temp_dir / "ffmpeg_concat_list.txt"
             concat_txt.write_text("\n".join(ffconcat_line(p) for p in prepared_videos) + "\n", encoding="utf-8")
             self.run_checked(
-                ["ffmpeg", "-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(intermediate_concat)],
+                ff.ffmpeg("-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", intermediate_concat, overwrite=True),
                 "Merging videos (stream copy)",
             )
         else:
@@ -186,11 +174,8 @@ class PipelineWorker(EncodeMixin, TranscribeMixin, threading.Thread):
                 )
                 self.set_progress(5.0 + 12.0 * idx / max(1, len(prepared_videos)), f"Stage 1: Normalizing {p.name}...")
                 self.run_checked(
-                    [
-                        "ffmpeg", "-hide_banner", "-y", "-i", str(p), "-vf", vf, "-r", "30",
-                        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
-                        "-c:a", "aac", "-ar", "48000", "-ac", "2", str(norm_out),
-                    ],
+                    ff.ffmpeg("-i", p, "-vf", vf, "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
+                              "-c:a", "aac", "-ar", "48000", "-ac", "2", norm_out, overwrite=True),
                     f"Normalizing {p.name} for merge",
                 )
                 norm_parts.append(norm_out)
@@ -198,7 +183,7 @@ class PipelineWorker(EncodeMixin, TranscribeMixin, threading.Thread):
             concat_txt = temp_dir / "ffmpeg_norm_list.txt"
             concat_txt.write_text("\n".join(ffconcat_line(p) for p in norm_parts) + "\n", encoding="utf-8")
             self.run_checked(
-                ["ffmpeg", "-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(intermediate_concat)],
+                ff.ffmpeg("-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", intermediate_concat, overwrite=True),
                 "Merging normalized videos",
             )
 
@@ -226,7 +211,7 @@ class PipelineWorker(EncodeMixin, TranscribeMixin, threading.Thread):
         fmt_choice = self.config["audio_format"]
         speech_filter = self.config.get("speech_filter", False)
 
-        cmd = ["ffmpeg", "-hide_banner", "-y", "-i", str(video_path), "-vn"]
+        cmd = ff.ffmpeg("-i", video_path, "-vn", overwrite=True)
         if speech_filter:
             cmd.extend(["-af", "highpass=f=80,lowpass=f=8000,dynaudnorm"])
 

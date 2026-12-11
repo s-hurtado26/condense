@@ -7,32 +7,13 @@ from typing import Dict, List, Tuple
 
 from condense.core.util import *  # noqa: F401,F403
 from condense.media import compress as complib
+from condense.media import ff
 from condense.platform import INSTALL_HINTS, SystemProbe, has_ffmpeg_vaapi, vaapi_device
 
 
 class EncodeMixin:
     def probe_video_duration(self, video_path: Path) -> float:
-        if not shutil.which("ffprobe"):
-            return 0.0
-        try:
-            res = subprocess.run(
-                [
-                    "ffprobe",
-                    "-v",
-                    "error",
-                    "-show_entries",
-                    "format=duration",
-                    "-of",
-                    "default=noprint_wrappers=1:nokey=1",
-                    str(video_path),
-                ],
-                capture_output=True,
-                text=True,
-                timeout=5,
-            )
-            return max(0.0, float(res.stdout.strip()))
-        except Exception:
-            return 0.0
+        return max(0.0, ff.duration(video_path, timeout=5) or 0.0)
 
     def build_hw_encode_command(self, hw: str, input_path: Path, output_path: Path, encoder_choice: str) -> Tuple[List[str], str, str]:
         """ffmpeg command for a GPU encode. hw = "videotoolbox" (Apple Media Engine) or "vaapi" (Linux: AMD / Intel;
@@ -41,7 +22,7 @@ class EncodeMixin:
         fps_mode = self.config["hb_fps"]
         audio_bitrate = f"{self.config['hb_audio_bitrate']}k"
         rf = float(self.config["hb_quality"])
-        cmd = ["ffmpeg", "-hide_banner", "-y"]
+        cmd = ff.ffmpeg(overwrite=True, quiet=False)  # (its statistics lines are the progress)
         h264 = "h264" in encoder_choice or "x264" in encoder_choice
         scale = (f"scale=w='min(iw,{self.RES_MAP[res_limit][0]})':h='min(ih,{self.RES_MAP[res_limit][1]})'"
                  ":force_original_aspect_ratio=decrease:force_divisible_by=2") if res_limit in self.RES_MAP else ""

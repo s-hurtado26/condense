@@ -16,8 +16,6 @@ recordings, else nothing); {name} (the current name).
 import json
 import os
 import re
-import shutil
-import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -54,13 +52,10 @@ def dotted(date_iso: str) -> str:
 
 def recorded_date(media: Optional[Path]) -> str:
     """The date the video says it was recorded (its creation_time), as yyyy.mm.dd; '' if it doesn't say."""
-    if media is None or not Path(media).exists() or not shutil.which("ffprobe"):
+    if media is None or not Path(media).exists():
         return ""
-    try:
-        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=creation_time", "-of",
-                              "default=nw=1:nk=1", str(media)], capture_output=True, text=True, timeout=20).stdout.strip()
-    except Exception:
-        return ""
+    from condense.media import ff
+    out = str(ff.probe(media, "format_tags=creation_time", timeout=20).get("format", {}).get("tags", {}).get("creation_time", ""))
     m = re.match(r"(\d{4})-(\d{2})-(\d{2})", out)
     return f"{m.group(1)}.{m.group(2)}.{m.group(3)}" if m and not out.startswith("1970") else ""
 

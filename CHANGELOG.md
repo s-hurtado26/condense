@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.43.0 — 2026-12-11
+
+The cleanup, step two: one way to run ffmpeg.
+
+- **Every ffmpeg and ffprobe command is now built and run in one place** (`media/ff.py`), with the same flags
+  everywhere. It replaces 45 commands put together by hand in 23 files. A fix there now reaches every use, and a
+  test keeps new commands from being built by hand again.
+- **The copy for MAXQDA can no longer stall.** ffmpeg's messages went into a pipe that was read only at the
+  end. A file that makes ffmpeg warn a lot (some camera files do, for every frame) could fill the pipe, and then
+  ffmpeg would wait forever. Long runs (the MAXQDA copy, trimmed copies, subtitles) now write their messages to a
+  temporary file.
+- **When ffmpeg fails, Condense shows ffmpeg's own last error line,** for example when preparing the sound for
+  playback without ffplay. Before, it said only that the command failed.
+- No ffmpeg run can read from the keyboard any more (`-nostdin` everywhere). Started from a terminal, some runs
+  could wait for input.
+- A frame from a video (for reports, the timeline's frames, the trim window, pictures) is grabbed the same way
+  everywhere, and the video picture's command is built once instead of twice.
+
 ## 0.42.0 — 2026-12-11
 
 The first step of the cleanup: one way to do each thing, and less code that nothing uses.

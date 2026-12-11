@@ -2,6 +2,7 @@
 from condense.gui._common import *  # noqa: F401,F403
 from condense.gui.task_cards import TaskCards
 from condense.gui.trim_dialog import describe_trim
+from condense.media import ff
 
 
 class QueueMixin:
@@ -264,12 +265,10 @@ class QueueMixin:
         }
 
     def _probe_quick_media_info(self, video_path: Path) -> str:
-        if not shutil.which("ffprobe"):
+        data = ff.probe(video_path, "stream=width,height:format=duration", select="v:0", timeout=10)
+        if not data:
             return ""
         try:
-            res = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", str(video_path)],
-                                 capture_output=True, text=True, timeout=10)
-            data = json.loads(res.stdout)
             streams = data.get("streams", [])
             h = streams[0].get("height") if streams else None
             dur_s = float((data.get("format") or {}).get("duration", 0.0) or 0.0)

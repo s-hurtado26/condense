@@ -16,6 +16,7 @@ from condense.core import cliplink as cl
 from condense.core import videolink
 from condense.core.util import read_ppm_frame
 from condense.gui._common import *  # noqa: F401,F403
+from condense.media import ff
 from condense.media import trim as trimlib
 
 NUDGE_S = 0.1
@@ -775,7 +776,7 @@ class VideoSourcesMixin:
         """ffmpeg cutting exactly `seconds` of sound from each (file, moment) — -ss before -i decodes up to the
         moment, to the sample (a player's own seek jumps to the nearest keyframe, seconds off) — mixed into one file
         when there are two: they then start at the same instant."""
-        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+        cmd = ff.ffmpeg(overwrite=True)
         for media, t in jobs:
             cmd += ["-ss", f"{max(0.0, float(t)):.3f}", "-t", f"{seconds:.3f}", "-i", str(media)]
         if len(jobs) == 1:
