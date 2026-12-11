@@ -71,7 +71,14 @@ def main():
         i = random.randrange(0, len(words) - 12)
         a, b = words[i][2], words[i + random.randint(2, 10)][2]
         cod.add_coding(doc, random.choice(codes), a["start"], b["end"], a["wid"], b["wid"])
+    for _ in range(100):  # codings by time (◆ lines), as in perf_long.py
+        a = random.uniform(0, 5 * 3600 - 60)
+        cod.add_coding(doc, random.choice(codes), a, a + random.uniform(3, 40))
     doc.save()
+    from condense.core import sections as seclib
+    sd = seclib.load(study)
+    sd["days"]["Day 1"] = [{"name": f"Section {k}", "start": k * 2400.0, "end": (k + 1) * 2400.0} for k in range(7)]
+    seclib.save(study, sd)
 
     app = CondenseApp()
     app.geometry("1500x950+20+20")
@@ -118,6 +125,39 @@ def main():
         row(f"Edit → Code, {label}", a)
         row(f"Code → Edit, {label}", b)
         set_show(codes=True, episodes=True, comments=True)
+
+    print("\nEdit ↔ Code from the middle of the transcript, a segment open (as in perf_long.py)", flush=True)
+    app._set_tx_mode("edit")
+    pump(app, 0.3)
+    pt.yview_moveto(0.5)
+    pump(app, 0.3)
+    app._select_span(len(app.word_spans) // 2)
+    pump(app, 0.3)
+    import cProfile
+    import io
+    import pstats
+    prof = cProfile.Profile()
+    prof.enable()
+    t0 = time.perf_counter()
+    app._set_tx_mode("code")
+    t1 = time.perf_counter()
+    app.update_idletasks()
+    app.update()
+    t2 = time.perf_counter()
+    prof.disable()
+    row("Edit → Code from the middle (the call)", (t1 - t0) * 1000)
+    row("  … and the redraw after it", (t2 - t1) * 1000)
+    out = io.StringIO()
+    pstats.Stats(prof, stream=out).sort_stats("cumulative").print_stats("condense|tkinter", 18)
+    print("\n".join("      " + ln[:150] for ln in out.getvalue().splitlines() if ln.strip())[:6000], flush=True)
+    row("Code → Edit from the middle", ms(app, lambda: app._set_tx_mode("edit"), 1))
+    row("Edit → Code from the middle, again", ms(app, lambda: app._set_tx_mode("code"), 1))
+    row("Code → Edit from the middle, again", ms(app, lambda: app._set_tx_mode("edit"), 1))
+    print(f"  (Edit mode's text: {len(pt.tag_names())} tags, {pt.count('1.0', 'end', 'lines')[0]} lines; "
+          f"Code mode's: {len(ct.tag_names())} tags)", flush=True)
+    row("Edit mode's text: sync() after the window 1 px narrower",
+        ms(app, lambda: (app.geometry("1499x950"), app.update_idletasks(), app.tk.call(pt._w, "sync"),
+                         app.geometry("1500x950")), 1))
 
     print("\nThe parts of a switch, by hand (Code mode shown)", flush=True)
     app._set_tx_mode("code")
@@ -166,6 +206,20 @@ def main():
     ct.configure(yscrollcommand="")
     row("Code mode, without the margin redrawn on each step", wheel(ct))
     ct.configure(yscrollcommand=ysc)
+    ct.yview_moveto(0.4)
+    pump(app, 0.2)
+    t = time.perf_counter()
+    for _ in range(20):
+        app._cd_draw_stripes()
+    row("  the margin's Python alone (_cd_draw_stripes, no redraw)", (time.perf_counter() - t) * 1000 / 20)
+    t = time.perf_counter()
+    for _ in range(20):
+        app._cd_draw_stripes()
+        app.update_idletasks()
+    row("  the margin and its redraw", (time.perf_counter() - t) * 1000 / 20)
+    print(f"  (the margin: {len(app.cd_stripes.find_all())} canvas items, {app.cd_stripes.winfo_width()}×"
+          f"{app.cd_stripes.winfo_height()}; pens placed on the text: "
+          f"{len([c for c in ct.winfo_children() if c.winfo_manager() == 'place'])})", flush=True)
     app._set_tx_mode("edit")
     pump(app, 0.3)
     row("Edit mode, as it is", wheel(pt))
