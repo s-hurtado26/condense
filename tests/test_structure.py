@@ -103,3 +103,18 @@ def test_one_kind_of_popup_menu():
                     and isinstance(node.func.value, ast.Name) and node.func.value.id == "tk"):
                 elsewhere.append(f"{mod}:{node.lineno}")
     assert not elsewhere, elsewhere
+
+
+def test_unreadable_settings_kept(tmp_path, monkeypatch, caplog):
+    from condense.settings import SettingsStore
+
+    path = tmp_path / "settings.json"
+    path.write_text('{"transcript_scale": 0.8, ', encoding="utf-8")  # cut off half way (a full disk, a crash)
+    monkeypatch.setattr(SettingsStore, "PATH", path)
+    monkeypatch.setattr(SettingsStore, "_migrate", classmethod(lambda cls: None))
+    with caplog.at_level("WARNING", logger="condense"):
+        assert SettingsStore.load() == {}
+    assert (tmp_path / "settings.json.broken").read_text(encoding="utf-8") == '{"transcript_scale": 0.8, '
+    assert "starting from the defaults" in caplog.text
+    path.unlink()
+    assert SettingsStore.load() == {}  # (none yet: quietly the defaults)

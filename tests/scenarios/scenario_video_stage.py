@@ -69,6 +69,7 @@ def pump_until(cond, timeout=20):
     while time.time() < t_end and not cond():
         app._still_busy = False if app._still_q.empty() and not app.__dict__.get("_still_pending") else app._still_busy
         app._video_pump()
+        app._poll_queue()  # (background work comes back through the app's messages: the reference picture)
         time.sleep(0.05)
     return cond()
 

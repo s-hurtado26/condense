@@ -23,6 +23,7 @@ from condense.core import videolink
 from condense.core import project as proj
 from condense.core import sections as seclib
 from condense.media import ff
+from condense.core.log import logged
 from condense.gui._common import *  # noqa: F401,F403
 
 LABEL_W = 128         # the lane names
@@ -537,10 +538,8 @@ class CodingTimelineMixin:
         self.settings["timeline_folded"] = sorted(folded)
         self._cdt_draw()
         if key == "frames" and key not in folded:
-            try:
+            with logged("Getting the timeline's frames"):
                 self._cdt_request_frames()
-            except Exception:  # noqa: BLE001
-                pass
 
     def _cdt_rows(self, n_lanes: int) -> Dict[str, Tuple[int, int]]:
         y = 0

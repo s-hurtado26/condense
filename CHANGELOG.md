@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.45.0 — 2026-12-11
+
+The cleanup, step four: nothing you typed is lost without a word.
+
+- **Saving before quitting, updating or renaming now says so if it fails.** Before, Condense quit, updated or renamed
+  anyway, and what you had typed in the open segment was gone. Now it shows the reason and asks whether to go on.
+- **A damaged settings file is kept.** A cut-off `settings.json` (a full disk, a crash while saving) used to be
+  read as empty, and the next save wrote over it. Condense now starts from the defaults, says so on the Console tab,
+  and keeps the old file beside it as `settings.json.broken`. A settings file that can't be saved is reported too.
+- **The pictures on the timeline no longer stop getting their thumbnails** after one picture fails to load.
+- **Sync by hand:** the precise time showed 59.999 s as `0:00:60.00`. It now shows `0:01:00.00`.
+- Failures that were passed over in silence are written to the Console tab: reading a transcript's speakers, opening
+  a transcript again after renaming it, the timeline's frames, the trim window's waveform. Closing a window while
+  it updates is still quietly fine.
+- One parser for typed times (there were three copies). Sync by hand's time display, its list of lines around each
+  picture and its word search are now plain functions with their own tests. Three more background jobs use the shared
+  helper: the new tasks' video size and length, the timeline's picture thumbnails, and the reference picture.
+
 ## 0.44.0 — 2026-12-11
 
 The cleanup, step three: background work and errors.
