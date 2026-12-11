@@ -163,6 +163,22 @@ jobs:
         run: venv/bin/python tests/realtk/mac_tk_check.py
       - name: How much subtitles over the video cost with this Tk
         run: venv/bin/python tests/realtk/video_overlay_timing.py
+      - name: ffmpeg, for the timings below
+        run: brew install ffmpeg
+      - name: A 5-hour session with this Tk (timings)
+        continue-on-error: true
+        env:
+          PYTHONPATH: tests/realtk
+          CONDENSE_WORK: ${{ runner.temp }}/perf_long
+        run: venv/bin/python tests/realtk/perf_long.py
+      - name: The refactor's baseline with this Tk (what install-mac.sh sets up)
+        continue-on-error: true
+        env:
+          PYTHONPATH: tests/realtk
+          PERF_JSON: ${{ runner.temp }}/perf_long/perf.json
+        run: |
+          export CONDENSE_WORK="${{ runner.temp }}/baseline" HOME="${{ runner.temp }}/baseline_home"; mkdir -p "$HOME"
+          venv/bin/python tests/realtk/baseline.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

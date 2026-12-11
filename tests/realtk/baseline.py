@@ -153,7 +153,10 @@ def main():
     head = f"### Baseline — {platform.system()} {platform.machine()}, Python {platform.python_version()}, Tk {rd['tk']}"
     lines = [head, "", "| | |", "|---|---:|"]
     for label, value, unit in rows:
-        shown = f"{value:.0f} {unit}".strip() if isinstance(value, (int, float)) else str(value)
+        if isinstance(value, (int, float)):
+            shown = f"{value:.1f} {unit}".strip() if unit == "ms" and value < 10 else f"{value:.0f} {unit}".strip()
+        else:
+            shown = str(value)
         lines.append(f"| {label} | {shown} |")
     table = "\n".join(lines)
     print(table, flush=True)
