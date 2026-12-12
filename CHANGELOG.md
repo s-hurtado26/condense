@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.57.0 — 2026-12-13
+
+Each module does one job: the player only plays. (Components, step three, part one.) Everything looks and works the
+same.
+
+- **The player module only plays now:** playing and pausing, speed, skipping, going to a time and following along in
+  the transcript. Half of it was other things, which now sit where they belong:
+  - **Changing segments** (saving what is typed, reverting, inserting, deleting, splitting at a word, merging, and
+    saving before quitting) is a module of its own, `gui/segments.py`. It will be part of the editor.
+  - **The speakers window** sits with the speaker chips and number keys, in `review_marks.py`.
+  - **Open Transcript and Re-export** sit with opening projects, in `project.py`.
+  - **The timeline's own helpers** sit with the timeline, in `coding_timeline.py`.
+- Typed times are read with the one `parse_time` everywhere; the app's alias for it is gone.
+- **A test checks that no method is defined in two of the app's mixins,** so moving code can't change which one runs.
+
 ## 0.56.0 — 2026-12-12
 
 The project panel, a part of its own. (Components, step two.) Everything looks and works the same.

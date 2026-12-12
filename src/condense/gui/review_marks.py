@@ -1,4 +1,5 @@
-"""Transcript editor: checked marks, markers, speaker chips and number keys."""
+"""Transcript editor: checked marks, markers, speaker chips and number keys, and the speakers window."""
+import re
 from pathlib import Path
 from typing import Dict, List
 import tkinter as tk
@@ -7,7 +8,7 @@ from condense.core.transcript import TranscriptDocument
 from condense.core.util import is_blank_text, short_ts
 from condense.gui.popup import PopupMenu
 from condense.gui.theme import SPEAKER_COLORS, THEME
-from condense.gui.widgets import IS_MAC, WIDGET_ERRORS, kbd
+from condense.gui.widgets import EDIT_MOD_LABEL, IS_MAC, WIDGET_ERRORS, kbd
 
 
 class ReviewMarksMixin:
@@ -354,3 +355,81 @@ class ReviewMarksMixin:
             self._rerender()
             if self._selected_segments():
                 self._assign_speaker(name.strip())
+
+    def _show_speakers_dialog(self):
+        """Rename, add and remove speakers. Renames apply to every segment and export; swaps work."""
+        doc = self.active_doc
+        if doc is None:
+            self.lbl_status.config(text="Open a transcript first.")
+            return
+        self._autosave_edit()
+        T = THEME
+        counts = doc.speakers()
+        roster = doc.roster()
+        win = self._dialog("Speakers")
+        self._label(win, "Speakers in this transcript", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=4, sticky="w")
+        self._label(win, "Rename by typing a new name (an existing name merges the two). Add speakers that detection missed, then assign them "
+                         f"in the segment editor with the speaker chips or {EDIT_MOD_LABEL}1–{EDIT_MOD_LABEL}9.", font="small", fg=T["fg_dim"], bg=T["bg_panel"],
+                    wraplength=460, justify=tk.LEFT).grid(row=1, column=0, columnspan=4, sticky="w", pady=(0, 10))
+        entries: Dict[str, tk.StringVar] = {}
+        remove_vars: Dict[str, tk.BooleanVar] = {}
+        r = 2
+        for i, spk in enumerate(roster):
+            color = SPEAKER_COLORS[i % len(SPEAKER_COLORS)]
+            self._label(win, f"{EDIT_MOD_LABEL}{i + 1}" if i < 9 else "", font="mono_small", fg=T["fg_dim"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="w", padx=(0, 6))
+            self._label(win, spk, font="mono_small_bold", fg=color, bg=T["bg_panel"]).grid(row=r, column=1, sticky="w", pady=3)
+            var = tk.StringVar(value=spk)
+            self._entry(win, var, width=22, font="body").grid(row=r, column=2, sticky="ew", pady=3, padx=(10, 6))
+            entries[spk] = var
+            n = counts.get(spk, 0)
+            if n:
+                self._label(win, f"{n} segment{'s' if n != 1 else ''}", font="small", fg=T["fg_dim"], bg=T["bg_panel"]).grid(row=r, column=3, sticky="w")
+            else:
+                rv = tk.BooleanVar(value=False)
+                remove_vars[spk] = rv
+                self._check(win, "unused · remove", rv, bg=T["bg_panel"], font="small").grid(row=r, column=3, sticky="w")
+            r += 1
+        self._label(win, "Add speaker", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        var_new = tk.StringVar(value="")
+        new_entry = self._entry(win, var_new, width=22, font="body")
+        new_entry.grid(row=r, column=2, sticky="ew", pady=(10, 0), padx=(10, 6))
+        self._label(win, "e.g. P03, Facilitator", font="small", fg=T["fg_dim"], bg=T["bg_panel"]).grid(row=r, column=3, sticky="w", pady=(10, 0))
+        win.columnconfigure(2, weight=1)
+        btns = tk.Frame(win, bg=T["bg_panel"])
+        btns.grid(row=r + 1, column=0, columnspan=4, sticky="e", pady=(14, 0))
+
+        def apply():
+            mapping = {old: v.get().strip() for old, v in entries.items() if v.get().strip() and v.get().strip() != old}
+            removals = [n for n, v in remove_vars.items() if v.get() and n not in mapping]
+            new_names = [n.strip() for n in re.split(r"[,;]", var_new.get()) if n.strip()]
+            win.destroy()
+            self._apply_speaker_changes(mapping, removals, new_names)
+            return "break"
+
+        self._tool(btns, "Cancel", win.destroy).pack(side=tk.RIGHT, padx=(6, 0))
+        self._tool(btns, "Apply", apply, primary=True).pack(side=tk.RIGHT)
+        win.bind("<Return>", lambda e: apply())
+        if not roster:
+            new_entry.focus_set()
+
+    def _apply_speaker_changes(self, mapping: Dict[str, str], removals: List[str], new_names: List[str]):
+        doc = self.active_doc
+        if doc is None:
+            return
+        changed = []
+        if mapping and doc.rename_speakers(mapping):
+            changed.append(", ".join(f"{o} → {n}" for o, n in mapping.items()))
+        for name in removals:
+            if doc.remove_speaker(name):
+                changed.append(f"removed {name}")
+        for name in new_names:
+            if doc.add_speaker(name):
+                changed.append(f"added {name}")
+        if not changed:
+            return
+        summary = "; ".join(changed)
+        if self._commit(f"Speakers: {summary}.") is not None:
+            self._rerender()
+            if self.edit_seg_idx is not None:
+                self._load_segment_into_editor(self.edit_seg_idx)
+            self._append_log(f"Speakers: {summary}. Transcript and exports updated.", "SUCCESS")
