@@ -403,7 +403,7 @@ class EditorMixin:
         if not (anchor and self._restore_view_anchor(anchor)):
             try:
                 self.preview_text.yview_moveto(top)
-            except Exception:
+            except tk.TclError:
                 pass
         if keep is not None:
             idx = self.span_lookup.get(keep[:2])
@@ -452,7 +452,7 @@ class EditorMixin:
         if job is not None:
             try:
                 self.after_cancel(job)
-            except Exception:
+            except tk.TclError:
                 pass
         self._tx_unfreeze_job = self.after(self.TX_RESIZE_REST_MS, self._tx_unfreeze)
 
@@ -511,7 +511,7 @@ class EditorMixin:
         if self.__dict__.get("_check_bar_job") is None:
             try:
                 self._check_bar_job = self.after_idle(self._draw_check_bar)
-            except Exception:
+            except tk.TclError:
                 self._check_bar_job = None
 
     def _checked_bar_spans(self) -> List[Tuple[int, int]]:
@@ -569,7 +569,7 @@ class EditorMixin:
         sp = self.word_spans[i]
         try:
             bb = self.preview_text.bbox(f"{sp['line']}.{sp['c0']}")
-        except Exception:
+        except tk.TclError:
             return None
         return (int(bb[1]), int(bb[3])) if isinstance(bb, tuple) and len(bb) == 4 else None
 

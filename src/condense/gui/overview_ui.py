@@ -186,7 +186,9 @@ class OverviewMixin:
                 return rows
             lbl_total.config(text="Looking for transcripts…")
             results: "_queue.Queue" = _queue.Queue()
-            threading.Thread(target=lambda: results.put(self._overview_rows(project, stop=stop)), daemon=True).start()
+            self._background(lambda: self._overview_rows(project, stop=stop), results.put,
+                             failed=lambda exc: (results.put([]), self._append_log(f"The overview: {exc}", "ERROR")),
+                             what="The study overview")
 
             def poll():
                 if stop.is_set() or not win.winfo_exists():

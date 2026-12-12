@@ -86,7 +86,7 @@ def _bg_of(widget) -> Optional[str]:
     for opt in ("bg", "background"):
         try:
             v = str(widget.cget(opt))
-        except Exception:  # noqa: BLE001
+        except (tk.TclError, KeyError):  # noqa: BLE001
             continue
         if v.startswith("#") and len(v) == 7:
             return v.lower()

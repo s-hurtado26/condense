@@ -136,7 +136,7 @@ class CuttingMixin:
             except Exception as exc:
                 self.msg_queue.put({"type": "trim", "event": "failed", "error": str(exc)})
 
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, what="Exporting the trimmed recording")
 
     def _on_trim_msg(self, msg: Dict):
         ev = msg["event"]

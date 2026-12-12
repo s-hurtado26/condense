@@ -208,7 +208,7 @@ class TaskCards(tk.Frame):
         if self._job is None:
             try:
                 self._job = self.after_idle(self._draw)
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 self._job = None
 
     def _resized(self, event):
@@ -315,7 +315,7 @@ class TaskCards(tk.Frame):
         cv.configure(scrollregion=(0, 0, W, self._total_h))
         try:
             cv.yview_moveto(top)
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             pass
 
 

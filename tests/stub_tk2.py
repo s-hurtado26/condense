@@ -10,6 +10,29 @@ class W:
         self._val = k.get("value")
         self._binds = {}
 
+    class _Interp:
+        """widget.tk: the Tcl interpreter. Answers as on Linux (x11); everything else is an empty answer."""
+        @staticmethod
+        def call(*a):
+            return "x11" if a[:2] == ("tk", "windowingsystem") else ""
+
+        @staticmethod
+        def getboolean(v):
+            return bool(int(v)) if str(v).lstrip("-").isdigit() else str(v).lower() in ("true", "yes", "on")
+
+        @staticmethod
+        def splitlist(v):
+            return tuple(v) if isinstance(v, (tuple, list)) else tuple(str(v).split())
+
+        @staticmethod
+        def eval(*a):
+            return ""
+
+        def __getattr__(self, name):
+            return lambda *a, **k: ""
+
+    tk = _Interp()
+
     def __getattr__(self, name):
         ints = {"winfo_width": self._width, "winfo_height": 700, "winfo_reqwidth": 120, "winfo_reqheight": 28,
                 "winfo_screenwidth": 1512, "winfo_screenheight": 982, "winfo_rootx": 40, "winfo_rooty": 40}
@@ -66,7 +89,7 @@ class Text(W):
             return self._pos(marks[index])
         if index in ("sel.first", "sel.last"):
             if "sel" not in self.tags:
-                raise ValueError('text doesn\'t contain any characters tagged with "sel"')  # as Tk's TclError
+                raise tk.TclError('text doesn\'t contain any characters tagged with "sel"')
             return self._pos(self.tags["sel"][0 if index == "sel.first" else 1])
         if index in ("insert", "insert-1c"):
             l, c = self._pos("end-1c")
@@ -188,6 +211,12 @@ font_mod.Font = Font
 for n in ["X", "Y", "BOTH", "LEFT", "RIGHT", "TOP", "BOTTOM", "WORD", "FLAT", "RAISED", "CENTER", "VERTICAL", "HORIZONTAL", "DISABLED", "NORMAL"]:
     setattr(tk, n, n.lower())
 tk.END = "end"
+for n, v in {"INSERT": "insert", "SEL": "sel", "SEL_FIRST": "sel.first", "SEL_LAST": "sel.last", "CURRENT": "current",
+             "ANCHOR": "anchor", "NONE": "none", "SOLID": "solid", "SUNKEN": "sunken", "GROOVE": "groove", "RIDGE": "ridge",
+             "N": "n", "S": "s", "E": "e", "W": "w", "NW": "nw", "NE": "ne", "SW": "sw", "SE": "se", "NS": "ns", "EW": "ew",
+             "NSEW": "nsew", "CHAR": "char", "HIDDEN": "hidden", "ACTIVE": "active", "TRUE": 1, "FALSE": 0, "YES": 1,
+             "NO": 0}.items():  # (as tkinter.constants)
+    setattr(tk, n, v)
 ttk = types.ModuleType("tkinter.ttk")
 for n in ["Style", "Button", "Combobox", "Treeview", "Scrollbar", "Notebook", "Progressbar", "Checkbutton", "Scale"]:
     setattr(ttk, n, type(n, (W,), {}))

@@ -175,3 +175,16 @@ def test_menus_open_one_way():
                     and any("winfo_" in ast.dump(a) for a in node.args)):
                 found.append(f"{mod}:{node.lineno}")
     assert not found, found
+
+
+def test_one_way_to_work_in_the_background():
+    """The GUI starts threads only through _background (gui/background.py): errors are logged with where they happened,
+    and done() runs on the Tk thread. The frame readers (gui/video_decoder.py) are the one exception: streams, polled."""
+    found = []
+    for path, mod in _modules():
+        if not mod.startswith("condense.gui") or mod in ("condense.gui.background", "condense.gui.video_decoder"):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr == "Thread" and getattr(node.value, "id", "") == "threading":
+                found.append(f"{mod}:{node.lineno}")
+    assert not found, found

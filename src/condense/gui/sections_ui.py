@@ -154,7 +154,7 @@ class SectionsMixin:
             pop.bind("<Escape>", lambda e: pop.destroy())
             try:
                 pop.geometry(f"+{fr.winfo_rootx()}+{fr.winfo_rooty() + fr.winfo_height()}")
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 pass
             st["color_pop"] = (pop, pick)
             return pop, pick

@@ -76,7 +76,7 @@ class MaxqdaCopyMixin:
                 try:
                     total = complib.probe(j["video"])["duration"] or 0.0
                     cmd = complib.maxqda_command(j["video"], part, max_h=height)
-                    self._append_log("Executing: " + " ".join(cmd), "CMD")
+                    self._on_tk(self._append_log, "Executing: " + " ".join(cmd), "CMD")  # (Tk only on its own thread)
                     ff.run_progress(cmd, total, lambda f, k=k, j=j: q.put(
                         {"type": "maxqda_copy", "event": "progress", "name": j["name"], "k": k, "n": len(jobs), "f": f}))
                     part.replace(j["dst"])
@@ -88,10 +88,7 @@ class MaxqdaCopyMixin:
                     q.put({"type": "maxqda_copy", "event": "failed", "name": j["name"], "error": str(exc)})
             q.put({"type": "maxqda_copy", "event": "all_done", "done": done, "failed": failed})
 
-        if wait:
-            work()
-            return None
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, what="Copy for MAXQDA", wait=wait)
         return None
 
     def _on_maxqda_copy_msg(self, msg: Dict):
