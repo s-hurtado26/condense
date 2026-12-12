@@ -317,7 +317,7 @@ def main():
     print("\nThe parts of a switch, by hand (Code mode shown)", flush=True)
     app._set_tx_mode("code")
     pump(app, 0.3)
-    paned = app.tx_paned
+    paned = app.cd_split  # (Code mode: the codebook | the coding view)
     row("cd_text unmapped and mapped again (pack_forget / pack)",
         ms(app, lambda: (ct.pack_forget(), app.update_idletasks(), ct.pack(side="left", fill="both", expand=True))))
     w0 = ct.winfo_width()

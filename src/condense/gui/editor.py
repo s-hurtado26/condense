@@ -184,9 +184,14 @@ class EditorMixin:
         self.tx_paned = tk.PanedWindow(tab, orient=tk.HORIZONTAL, sashwidth=6, sashrelief=tk.FLAT, bd=0, bg=T["bg_panel"], showhandle=False)
         self.tx_paned.pack(fill=tk.BOTH, expand=True)
         self._build_find_bar(tab, before=self.tx_paned)
-        frame = tk.Frame(self.tx_paned, bg=T["bg_panel"])
-        self.tx_paned.add(frame, minsize=300, stretch="always")
-        self.tx_text_frame = frame  # Edit mode; Code mode shows the codebook and the coding view here
+        # Edit mode and Code mode fill the same place, one above the other: a switch only raises the other one. (Taking
+        # one out of the pane and putting the other in made both texts lay out every line again: on the Mac, with a
+        # 5-hour transcript, a switch took 2 s.)
+        self.tx_modes = tk.Frame(self.tx_paned, bg=T["bg_panel"], width=600, height=400)
+        self.tx_paned.add(self.tx_modes, minsize=300, stretch="always")
+        frame = tk.Frame(self.tx_modes, bg=T["bg_panel"])
+        frame.place(x=0, y=0, relwidth=1, relheight=1)
+        self.tx_text_frame = frame  # Edit mode; Code mode (cd_split: the codebook and the coding view) lies under it
         frame.rowconfigure(0, weight=1)
         frame.columnconfigure(0, weight=1)
         # --- segment editor: under the transcript, as wide as it (the video beside them runs down to the timeline) ---
