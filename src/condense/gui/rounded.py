@@ -1,13 +1,19 @@
 """Rounded buttons for ttk. The clam theme draws only square buttons, so each look (quiet, red, the chosen part of a
-switch) is a small rounded rectangle drawn here as a PNG with an alpha channel: smooth (anti-aliased) corners over
-any background. ttk stretches its middle and keeps the corners (an image element with a border)."""
+switch) is a rounded rectangle drawn here as a PNG with an alpha channel: smooth (anti-aliased) corners over any
+background. ttk keeps the corners and fills the middle with the image's middle (an image element with a border).
+
+The images are larger than the corners need: ttk fills a button wider than the image's middle by drawing that middle
+again and again, and on the Mac each draw is slow. With a 2 px middle a button took dozens of draws, and redrawing
+the window cost seconds (80 buttons: 299 ms; with a middle as wide as most buttons: 36 ms). Scrollbars and the slider
+likewise."""
 import base64
 import struct
 import zlib
 from typing import Dict, Optional, Tuple
 
 RADIUS = 5
-SIDE = 2 * RADIUS + 4  # the image: two corners and a few pixels between them that ttk stretches
+SIDE = 2 * RADIUS + 4  # a small square image (the default shape)
+BTN_W, BTN_H = 96, 40  # the buttons' images: most buttons fit in their middle, so ttk draws it once
 SUPER = 4  # samples per pixel and direction, for the edge's coverage
 
 
@@ -17,7 +23,18 @@ def _hex(color: str) -> Tuple[int, int, int]:
 
 
 def _coverage(x: int, y: int, box: Tuple[float, float, float, float], r: float) -> float:
-    """How much of pixel (x, y) lies inside box (x0, y0, x1, y1) with corners of radius r (0 … 1)."""
+    """How much of pixel (x, y) lies inside box (x0, y0, x1, y1) with corners of radius r (0 … 1). Pixels wholly
+    outside or wholly inside (away from the corners) are answered at once; only the edge's are sampled."""
+    x0, y0, x1, y1 = box
+    if x + 1 <= x0 or x >= x1 or y + 1 <= y0 or y >= y1:
+        return 0.0
+    if (x >= x0 and x + 1 <= x1 and y >= y0 and y + 1 <= y1
+            and ((x >= x0 + r and x + 1 <= x1 - r) or (y >= y0 + r and y + 1 <= y1 - r))):
+        return 1.0
+    return _coverage_sampled(x, y, box, r)
+
+
+def _coverage_sampled(x: int, y: int, box: Tuple[float, float, float, float], r: float) -> float:
     x0, y0, x1, y1 = box
     inside = 0
     for sy in range(SUPER):
@@ -99,7 +116,8 @@ def base_style(style: str) -> str:
 
 # Scrollbars: a 6 px thumb in a faint 6 px track (the same on every system — the Mac's own were thick), 2 px of
 # room on each side. Like the buttons, each surface gets its own variant with its background behind the margins.
-SB_W, SB_LEN, SB_R = 10, 16, 3
+SB_W, SB_LEN, SB_R = 10, 240, 3  # (long: a thumb or track fits in the image's middle, drawn once)
+SB_MIN = 16  # the length a thumb asks for at least (the image's own length before)
 _sb_made = set()
 
 
@@ -109,18 +127,18 @@ def install_scrollbars(style, master, theme: Dict[str, str]) -> Optional[Dict]:
         for orient in ("Vertical", "Horizontal"):
             if orient == "Vertical":
                 shape = dict(side=SB_W, height=SB_LEN, box=(2, 0, SB_W - 2, SB_LEN), radius=SB_R)
-                border = (0, SB_R + 1)
+                border, size = (0, SB_R + 1), dict(width=SB_W, height=SB_MIN)
             else:
                 shape = dict(side=SB_LEN, height=SB_W, box=(0, 2, SB_LEN, SB_W - 2), radius=SB_R)
-                border = (SB_R + 1, 0)
+                border, size = (SB_R + 1, 0), dict(width=SB_MIN, height=SB_W)
             track = photo(master, "#1a1e29", **shape)
             thumb = photo(master, "#3a4157", **shape)
             hover = photo(master, "#5a6380", **shape)
             pressed = photo(master, "#6b7491", **shape)
             style.element_create(f"Thin.{orient}.Scrollbar.trough", "image", track, border=border,
-                                 sticky="ns" if orient == "Vertical" else "ew")
+                                 sticky="ns" if orient == "Vertical" else "ew", **size)
             style.element_create(f"Thin.{orient}.Scrollbar.thumb", "image", thumb, ("pressed", pressed), ("active", hover),
-                                 border=border, sticky="nswe")
+                                 border=border, sticky="nswe", **size)
             style.layout(f"{orient}.TScrollbar", [(f"Thin.{orient}.Scrollbar.trough", {"sticky": "nswe", "children": [
                 (f"Thin.{orient}.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
             imgs[orient] = (track, thumb, hover, pressed)
@@ -168,10 +186,11 @@ def install_scale(style, master, theme: Dict[str, str]) -> Optional[Dict]:
     T = theme
     try:
         # the line: rounded ends and a middle that ttk stretches (the image must be wider than its two ends)
-        line = photo(master, "#4a5165", side=KNOB + 8, height=KNOB, box=(0, KNOB / 2 - 1.5, KNOB + 8, KNOB / 2 + 1.5), radius=1.5)
+        line = photo(master, "#4a5165", side=240, height=KNOB, box=(0, KNOB / 2 - 1.5, 240, KNOB / 2 + 1.5), radius=1.5)
         knob = photo(master, "#c8ccd6", side=KNOB, height=KNOB, radius=KNOB / 2)
         knob_on = photo(master, "#ffffff", side=KNOB, height=KNOB, radius=KNOB / 2)
-        style.element_create("Thin.Horizontal.Scale.trough", "image", line, border=(4, 0), sticky="ew")
+        style.element_create("Thin.Horizontal.Scale.trough", "image", line, border=(4, 0), sticky="ew", width=KNOB + 8,
+                             height=KNOB)
         style.element_create("Thin.Horizontal.Scale.slider", "image", knob, ("pressed", knob_on), ("active", knob_on))
         style.layout("Horizontal.TScale", [("Thin.Horizontal.Scale.trough", {"sticky": "nswe", "children": [
             ("Thin.Horizontal.Scale.slider", {"side": "left", "sticky": ""})]})])
@@ -185,21 +204,27 @@ def install(style, master, theme: Dict[str, str]) -> Optional[Dict]:
     None where images can't be made (then the buttons stay square, as before)."""
     T = theme
     try:
-        clear = photo(master, T["bg_soft"], 0.0)
+        made: Dict[Tuple[str, float], object] = {}
+
+        def btn(fill: str, alpha: float = 1.0):
+            if (fill, alpha) not in made:  # (one image per look: the same colour is used by several styles)
+                made[(fill, alpha)] = photo(master, fill, alpha, side=BTN_W, height=BTN_H)
+            return made[(fill, alpha)]
+
+        clear = btn(T["bg_soft"], 0.0)
         looks = {  # style: (normal, hover, pressed, disabled)
-            "Tool": (photo(master, T["bg_soft"]), photo(master, T["bg_soft_hover"]), photo(master, T["bg_selected"]),
-                     photo(master, T["bg_soft"], 0.55)),
-            "Primary": (photo(master, T["accent"]), photo(master, T["accent_hover"]), photo(master, T["accent_hover"]),
-                        photo(master, T["bg_card"])),
+            "Tool": (btn(T["bg_soft"]), btn(T["bg_soft_hover"]), btn(T["bg_selected"]), btn(T["bg_soft"], 0.55)),
+            "Primary": (btn(T["accent"]), btn(T["accent_hover"]), btn(T["accent_hover"]), btn(T["bg_card"])),
             # a switch: the parts are plain text, the chosen one sits in a pill
-            "Seg": (clear, photo(master, T["bg_soft"]), photo(master, T["bg_soft_hover"]), clear),
-            "SegOn": (photo(master, T["bg_selected"]),) * 4,
+            "Seg": (clear, btn(T["bg_soft"]), btn(T["bg_soft_hover"]), clear),
+            "SegOn": (btn(T["bg_selected"]),) * 4,
         }
         looks["Play"] = looks["Check"] = looks["CheckOn"] = looks["Tool"]
         for name, (normal, hover, pressed, disabled) in looks.items():
             element = f"Round{name}.background"
             style.element_create(element, "image", normal, ("disabled", disabled), ("pressed", pressed), ("active", hover),
-                                 border=RADIUS + 1, padding=0, sticky="nsew")
+                                 border=RADIUS + 1, padding=0, sticky="nsew", width=SIDE, height=SIDE)  # (the size asked
+            # for stays the small image's: a large image would make every button as tall as the image)
             style.layout(f"{name}.TButton", [(element, {"sticky": "nsew", "children": [
                 ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})])
         global _style
