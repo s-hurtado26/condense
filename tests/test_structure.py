@@ -133,3 +133,17 @@ def test_one_way_to_open_a_window():
                     and isinstance(node.func.value, ast.Name) and node.func.value.id == "tk"):
                 direct.append(f"{mod}:{node.lineno}")
     assert not direct, direct
+
+
+def test_one_way_to_ask_and_tell():
+    """Every message goes through _confirm / _inform / _warn / _report_error (gui/dialogs.py): questions that delete,
+    replace, rename or move default to No, errors are also written to the Console tab."""
+    direct = []
+    for path, mod in _modules():
+        if mod == "condense.gui.dialogs":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "messagebox"
+                    and node.attr.startswith(("ask", "show"))):
+                direct.append(f"{mod}:{node.lineno} messagebox.{node.attr}")
+    assert not direct, direct

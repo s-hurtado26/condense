@@ -78,7 +78,7 @@ class GapsMixin:
             return None
         media = self._media()
         if media is None:
-            messagebox.showinfo("Untranscribed stretches", "The recording of this transcript was not found.", parent=self)
+            self._inform("Untranscribed stretches", "The recording of this transcript was not found.", parent=self)
             return None
         T = THEME
         win = self._dialog(f"Untranscribed stretches — {doc.base_name}", pad=(14, 12))

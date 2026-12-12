@@ -67,7 +67,7 @@ class StorageMixin:
 
         def confirm(paths, what) -> bool:
             size = storage.human(sum(p.stat().st_size for p in paths if p.exists()))
-            return messagebox.askyesno("Storage", f"Delete {len(paths)} {what} ({size})? This cannot be undone.", parent=win)
+            return self._confirm("Storage", f"Delete {len(paths)} {what} ({size})? This cannot be undone.", parent=win, danger=True)
 
         def report(res, what):
             msg = f"Deleted {res['deleted']} {what}, freed {storage.human(res['bytes'])}."

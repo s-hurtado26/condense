@@ -47,7 +47,7 @@ class TrimDialogMixin:
         info = trimlib.probe(video)
         dur = info["duration"]
         if dur <= 0:
-            messagebox.showerror("Trim", f"Could not read {video.name}.", parent=self)
+            self._report_error("Trim", f"Could not read {video.name}.", parent=self)
             return None
         st = {"cuts": llc_cuts(video, dur), "pos": 0.0, "start": None, "imgs": {}, "proc": None}
         win = self._dialog(f"Trim before transcribing — {video.name}", pad=(14, 12))
@@ -179,14 +179,14 @@ class TrimDialogMixin:
                     existing.unlink()
                     self._append_log(f"Removed the trim of {video.name}.", "INFO")
                 elif existing is not None:
-                    messagebox.showinfo("Trim", f"{existing.name} was made in LosslessCut; Condense leaves it as it is. "
+                    self._inform("Trim", f"{existing.name} was made in LosslessCut; Condense leaves it as it is. "
                                                 "Delete it yourself to transcribe the whole video.", parent=win)
                     return
                 win.destroy()
                 on_saved and on_saved()
                 return
-            if existing is not None and not ours and not messagebox.askyesno(
-                    "Trim", f"{existing.name} (made in LosslessCut) will be replaced by these cuts. Continue?", parent=win):
+            if existing is not None and not ours and not self._confirm(
+                    "Trim", f"{existing.name} (made in LosslessCut) will be replaced by these cuts. Continue?", parent=win, danger=True):
                 return
             if existing is not None and existing != target:
                 existing.unlink()

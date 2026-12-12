@@ -8,9 +8,15 @@ Each one
 - opens centred over the main window, a little above the middle, on the screen the main window is on — unless it
   places itself (place=False: a window that remembers where you put it, or a pop-up beside a button).
 
+Messages go one way too: ``_confirm`` asks (danger=True for what deletes, replaces, renames or moves: a warning, and
+No is the default, so a stray Enter does nothing), ``_inform`` tells, ``_report_error`` says what failed and writes it
+to the Console tab as well. Before, every question defaulted to Yes — on the Mac, Enter answered Yes to "Delete
+code?" and "Replace … in all transcripts?".
+
 Before, about half the windows closed on Escape, eight did anything on Enter, half could go behind the main window,
 and each opened wherever the system put it."""
 import tkinter as tk
+from tkinter import messagebox
 from typing import Optional, Tuple
 
 from condense.gui.theme import THEME
@@ -99,3 +105,27 @@ class DialogMixin:
             win.geometry(f"+{max(0, x)}+{max(0, y)}")
         except tk.TclError:
             pass
+
+    # ----- messages -----
+    def _confirm(self, title: str, message: str, danger: bool = False, parent=None, cancel: bool = False, **kw):
+        """Yes/No (cancel=True: Yes/No/Cancel → True/False/None). danger: what can't simply be taken back — deleting,
+        replacing files or text, renaming or moving files, stopping work: a warning, and No is the default."""
+        if danger:
+            kw.setdefault("icon", "warning")
+            kw.setdefault("default", "no")
+        ask = messagebox.askyesnocancel if cancel else messagebox.askyesno
+        return ask(title, message, parent=parent or self, **kw)
+
+    def _inform(self, title: str, message: str, parent=None, **kw):
+        return messagebox.showinfo(title, message, parent=parent or self, **kw)
+
+    def _warn(self, title: str, message: str, parent=None, **kw):
+        return messagebox.showwarning(title, message, parent=parent or self, **kw)
+
+    def _report_error(self, title: str, message: str, parent=None, **kw):
+        """What failed, in a message — and on the Console tab, where it stays after the message is closed."""
+        try:
+            self._append_log(f"{title}: {message}", "ERROR")
+        except Exception:  # noqa: BLE001  (the message is what matters)
+            pass
+        return messagebox.showerror(title, message, parent=parent or self, **kw)

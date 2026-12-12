@@ -85,7 +85,7 @@ class HistoryMixin:
             doc.save(backup=True)
             created = self._export(doc, now=export_now)
         except Exception as exc:
-            messagebox.showerror("Could not save transcript", str(exc), parent=self)
+            self._report_error("Could not save transcript", str(exc), parent=self)
             return None
         if previous is not None:
             self._push_undo(doc.path, message, previous)
@@ -142,7 +142,7 @@ class HistoryMixin:
             doc.save(backup=True)
             self._export(doc)
         except Exception as exc:
-            messagebox.showerror("Could not save transcript", str(exc), parent=self)
+            self._report_error("Could not save transcript", str(exc), parent=self)
             return
         self.edit_original = ("", "")
         self._rerender()
@@ -183,7 +183,7 @@ class HistoryMixin:
             self.lbl_status.config(text="Open a transcript first.")
             return
         if not doc.list_backups():
-            messagebox.showinfo("Backups", "No backups yet for this transcript. They are made automatically while you edit "
+            self._inform("Backups", "No backups yet for this transcript. They are made automatically while you edit "
                                            f"(at most every {doc.BACKUP_EVERY_S // 60} minutes, the last {doc.BACKUPS_KEPT} are kept).", parent=self)
             return
         path = self._ask_open_file("Restore which backup?", str(doc.backup_dir), [("Transcript backup", f"*{TranscriptDocument.SUFFIX}")])
@@ -192,7 +192,7 @@ class HistoryMixin:
         try:
             data = TranscriptDocument.load(Path(path)).data
         except Exception as exc:
-            messagebox.showerror("Could not read backup", str(exc), parent=self)
+            self._report_error("Could not read backup", str(exc), parent=self)
             return
         self._autosave_edit()
         data["base_name"] = doc.base_name

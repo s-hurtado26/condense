@@ -712,7 +712,7 @@ class ProjectPanelMixin:
         return None
 
     def _pp_transcribe(self, media: List[Path]):
-        if not messagebox.askyesno("Transcribe", f"Add {len(media)} recording(s) to Tasks, with the current Settings?\n\n"
+        if not self._confirm("Transcribe", f"Add {len(media)} recording(s) to Tasks, with the current Settings?\n\n"
                                    + "\n".join(f"• {m.name}" for m in media[:8]) + ("\n…" if len(media) > 8 else "")
                                    + "\n\nThe results are saved next to each recording, so they appear here when done.", parent=self):
             return None
@@ -740,7 +740,7 @@ class ProjectPanelMixin:
         items = [it for it in items if it.get("media") and not it.get("episode")]
         if not items:
             return None
-        if not messagebox.askyesno("Compress video", f"Make a compressed copy of {len(items)} video(s), with the current Settings?\n\n"
+        if not self._confirm("Compress video", f"Make a compressed copy of {len(items)} video(s), with the current Settings?\n\n"
                                    + "\n".join(f"• {it['media'].name}" for it in items[:8]) + ("\n…" if len(items) > 8 else "")
                                    + "\n\nThe originals stay as they are; nothing is transcribed again.", parent=self):
             return None
@@ -772,17 +772,19 @@ class ProjectPanelMixin:
             m.add_command(label="Open Transcript", command=lambda: self._pp_activate(first))
             if first["role"] == "session":
                 m.add_command(label="Videos & Clips…", command=lambda: (self._pp_activate(first), self._videos_window()))
-                m.add_command(label="Find Interview Clips in This Session…",
+                m.add_command(label="Find Interview Clips in This Recording…",
                               command=lambda: (self._pp_activate(first), self._link_clips_dialog()))
         done = [s["transcript"] for s in sel if s.get("row") and "error" not in s["row"] and not s.get("episode")]
         if done:
             m.add_command(label=f"Mark All Checked (100 %){'' if len(done) == 1 else f' — {len(done)} transcripts'}",
                           command=lambda: self._mark_transcripts_checked(done, True))
             m.add_command(label="Mark All Not Checked", command=lambda: self._mark_transcripts_checked(done, False))
-            m.add_command(label=f"Video with Subtitles…{'' if len(done) == 1 else f' — {len(done)} transcripts'}",
-                          command=lambda: self._subtitles_dialog(done))
-            m.add_command(label=f"Copy for MAXQDA (H.264)…{'' if len(done) == 1 else f' — {len(done)} transcripts'}",
-                          command=lambda: self._maxqda_copy_dialog(done))
+            # mirrors Export ▾ ▸ Video… with its names (the kinds that work on several transcripts)
+            from condense.gui.video_export_ui import SHORT
+            vid = PopupMenu(self)
+            vid.add_command(label=f"{SHORT['maxqda']}…", command=lambda: self._maxqda_copy_dialog(done))
+            vid.add_command(label=f"{SHORT['subtitles']}…", command=lambda: self._subtitles_dialog(done))
+            m.add_cascade(label=f"Export Video{'' if len(done) == 1 else f' — {len(done)} transcripts'}", menu=vid)
         others = [s for s in sel if s.get("media") and s.get("role") != "session" and not s.get("episode")
                   and Path(s["media"]).suffix.lower() in VIDEO_EXTS]
         if others and self._pp_session_of(others[0]) is not None:

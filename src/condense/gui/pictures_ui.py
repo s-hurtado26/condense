@@ -127,7 +127,7 @@ class PicturesMixin:
             same = [q for q in piclib.unplaced(doc) if (q.get("camera") or "") == (p.get("camera") or "")
                     and q.get("taken") is not None] if p.get("taken") is not None else []
             msg = f"Placed the photo {p.get('title')} at {piclib.when(p)}."
-            if same and messagebox.askyesno(
+            if same and self._confirm(
                     "Place the others too?", f"{len(same)} more photo(s) from {p.get('camera') or 'the same camera'} aren't "
                     "placed yet. Place them by their own times, relative to this one? (Its clock may be wrong, but the time "
                     "between its photos is right.)", parent=win):

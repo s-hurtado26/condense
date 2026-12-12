@@ -223,10 +223,10 @@ app._render_doc(TD.load(d.path))
 st = app._videos_window()
 rows = st["rows"]
 vids = app.active_doc.videos()
-assert "main" in rows and "GH010042" in rows["main"]["title"] and "Show" in rows["main"]["actions"], rows.get("main")
+assert "main" in rows and "GH010042" in rows["main"]["title"] and "Show it big" in rows["main"]["actions"], rows.get("main")
 for v in vids:
     r = rows[f"video:{v['id']}"]
-    assert {"Show", "By sound", "By hand…", "Remove"} <= set(r["actions"]), r
+    assert {"Show it big", "Sync by its sound", "Sync by hand…", "Remove"} <= set(r["actions"]), r
 ipad_row = next(r for k, r in rows.items() if k.startswith("video:") and "iPad screen" in r["title"])
 assert "matched by sound" in ipad_row["info"] and "0:00:2" in ipad_row["info"], ipad_row["info"]
 tab = next(v for v in vids if v["label"] == "Tablet")

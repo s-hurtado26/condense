@@ -92,7 +92,7 @@ class GpuCheckMixin:
         if not cpu_bound:
             return True
         reason = g.get("warning") or "The GPU is not available."
-        return bool(messagebox.askyesno(
+        return bool(self._confirm(
             "Transcribe on the CPU?",
             f"{reason}\n\nTranscription would run on the CPU: it works, but takes much longer — often longer than the "
             f"recording itself.\n\nRun anyway? (Help ▸ Test GPU shows the details.)",

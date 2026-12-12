@@ -441,6 +441,19 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
             self._tip(b, tip)
         return b
 
+    def _name_chip(self, parent, text: str, color: str, cmd, bg: Optional[str] = None, bold: bool = True,
+                   tip: Optional[str] = None):
+        """A name to click, in its colour, without an outline (the speakers above the segment, the recent codes in Code
+        mode, + Speaker): one look for all of them. cmd runs on a click and from the keys (condense_invoke)."""
+        chip = tk.Label(parent, text=text, font=self.f["small_bold" if bold else "small"], padx=8, pady=2, cursor="hand2",
+                        bg=bg or THEME["bg_card"], fg=color, highlightthickness=0)
+        chip.bind("<Button-1>", lambda e: cmd())
+        chip.condense_invoke = cmd
+        chip.condense_color = color
+        if tip:
+            self._tip(chip, tip)
+        return chip
+
     def _heading(self, parent, text: str, bg: Optional[str] = None, **kw):
         """The one heading style of the window (Tasks, Codebook, Codings, Timeline, Settings cards): small, bold,
         grey, in normal case — the content is what stands out, not its label."""
@@ -595,7 +608,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         em.add_separator()
         em.add_command(label="Episodes (Interviews, Phases)…", command=self._episodes_dialog)
         em.add_command(label="Mark Selection as Episode  (E)", command=self._mark_episode)
-        em.add_command(label="Find Interview Clips in Recording…", command=self._link_clips_dialog)
+        em.add_command(label="Find Interview Clips in This Recording…", command=self._link_clips_dialog)
         em.add_command(label="Select All Segments  (⌘A in transcript)" if IS_MAC else "Select All Segments  (Ctrl+A in transcript)", command=self._select_all_segments)
         em.add_separator()
         mm = tk.Menu(em, tearoff=0)
@@ -621,7 +634,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         q.add_command(label="Remove Selected", command=self._remove_selected)
         q.add_command(label="Combine Selected into One Merge Task", command=self._combine_selected)
         q.add_command(label="Split Merge Task into Single Tasks", command=self._split_merge_task)
-        q.add_command(label="Apply Current Settings to Selected", command=self._task_use_current_settings)
+        q.add_command(label="Use Current Settings for Selected", command=self._task_use_current_settings)
         q.add_command(label="Reset Selected to Pending", command=self._reset_selected_jobs)
         q.add_command(label="Clear Completed", command=self._clear_completed_jobs)
         mb.add_cascade(label="Queue", menu=q)
@@ -1099,7 +1112,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
 
     def _on_close(self):
         if self.worker is not None and self.worker.is_alive():
-            if not messagebox.askyesno("Quit?", "A pipeline run is in progress. Stop it and quit?", parent=self):
+            if not self._confirm("Quit?", "A pipeline run is in progress. Stop it and quit?", parent=self, danger=True):
                 return
             self.stop_event.set()
             proc = self.worker.current_proc
@@ -1122,7 +1135,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
     # ================================================================== dialogs
     def _show_about(self):
         how = "installed with the installer — updates: Help ▸ Check for Updates" if updates.update_command() else "a development copy (update with git pull)"
-        messagebox.showinfo("About Condense", f"Condense {__version__}\n\nLocal video, audio and transcript processing for qualitative research.\n"
+        self._inform("About Condense", f"Condense {__version__}\n\nLocal video, audio and transcript processing for qualitative research.\n"
                                               f"This copy is {how}.\n\nMIT licence · https://github.com/{updates.REPO}", parent=self)
 
     @staticmethod
