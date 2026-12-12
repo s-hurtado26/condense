@@ -210,11 +210,11 @@ class TrimWindow(dict):
 
         def check():
             if proc.poll() is None:
-                self.win.after(500, check)
+                later(self.win, 500, check)
             elif proc.returncode not in (0, -9, -15):
                 self.app.lbl_status.config(text=f"⚠ The preview could not be played: "
                                                 f"{last_error_line(errf, f'ffplay ended with code {proc.returncode}')}")
-        self.win.after(500, check)
+        later(self.win, 500, check)
 
     def stop_play(self):
         if self["proc"] is not None and self["proc"].poll() is None:

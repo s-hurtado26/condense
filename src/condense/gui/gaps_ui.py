@@ -151,7 +151,7 @@ class GapsMixin:
 
         def poll():
             if not st.get("done"):
-                win.after(200, poll)
+                later(win, 200, poll)
                 return
             if st.get("error"):
                 lbl.config(text=f"⚠ {st['error']}", fg=T["warn"])
@@ -170,7 +170,7 @@ class GapsMixin:
         if wait:
             poll()
             return win, api
-        win.after(200, poll)
+        later(win, 200, poll)
         return win, api
 
     def _next_gap(self):

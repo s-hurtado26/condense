@@ -13,6 +13,33 @@ EDIT_MOD = "Control" if IS_MAC else "Alt"
 # doesn't know — a combobox's drop-down list arrives as a name, not an object (AttributeError), and focus_get() or
 # winfo_containing() can't look it up (KeyError)
 WIDGET_ERRORS = (tk.TclError, AttributeError, KeyError)
+
+
+def later(widget, ms: int, fn, *args):
+    """fn(*args) after ms (0: once Tk is idle), if widget still exists then. Scheduled on the main window, never on
+    widget itself: Tk keeps an `after` by the name of its command, and a widget closed first deletes that command
+    while Tk still holds the name. tkinter names commands alike (every lambda: "<id><lambda>"), so the name could be
+    given to a new callback — a window's Escape handler — which Tk then called with no arguments (CI, #70 and #73).
+    Returns the id for cancel_later."""
+    def run():
+        try:
+            alive = bool(widget.winfo_exists())
+        except tk.TclError:
+            alive = False
+        if alive:
+            fn(*args)
+    root = widget._root()
+    return root.after(ms, run) if ms else root.after_idle(run)
+
+
+def cancel_later(widget, job) -> None:
+    """Cancel what later() scheduled (through the main window, which holds its command)."""
+    if job is None:
+        return
+    try:
+        widget._root().after_cancel(job)
+    except tk.TclError:
+        pass
 EDIT_MOD_LABEL = "⌃" if IS_MAC else "Alt+"
 
 # Bits of a key event's state that make a key a shortcut (⌘C, Ctrl+1 …) rather than a plain key. Each platform
@@ -134,7 +161,7 @@ class FlowFrame(tk.Frame):
 
     def add(self, widget):
         self._items.append(widget)
-        self.after_idle(self.relayout)
+        later(self, 0, self.relayout)
         return widget
 
     def remove(self, widget):
@@ -145,7 +172,7 @@ class FlowFrame(tk.Frame):
             self.hidden.remove(widget)
         self._placed.pop(widget, None)
         widget.destroy()
-        self.after_idle(self.relayout)
+        later(self, 0, self.relayout)
 
     def clear(self):
         """Remove the children but keep the current height until the new ones are laid out: shrinking to nothing and
@@ -154,14 +181,14 @@ class FlowFrame(tk.Frame):
             w.destroy()
         self._items = []
         self._placed = {}
-        self.after_idle(self.relayout)
+        later(self, 0, self.relayout)
 
     def _on_configure(self, event):
         """A new width: laid out once when Tk is idle (a drag sends many widths; only the last one counts)."""
         if event.width != self._last_width:
             self._last_width = event.width
             if self._relayout_job is None:
-                self._relayout_job = self.after_idle(self._relayout_now)
+                self._relayout_job = later(self, 0, self._relayout_now)
 
     def _relayout_now(self):
         self._relayout_job = None
@@ -371,7 +398,7 @@ class Tooltip:
 
     def _schedule(self, _event=None):
         self._cancel()
-        self._job = self.widget.after(self.DELAY_MS, self._show)
+        self._job = later(self.widget, self.DELAY_MS, self._show)
 
     def _moved(self, _event=None):
         if self.win is not None:
@@ -387,10 +414,7 @@ class Tooltip:
 
     def _cancel(self):
         if self._job is not None:
-            try:
-                self.widget.after_cancel(self._job)
-            except WIDGET_ERRORS:
-                pass
+            cancel_later(self.widget, self._job)
             self._job = None
 
     def _show(self):

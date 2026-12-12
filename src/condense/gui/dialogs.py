@@ -20,6 +20,7 @@ from tkinter import messagebox
 from typing import Optional, Tuple
 
 from condense.gui.theme import THEME
+from condense.gui.widgets import later
 
 TYPES_RETURN = ("Text",)  # (in a text box Enter is a new line; Entry/Combobox fields hand it to the window)
 
@@ -40,7 +41,7 @@ class DialogMixin:
         win.bind("<Return>", lambda e: self._dialog_enter(win, e))
         win.bind("<KP_Enter>", lambda e: self._dialog_enter(win, e))
         if place:
-            win.after_idle(lambda: self._dialog_place(win, parent))
+            later(win, 0, self._dialog_place, win, parent)
         return win
 
     def _dialog_close(self, win) -> str:

@@ -18,6 +18,7 @@ from condense.core.transcript import TranscriptDocument
 from condense.core.util import parse_time, precise_ts, short_ts
 from condense.gui.theme import THEME
 from condense.gui.video_decoder import Decoder
+from condense.gui.widgets import later
 from condense.media import trim as trimlib
 
 SIZE = (480, 270)  # each side's picture
@@ -61,7 +62,7 @@ class HandSync(dict):
         self.set_steps()
         self.move_left(t_now)
         self.move_right(self["vt"])
-        win.after(60, self.pump)
+        later(win, 60, self.pump)
 
     # ----- the window -----
     def _label(self, parent, text: str, **kw):
@@ -369,4 +370,4 @@ class HandSync(dict):
                 pic.configure(image="", text="No picture at this moment")
                 self[key] = None
                 dec.error = dec.still_error = ""
-        win.after(60, self.pump)
+        later(win, 60, self.pump)

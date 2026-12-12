@@ -79,7 +79,7 @@ class RenameWindow(dict):
         if not rn.last_was_rename(project):
             self.btn_undo.configure(state=tk.DISABLED)
         self.update(preview=self.preview, toggle=self.toggle, edit=self.edit, rename=self.rename, undo=self.undo)
-        win.after(50, self.preview)
+        later(win, 50, self.preview)
 
     def _build_patterns(self, saved: Dict):
         """Sessions / Interviews: ticked, and their pattern (Enter shows the new names; it never renames)."""

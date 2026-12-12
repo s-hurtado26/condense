@@ -493,10 +493,10 @@ class OverviewWindow(dict):
             try:
                 rows = results.get_nowait()
             except _queue.Empty:
-                self.win.after(120, poll)
+                later(self.win, 120, poll)
                 return
             self.show(rows)
-        self.win.after(120, poll)
+        later(self.win, 120, poll)
         return None
 
     def selected(self) -> List[Dict]:

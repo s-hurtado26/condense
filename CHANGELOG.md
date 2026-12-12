@@ -4,6 +4,10 @@
 
 The last long functions, in parts. (The interface, step seven.) Everything looks and works the same.
 
+- **Fixed: closing a window could, now and then, run another window's key handler** (seen as an error in CI on
+  Windows and Linux). A timer set on a window that closed before it was due left Tk holding a stale name, which a new
+  handler could take over. Timers for windows are now held by the main window and skipped once their window is
+  gone; a test keeps it that way.
 - **Names & pseudonyms, Project speakers and Videos & clips** are each a class of their own (`NamesWindow`,
   `SpeakersWindow`, `VideosWindow`).
 - **The timeline** works out what to draw in four steps: the bands (episodes, sections, pictures, videos, cuts), the

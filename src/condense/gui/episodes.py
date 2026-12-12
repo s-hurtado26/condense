@@ -584,9 +584,9 @@ class ClipsWindow(dict):
                 stop.set()
                 return
             if not self._drain(q):
-                self.win.after(150, poll)
+                later(self.win, 150, poll)
         self.app._background(work, what="Finding interview clips")
-        self.win.after(150, poll)
+        later(self.win, 150, poll)
         return None
 
     def _drain(self, q) -> bool:
