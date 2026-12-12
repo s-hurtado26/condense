@@ -492,7 +492,7 @@ class CodingTimelineMixin:
     def _add_to_timeline_menu(self, btn=None):
         menu = self._make_menu(self._add_to_timeline_items())
         if btn is not None:
-            menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+            menu.popup_below(btn)
         return menu
 
     def _add_code_here(self, code_id: str):

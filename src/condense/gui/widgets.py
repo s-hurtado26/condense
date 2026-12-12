@@ -216,7 +216,7 @@ class FlowFrame(tk.Frame):
             label = str(w.cget("text")).replace(" ▾", "")
             sub = getattr(w, "menu", None)
             if sub is not None:  # a dropdown: its own menu, opened where ⋯ is
-                menu.add_command(label=label + " …", command=lambda m=sub: m.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height()))
+                menu.add_command(label=label + " …", command=lambda m=sub: m.popup_below(btn))
             elif getattr(w, "condense_invoke", None) is not None:  # a chip (a label that acts as a button)
                 menu.add_command(label=label, command=w.condense_invoke)
             else:
@@ -225,7 +225,7 @@ class FlowFrame(tk.Frame):
             if self.hidden and extra.items:
                 menu.add_separator()
             menu.items.extend(extra.items)
-        menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+        menu.popup_below(btn)
         return menu
 
     def _relayout_one_line(self):

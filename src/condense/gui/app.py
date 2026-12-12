@@ -315,10 +315,8 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         """A button that opens a menu. items: (label, command) · ("-",) · ("check", label, BooleanVar) ·
         ("cascade", label, [items]). align="right": the menu ends where the button ends (at the window's right)."""
         menu = self._make_menu(items)
-        menu.align_right = align == "right"
         btn = self._tool(parent, text, lambda: None)
-        btn.configure(command=lambda: menu.tk_popup(btn.winfo_rootx() + (btn.winfo_width() if align == "right" and not menu.native() else 0),
-                                                    btn.winfo_rooty() + btn.winfo_height()))
+        btn.configure(command=lambda: menu.popup_below(btn, right=align == "right"))
         btn.menu = menu
         return btn
 
