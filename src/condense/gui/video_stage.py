@@ -202,10 +202,7 @@ class VideoStageMixin:
         cur = self._video_layout()
         menu = self._make_menu([(("● " if k == cur else "    ") + label, lambda k=k: self._set_video_layout(k)) for k, label in LAYOUTS])
         if btn is not None:
-            try:
-                menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
-            except Exception:  # noqa: BLE001
-                pass
+            menu.popup_below(btn)
         return menu
 
     def _video_beside(self) -> Optional[str]:
@@ -278,7 +275,7 @@ class VideoStageMixin:
         width = 0
         try:
             width = int(scr.frame.winfo_width()) // 40
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             pass
         return (id(doc), vids, bool(doc.find_video()), self._stage_big(), self._video_layout(), self._sound_choice(),
                 self._main_video_label(), repr(self._reference()), width, getattr(scr, "strip_beside", False),
@@ -355,7 +352,7 @@ class VideoStageMixin:
         try:
             width = max(200, int(scr.frame.winfo_width()) - 20)
             height = max(100, int(scr.frame.winfo_height()) - int(scr.head.winfo_reqheight()) - 40)
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             width, height = 480, 400
         items = [("video", k) for k in rest] + [("ref", None)]
         if getattr(scr, "strip_compact", False) and not scr.window:
@@ -388,7 +385,7 @@ class VideoStageMixin:
         self._stage_fit(scr)
         try:  # (once Tk has measured the new small videos)
             self.after_idle(lambda: self._stage_fit(scr))
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             pass
         if scr is self._video_screen():
             pos = self._current_pos()
@@ -438,7 +435,7 @@ class VideoStageMixin:
             return False
         try:
             w, h = int(scr.frame.winfo_width()), int(scr.frame.winfo_height())
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             return False
         return w > 100 and h > w * 1.1
 
@@ -481,7 +478,7 @@ class VideoStageMixin:
         try:
             w = int(scr.frame.winfo_width()) - 20
             frame_h = int(scr.frame.winfo_height())
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             return
         if w < 100:
             return
@@ -515,7 +512,7 @@ class VideoStageMixin:
             if frame_h > 60:
                 room = frame_h - int(scr.head.winfo_reqheight()) - int(scr.strip.winfo_reqheight()) - 30
                 h = min(h, room)
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             pass
         h = max(min(120, room) if room is not None else 120, h, 40)  # (never taller than the room there is)
         if abs(int(scr.stage.cget("height") or 0) - h) > 2:
@@ -628,7 +625,7 @@ class VideoStageMixin:
         if job is not None:
             try:
                 self.after_cancel(job)
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 pass
 
         def settle():
@@ -636,7 +633,7 @@ class VideoStageMixin:
             try:
                 if not tile.box.winfo_exists():
                     return
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 return
             size = self._tile_size(tile)
             if tile.size is not None and abs(size[0] - tile.size[0]) < 8 and abs(size[1] - tile.size[1]) < 8:
@@ -661,10 +658,7 @@ class VideoStageMixin:
         menu = self._make_menu([(f"By its sound (if it recorded the room)", lambda: self._resync_video(key)),
                                 (f"By hand… (pick the same moment in both)", lambda: self._sync_by_hand_dialog(key))])
         if at is not None:
-            try:
-                menu.tk_popup(at.winfo_rootx(), at.winfo_rooty() + at.winfo_height())
-            except Exception:  # noqa: BLE001
-                pass
+            menu.popup_below(at)
         return menu
 
     def _tile_size(self, tile: SimpleNamespace) -> Tuple[int, int]:
@@ -673,7 +667,7 @@ class VideoStageMixin:
         if tile.cell:
             try:
                 w, h = int(tile.box.winfo_width()), int(tile.box.winfo_height())
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 w = h = 0
         if w <= 40 or h <= 30:
             w = int(tile.box.cget("width") or 148)
@@ -746,14 +740,14 @@ class VideoStageMixin:
                 w, h, data = got[1]
                 try:
                     img = tk.PhotoImage(data=b"P6\n%d %d\n255\n" % (w, h) + data, format="ppm")
-                except Exception:  # noqa: BLE001
+                except tk.TclError:  # noqa: BLE001
                     continue
                 tile.image = img
                 scr.frames[tile.key] = ((w, h), img)
                 tile.img.configure(image=img, text="")
-            elif dec.error and tile.image is None:
-                self._tile_text(tile, f"ffmpeg: {dec.error[:120]}")
-                dec.error = ""
+            elif (dec.error or dec.still_error) and tile.image is None:
+                self._tile_text(tile, f"ffmpeg: {(dec.error or dec.still_error)[:120]}")
+                dec.error = dec.still_error = ""
 
     # ================================================================== the big picture's chips, the sound, nudging
     def _stage_overlay(self, scr: SimpleNamespace):
@@ -842,7 +836,7 @@ class VideoStageMixin:
         try:
             h = int(scr.label.winfo_height())
             w = int(scr.label.winfo_width())
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             h, w = 270, 480
         size = max(11, min(26, h // 22))
         if size != scr.sub_size:
@@ -850,7 +844,7 @@ class VideoStageMixin:
             for font in (scr.sub_font, scr.sub_font_cur):
                 try:
                     font.configure(size=size)
-                except Exception:  # noqa: BLE001
+                except tk.TclError:  # noqa: BLE001
                     pass
         per_line = max(16, int(max(160, w * 0.86 - 30) / (size * 0.56)))
         words, cur = cap["words"], cap["cur"]
@@ -940,14 +934,10 @@ class VideoStageMixin:
 
     def _reference_menu_popup(self, btn=None):
         menu = self._make_menu(self._reference_menu_items())
-        try:
-            if btn is not None:
-                menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
-            else:
-                x, y = self.winfo_pointerxy()
-                menu.tk_popup(x, y)
-        except Exception:  # noqa: BLE001
-            pass
+        if btn is not None:
+            menu.popup_below(btn)
+        else:
+            menu.popup_at_pointer()
         return menu
 
     def _reference_now(self, pos: float) -> Tuple[Optional[str], Optional[Dict], Optional[Path]]:
@@ -1090,10 +1080,7 @@ class VideoStageMixin:
     def _video_menu_popup(self, btn=None):
         menu = self._make_menu(self._video_menu_items())
         if btn is not None:
-            try:
-                menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
-            except Exception:  # noqa: BLE001
-                pass
+            menu.popup_below(btn)
         return menu
 
     def _speed_menu_popup(self, btn=None):
@@ -1102,10 +1089,7 @@ class VideoStageMixin:
                  for v in self.SPEED_STEPS]
         menu = self._make_menu(items)
         if btn is not None:
-            try:
-                menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
-            except Exception:  # noqa: BLE001
-                pass
+            menu.popup_below(btn)
         return menu
 
     def _set_speed_value(self, v: float):
@@ -1116,7 +1100,7 @@ class VideoStageMixin:
     def _stage_seek_click(self, scr: SimpleNamespace, x: int):
         try:
             w = max(1, int(scr.progress.winfo_width()))
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             w = 1
         t = max(0.0, min(1.0, x / w)) * self._duration()
         self._seek_rel(t - self._current_pos())
@@ -1142,7 +1126,7 @@ class VideoStageMixin:
         cv = scr.progress
         try:
             w = int(cv.winfo_width())
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             w = 0
         cv.delete("all")
         if w > 10 and dur > 0:

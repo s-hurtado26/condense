@@ -36,16 +36,7 @@ class VideoMixin:
         tx = self._make_video_screen("tx", self.tx_paned)
         self.video_frame, self.video_label, self.lbl_video_caption = tx.frame, tx.label, tx.caption
         self.btn_link_video = tx.link
-        self._video_seg_end: Optional[float] = None  # transcript time where the linked video's current piece ends
         self._video_linking = False
-        self._video_proc: Optional[subprocess.Popen] = None
-        self._video_gen = 0
-        self._video_q: "queue.Queue" = queue.Queue(maxsize=6)
-        self._video_next = None
-        self._still_q: "queue.Queue" = queue.Queue()
-        self._still_req = 0
-        self._still_busy = False      # one frame grab at a time …
-        self._still_pending = None    # … and only the newest request waits (holding ↓ or scrolling fast)
         self._video_img = None
         self._video_panel_shown = False
         self._video_popout = None
@@ -65,7 +56,7 @@ class VideoMixin:
             self._video_stop()
             try:
                 self._video_col_width = int(self.video_frame.winfo_width()) if self.video_frame.winfo_width() > 50 else None
-            except Exception:
+            except tk.TclError:
                 self._video_col_width = None
             self.tx_paned.forget(self.video_frame)
             self._video_panel_shown = False
@@ -105,7 +96,7 @@ class VideoMixin:
         if job is not None:
             try:
                 self.after_cancel(job)
-            except Exception:
+            except tk.TclError:
                 pass
 
         def settle():
@@ -124,7 +115,7 @@ class VideoMixin:
         if pop is not None:
             try:
                 pop.win.lift()
-            except Exception:
+            except tk.TclError:
                 pass
             return pop
         win = self._dialog("Video — " + (self.active_doc.base_name if self.active_doc is not None else "Condense"),
@@ -149,7 +140,7 @@ class VideoMixin:
             return
         try:
             pop.win.attributes("-fullscreen", not bool(pop.win.attributes("-fullscreen")))
-        except Exception:
+        except tk.TclError:
             pass
 
     def _video_pop_in(self):
@@ -159,13 +150,13 @@ class VideoMixin:
         try:
             if not bool(pop.win.attributes("-fullscreen")):
                 self.settings["video_popout_geometry"] = pop.win.geometry()
-        except Exception:
+        except tk.TclError:
             pass
         self._video_popout = None
         self.__dict__.get("_video_screens", {}).pop("pop", None)
         try:
             pop.win.destroy()
-        except Exception:
+        except tk.TclError:
             pass
         self._toggle_video_panel()  # the column again, as wide as it was
         self._video_retarget()
@@ -210,19 +201,30 @@ class VideoMixin:
         if scr is not None:
             try:
                 w, h = int(scr.label.winfo_width()), int(scr.label.winfo_height())
-            except Exception:
+            except tk.TclError:
                 w = h = 0
         if w <= 40 or h <= 40:
             w, h = 480, 270
         return max(160, min(3840, w)) // 2 * 2, max(90, min(2160, h)) // 2 * 2
 
-    def _video_ffmpeg(self, media: Path, pos: float, single: bool, duration: Optional[float] = None) -> List[str]:
-        """pos: position in the video file (already mapped from transcript time). duration: stop after that long."""
-        from condense.gui.video_decoder import ffmpeg_cmd
-        w, h = self._video_size()
-        self._video_last_size = (w, h)
-        # fitted to the screen, enlarged too; lanczos keeps text and faces sharp when making the picture smaller
-        return ffmpeg_cmd(media, pos, (w, h), None if single else self._stream_fps, duration, sharp=True)
+    @property
+    def _big(self):
+        """The big picture's frames: the same decoder as the small videos', sharper (lanczos) and a few frames ahead."""
+        dec = self.__dict__.get("_big_decoder")
+        if dec is None:
+            from condense.gui.video_decoder import Decoder
+            dec = self.__dict__["_big_decoder"] = Decoder(self.VIDEO_FPS, qsize=6, sharp=True)
+        return dec
+
+    @property
+    def _video_proc(self):
+        """The big picture's stream, while it plays (None paused)."""
+        return self._big.proc
+
+    @property
+    def _video_seg_end(self) -> Optional[float]:
+        """Transcript time where the linked video's current piece ends: the stream starts again there."""
+        return self._big.seg_end
 
     def _video_start(self, pos: float):
         self._video_stop()
@@ -233,61 +235,17 @@ class VideoMixin:
         if media is None or self._video_screen() is None or not shutil.which("ffmpeg"):
             return
         vpos, change_at = self._video_map(pos)
-        self._video_seg_end = change_at  # the pump restarts the stream here (next piece of a linked video)
         if vpos is None:
             self._show_no_picture_here()
             return
-        self._video_gen += 1
-        gen = self._video_gen
-        self._stream_fps = fps = self._video_fps()
-        self._video_q = queue.Queue(maxsize=6)
-        q = self._video_q
-        duration = (change_at - pos) if change_at is not None else None
-        errf = tempfile.TemporaryFile()  # (ffmpeg's messages: shown when it gives no picture at all)
-        try:
-            proc = subprocess.Popen(self._video_ffmpeg(media, vpos, single=False, duration=duration),
-                                    stdout=subprocess.PIPE, stderr=errf)
-        except Exception:
-            return
-        self._video_proc = proc
-
-        def reader():
-            i = 0
-            frames = 0
-            try:
-                while self._video_gen == gen:
-                    frame = read_ppm_frame(proc.stdout)
-                    if frame is None:
-                        break
-                    item = (gen, pos + i / fps, frame)
-                    i += 1
-                    frames += 1
-                    while self._video_gen == gen:  # bounded queue = ffmpeg is paced by playback
-                        try:
-                            q.put(item, timeout=0.2)
-                            break
-                        except queue.Full:
-                            continue
-            except (OSError, ValueError):  # the pipe was closed under us: the stream was stopped
-                pass
-            finally:
-                end_process(proc)  # also when ffmpeg is still writing: it must not stay behind
-                if not frames and self._video_gen == gen and proc.returncode not in (0, None, -9, -15):
-                    why = last_error_line(errf, f"ffmpeg ended with code {proc.returncode}")
-                    self.after(0, lambda: self._show_no_picture_why(why))  # (it stayed black without a word)
-                errf.close()
-
-        threading.Thread(target=reader, daemon=True).start()
+        self._stream_fps = self._big.fps = self._video_fps()
+        size = self._video_last_size = self._video_size()  # fitted to the screen, enlarged too
+        self._big.start(media, vpos, pos, size, (change_at - pos) if change_at is not None else None)
+        self._big.seg_end = change_at  # the pump starts the stream again here (next piece of a linked video)
 
     def _video_stop(self):
         self._tiles_stop()
-        self._video_gen = self.__dict__.get("_video_gen", 0) + 1
-        proc = self.__dict__.get("_video_proc")
-        if proc is not None:
-            end_process(proc)
-        self._video_proc = None
-        self._video_next = None
-        self._video_seg_end = None
+        self._big.stop()
 
     def _video_still(self, pos: float):
         if self._video_screen() is None:
@@ -300,34 +258,12 @@ class VideoMixin:
             self._show_no_video()
             return
         vpos, _ = self._video_map(pos)
-        self._still_req += 1
-        req = self._still_req
         if vpos is None:
+            self._big.cancel_still()  # (a frame still being grabbed for an earlier moment isn't shown)
             self._show_no_picture_here()
             return
-        cmd = self._video_ffmpeg(media, vpos, single=True)
-        if self.__dict__.get("_still_busy"):
-            self._still_pending = (req, pos, cmd)  # replaces any older waiting request
-            return
-        self._still_grab(req, pos, cmd)
-
-    def _still_grab(self, req: int, pos: float, cmd: List[str]):
-        self._still_busy = True
-
-        def grab():
-            err = ""
-            try:
-                res = subprocess.run(cmd, capture_output=True, timeout=20)
-                import io
-                frame = read_ppm_frame(io.BytesIO(res.stdout))
-                if frame is None:
-                    lines = [ln for ln in res.stderr.decode("utf-8", "replace").splitlines() if ln.strip()]
-                    err = lines[-1].strip() if lines else f"ffmpeg ended with code {res.returncode}"
-            except Exception as exc:  # noqa: BLE001
-                frame, err = None, str(exc) or type(exc).__name__
-            self._still_q.put((req, pos, frame, err))  # also when it failed: the pump starts the next one
-
-        threading.Thread(target=grab, daemon=True).start()
+        size = self._video_last_size = self._video_size()
+        self._big.still(media, vpos, pos, size)
 
     def _set_link_button(self, shown: bool):
         scr = self._video_screen() or self.__dict__.get("_video_screens", {}).get("tx")
@@ -388,7 +324,7 @@ class VideoMixin:
         w, h, data = frame
         try:
             img = tk.PhotoImage(data=b"P6\n%d %d\n255\n" % (w, h) + data, format="ppm")
-        except Exception:
+        except tk.TclError:
             return
         self._video_img = img  # keep a reference, or Tk drops the image
         scr = self._video_target()
@@ -404,44 +340,20 @@ class VideoMixin:
                 if scr.play_btn is not None and getattr(scr, "shows_playing", None) != playing:
                     scr.play_btn.configure(text="⏸" if playing else "▶")
                     scr.shows_playing = playing
-            if self.playing and self._video_seg_end is not None and self._current_pos() >= self._video_seg_end - 0.02:
+            big = self._big
+            if self.playing and big.seg_end is not None and self._current_pos() >= big.seg_end - 0.02:
                 self._video_start(self._current_pos())  # next piece of a linked video (or a gap without picture)
-            if self._video_proc is not None and self.playing:
-                now = self._current_pos()
-                latest = None
-                while True:
-                    item = self._video_next
-                    self._video_next = None
-                    if item is None:
-                        try:
-                            item = self._video_q.get_nowait()
-                        except queue.Empty:
-                            break
-                    if item[0] != self._video_gen:
-                        continue
-                    if item[1] <= now + 0.05:
-                        latest = item
-                    else:
-                        self._video_next = item  # not due yet
-                        break
-                if latest is not None:
-                    self._show_frame(latest[1], latest[2])
-                    frame_tick = True
-            while True:
-                try:
-                    req, pos, frame, err = self._still_q.get_nowait()
-                except queue.Empty:
-                    break
-                self._still_busy = False
-                if frame is not None and req == self._still_req and not (self.playing and self._video_proc is not None):
-                    self._show_frame(pos, frame)
-                elif frame is None and err and req == self._still_req and self._video_img is None:
-                    self._show_no_picture_why(err)  # (it stayed black without a word)
-            pending = self.__dict__.get("_still_pending")
-            if pending is not None and not self._still_busy:
-                self._still_pending = None
-                if pending[0] == self._still_req:
-                    self._still_grab(*pending)
+            got = big.poll(self._current_pos(), bool(self.playing))
+            if got is not None:
+                self._show_frame(*got)
+                frame_tick = bool(self.playing and big.proc is not None)  # (a frame of the stream, not a still)
+            if big.error:  # the stream gave no picture at all: say why (it stayed black without a word)
+                self._show_no_picture_why(big.error)
+                big.error = ""
+            if big.still_error:
+                if self._video_img is None:
+                    self._show_no_picture_why(big.still_error)
+                big.still_error = ""
             try:
                 # while the big picture plays, the small videos and the subtitles change with its frames: one redraw
                 # of the window a frame (on the Mac Tk draws the whole window again for any change in it)
@@ -495,7 +407,7 @@ class VideoMixin:
         try:
             subprocess.Popen(open_command(path), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return True
-        except Exception as exc:
+        except OSError as exc:
             self._append_log(f"Could not open {path}: {exc}", "ERROR")
             return False
 
@@ -524,7 +436,7 @@ class VideoMixin:
                   f"set current time of d to {pos:.2f}\nend tell")
         try:
             subprocess.Popen(["osascript", "-e", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception as exc:
+        except OSError as exc:
             self._append_log(f"Could not open QuickTime: {exc}", "ERROR")
 
     # ----- linking a video afterwards -----

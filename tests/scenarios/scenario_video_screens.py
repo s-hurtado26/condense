@@ -37,7 +37,7 @@ def size(scr, w, h):
 
 def frame_now(pos=1.0, timeout=20):
     app._video_img = None
-    app._still_busy = False
+    app._big.still_busy = False
     app._video_still(pos)
     t_end = time.time() + timeout
     while time.time() < t_end and app._video_img is None:

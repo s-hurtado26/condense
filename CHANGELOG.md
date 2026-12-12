@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.49.0 — 2026-12-12
+
+The video area, tidied. (The interface, step three.)
+
+- **The big video and the small ones read their frames the same way.** The big picture had its own copy of the code
+  that reads frames from ffmpeg, about 90 lines alongside the small videos' reader. Now it uses that reader too,
+  sharper (lanczos) and a few frames ahead, as before. When ffmpeg gives no picture, the reason is shown the same way
+  for both.
+- **Sync by hand is its own part of the code** (`gui/hand_sync.py`), not one 345-line function. The window is
+  unchanged.
+- **▾ menus open the same way everywhere.** Under their button, or at the mouse, from one place (`popup_below`,
+  `popup_at_pointer`). Before, each had its own position sums and its own catch for a window closed meanwhile; two
+  ▾ menus (the picture's code menu and "Add to timeline") had no catch.
+- Lining a video up by its sound runs through the app's one way of working in the background, as the rest does.
+- **An error in a click, a key or a timer now also goes to the Console tab,** with where it happened. Before, it went
+  only to the log file, so a button that did nothing gave no sign why.
+- In the video area, catches that hid any error now catch only what they mean: a window already closed (Tk's error),
+  or a program that couldn't start. Other mistakes now reach the Console tab instead of being silently skipped.
+- Tests check that frames are read in one place and that menus open one way.
+
 ## 0.48.0 — 2026-12-12
 
 One way to ask, one name per thing. (The interface, step two.)

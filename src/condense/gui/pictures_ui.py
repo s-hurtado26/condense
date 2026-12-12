@@ -225,7 +225,7 @@ class PicturesMixin:
             items += [("-",), ("New code…", lambda: code(self._cd_new_code()))]
             menu = self._make_menu(items)
             if btn is not None:
-                menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+                menu.popup_below(btn)
             return menu
 
         def code(cid: Optional[str]):
