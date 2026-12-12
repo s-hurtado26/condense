@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.55.0 — 2026-12-12
+
+The task queue, a part of its own. (Components, step one.) Everything looks and works the same.
+
+- **The task queue is a component** (`QueuePanel` in `gui/queue_panel.py`), held by the app as `app.queue`, not one
+  of the 38 mixins the app was made of. It keeps its own state: the tasks, the worker running them and the task
+  details' widgets. It reaches the rest of the app through `self.app`.
+- **What other parts call is its interface,** without an underscore: `add_tasks`, `new_task`, `start`, `stop`,
+  `save`, `show_task_details` and so on (30 names). Everything else is private to it, and a test checks that no code
+  outside reaches a private name.
+- **What wasn't the queue's moved to where it belongs.** The app's message loop went to the background-work module.
+  The snapshot of the Settings tab for new tasks, the export formats, the output folder and the token went to the
+  Settings tab. The system check at start-up went to the GPU check.
+- The task cards are given the queue (its tasks), not the whole app.
+
 ## 0.54.0 — 2026-12-12
 
 Where names and settings come from. (The interface, step eight.) Everything looks and works the same.

@@ -366,9 +366,9 @@ print("[12] Compress Anyway; a sound that can't be played says why")
 task = {"id": "tX", "inputs": [str(room)], "status": "Done", "name": "GH010007",
         "kept": {"input": str(room), "estimate": 1.2e9, "source": 1.3e9, "reason": "a copy would not be clearly smaller",
                  "output_dir": str(W)}}
-n_jobs = len(app.jobs)
-new = app._compress_anyway(task, ask=False)
-assert new and len(app.jobs) == n_jobs + 1 and new["settings"]["hb_force"] and new["steps"] == {"compress": True, "audio": False, "whisper": False}
+n_jobs = len(app.queue.jobs)
+new = app.queue.compress_anyway(task, ask=False)
+assert new and len(app.queue.jobs) == n_jobs + 1 and new["settings"]["hb_force"] and new["steps"] == {"compress": True, "audio": False, "whisper": False}
 ok("Compress Anyway: a compress-only task, forced, beside the transcript")
 import tempfile as _tf
 errf = _tf.TemporaryFile()

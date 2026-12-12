@@ -24,7 +24,7 @@ from condense.gui.review_marks import ReviewMarksMixin
 from condense.gui.player import PlayerMixin
 from condense.gui.background import BackgroundMixin
 from condense.gui.dialogs import DialogMixin
-from condense.gui.queue_panel import QueueMixin
+from condense.gui.queue_panel import QueuePanel
 from condense.gui.rerun import RerunMixin
 from condense.gui.settings_tab import SettingsTabMixin
 from condense.gui.updates_ui import UpdatesMixin
@@ -59,7 +59,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -79,11 +79,8 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         # growing there, and full screen left a dark band that came back after switching apps.
         self.maxsize(16384, 16384)
 
-        self.jobs: List[Dict] = []
-        self.job_counter = 0
         self.msg_queue: queue.Queue = queue.Queue()
-        self.stop_event = threading.Event()
-        self.worker: Optional[PipelineWorker] = None
+        self.queue = QueuePanel(self)  # the task queue: its tasks, details and running (gui/queue_panel.py)
         self._persist: Dict[str, object] = {}
         self._combo_values: Dict[str, List[str]] = {}
 
@@ -109,7 +106,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         self._apply_settings()
         self._set_zoom(float(self.settings.get("ui_scale")), save=False)
         self._set_transcript_size(float(self.settings.get("transcript_scale")), save=False)
-        self._load_queue()
+        self.queue.load()
         self.after(400, self._reopen_after_restart)  # after Restart (Memory window): the transcript, where you were
 
         self.bind_all("<MouseWheel>", self._on_mousewheel, add="+")
@@ -602,12 +599,12 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
     def _build_file_menu(self, mb):
         acc = "Command-" if IS_MAC else "Ctrl+"
         file_menu = tk.Menu(mb, tearoff=0)
-        file_menu.add_command(label="Add Videos…", accelerator=f"{acc}O", command=self._add_videos)
-        file_menu.add_command(label="New Merge Task…", command=self._add_merge_task)
-        file_menu.add_command(label="Add Folder…", command=self._add_folder)
+        file_menu.add_command(label="Add Videos…", accelerator=f"{acc}O", command=self.queue.add_videos)
+        file_menu.add_command(label="New Merge Task…", command=self.queue.add_merge_task)
+        file_menu.add_command(label="Add Folder…", command=self.queue.add_folder)
         file_menu.add_separator()
         file_menu.add_command(label="Open Transcript…", accelerator=f"{acc}Shift-O" if IS_MAC else "Ctrl+Shift+O", command=self._open_transcript)
-        file_menu.add_command(label="Show Output Folder", command=self._open_selected_job_folder)
+        file_menu.add_command(label="Show Output Folder", command=self.queue.open_selected_folder)
         if not IS_MAC:
             file_menu.add_separator()
             file_menu.add_command(label="Setup & Status…", command=self._show_setup_modal)
@@ -657,17 +654,17 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
     def _build_queue_menu(self, mb):
         acc = "Command-" if IS_MAC else "Ctrl+"
         q = tk.Menu(mb, tearoff=0)
-        q.add_command(label="Run Pending Tasks", accelerator=f"{acc}R", command=self._start_pipeline)
-        q.add_command(label="Stop", accelerator=f"{acc}.", command=self._stop_pipeline)
+        q.add_command(label="Run Pending Tasks", accelerator=f"{acc}R", command=self.queue.start)
+        q.add_command(label="Stop", accelerator=f"{acc}.", command=self.queue.stop)
         q.add_separator()
-        q.add_command(label="Move Up", command=self._move_up)
-        q.add_command(label="Move Down", command=self._move_down)
-        q.add_command(label="Remove Selected", command=self._remove_selected)
-        q.add_command(label="Combine Selected into One Merge Task", command=self._combine_selected)
-        q.add_command(label="Split Merge Task into Single Tasks", command=self._split_merge_task)
-        q.add_command(label="Use Current Settings for Selected", command=self._task_use_current_settings)
-        q.add_command(label="Reset Selected to Pending", command=self._reset_selected_jobs)
-        q.add_command(label="Clear Completed", command=self._clear_completed_jobs)
+        q.add_command(label="Move Up", command=self.queue.move_up)
+        q.add_command(label="Move Down", command=self.queue.move_down)
+        q.add_command(label="Remove Selected", command=self.queue.remove_selected)
+        q.add_command(label="Combine Selected into One Merge Task", command=self.queue.combine_selected)
+        q.add_command(label="Split Merge Task into Single Tasks", command=self.queue.split_merge_task)
+        q.add_command(label="Use Current Settings for Selected", command=self.queue.use_current_settings)
+        q.add_command(label="Reset Selected to Pending", command=self.queue.reset_selected)
+        q.add_command(label="Clear Completed", command=self.queue.clear_completed)
         mb.add_cascade(label="Queue", menu=q)
         self.queue_menu = q
 
@@ -756,7 +753,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
     def _bind_menu_shortcuts(self):
         """The menus' shortcuts for the whole window (<Mod-Key-x>), and Space, Esc, undo, markers, speed."""
         keys = {
-            "o": self._add_videos, "O": self._open_transcript, "r": self._start_pipeline, "period": self._stop_pipeline,
+            "o": self.queue.add_videos, "O": self._open_transcript, "r": self.queue.start, "period": self.queue.stop,
             "equal": lambda: self._set_zoom(self.ui_scale + 0.1), "plus": lambda: self._set_zoom(self.ui_scale + 0.1),
             "minus": lambda: self._set_zoom(self.ui_scale - 0.1), "0": lambda: self._set_zoom(1.0),
             "1": lambda: self.notebook.select(self.tab_settings), "2": lambda: self.notebook.select(self.tab_console),
@@ -900,10 +897,10 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         footer.pack(fill=tk.X, side=tk.BOTTOM)
         row = tk.Frame(footer, bg=THEME["bg_panel"])
         row.pack(fill=tk.X)
-        self.btn_stop = self._tool(row, "■ Stop", self._stop_pipeline)
+        self.btn_stop = self._tool(row, "■ Stop", self.queue.stop)
         self.btn_stop.configure(state=tk.DISABLED)
         self.btn_stop.pack(side=tk.RIGHT, padx=(6, 0))
-        self.btn_run = self._tool(row, "▶  Run Pending Tasks", self._start_pipeline, primary=True)
+        self.btn_run = self._tool(row, "▶  Run Pending Tasks", self.queue.start, primary=True)
         try:  # the footer's main button: red as the one main action, but no taller than the buttons beside it
             run_style = "Foot." + str(self.btn_run.cget("style"))
             ttk.Style(self).configure(run_style, padding=(10, 3), font=self.f["small_bold"])
@@ -1003,7 +1000,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         self.tab_project = tk.Frame(self.left_tabs, bg=THEME["bg_panel"], padx=2, pady=2)
         self.left_tabs.add(self.tab_tasks, text="Tasks")
         self.left_tabs.add(self.tab_project, text="Project")
-        self._build_queue_panel(self.tab_tasks)
+        self.queue.build(self.tab_tasks)
         self._build_project_panel(self.tab_project)
         if self._project_dir() is not None:
             self.left_tabs.select(self.tab_project)
@@ -1091,7 +1088,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
             on_tasks = str(self.left_tabs.select()) == str(self.tab_tasks)
         except Exception:  # noqa: BLE001
             return
-        waiting = sum(1 for t in self.__dict__.get("jobs", []) if t.get("status") in ("Pending", "Running"))
+        waiting = sum(1 for t in (self.queue.jobs if self.__dict__.get("queue") is not None else []) if t.get("status") in ("Pending", "Running"))
         self.btn_side_tasks.configure(text=f"Tasks · {waiting}" if waiting else "Tasks",
                                       style=rounded.style_for(self.btn_side_tasks.master, "SegOn" if on_tasks else "Seg"))
         self.btn_side_project.configure(style=rounded.style_for(self.btn_side_project.master, "Seg" if on_tasks else "SegOn"))
@@ -1148,18 +1145,18 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         SettingsStore.save(self.settings)
 
     def _on_close(self):
-        if self.worker is not None and self.worker.is_alive():
+        if self.queue.worker is not None and self.queue.worker.is_alive():
             if not self._confirm("Quit?", "A pipeline run is in progress. Stop it and quit?", parent=self, danger=True):
                 return
-            self.stop_event.set()
-            proc = self.worker.current_proc
+            self.queue.stop_event.set()
+            proc = self.queue.worker.current_proc
             if proc is not None and proc.poll() is None:
                 proc.terminate()
         if not self._save_before("quitting"):
             return
         self._sync_token()
         self._save_settings()
-        self._save_queue()
+        self.queue.save()
         self._player_pause()
         self._video_stop()
         proc = self.__dict__.get("_rerun_proc")

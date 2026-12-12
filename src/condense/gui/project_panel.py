@@ -205,7 +205,7 @@ class ProjectPanelMixin:
         row = it.get("row")
         if row is None:
             media = str(it["media"]) if it.get("media") else None
-            busy = any(media in t["inputs"] for t in self.jobs if t["status"] in ("Pending", "Running")) if media else False
+            busy = any(media in t["inputs"] for t in self.queue.jobs if t["status"] in ("Pending", "Running")) if media else False
             return ("in Tasks", "queued") if busy else ("not transcribed", "todo")
         if "error" in row:
             return ("⚠ unreadable", "todo")
@@ -729,7 +729,7 @@ class ProjectPanelMixin:
                                    + "\n".join(f"• {m.name}" for m in media[:8]) + ("\n…" if len(media) > 8 else "")
                                    + "\n\nThe results are saved next to each recording, so they appear here when done.", parent=self):
             return None
-        self._enqueue_video_paths([str(m) for m in media])
+        self.queue.enqueue_video_paths([str(m) for m in media])
         self.left_tabs.select(self.tab_tasks)
         self._refresh_project_panel()
         return "queued"
@@ -739,9 +739,9 @@ class ProjectPanelMixin:
         it = self.pp_items.get(iid)
         if it is None or not it.get("media"):
             return None
-        n = len(self.jobs)
-        self._enqueue_video_paths([str(it["media"])])
-        if len(self.jobs) == n:
+        n = len(self.queue.jobs)
+        self.queue.enqueue_video_paths([str(it["media"])])
+        if len(self.queue.jobs) == n:
             return None
         self.lbl_status.config(text=kbd(f"{it['media'].name} is in Tasks — ▶ Run Pending Tasks (⌘R) starts it."))
         self._refresh_project_panel()
@@ -757,19 +757,19 @@ class ProjectPanelMixin:
                                    + "\n".join(f"• {it['media'].name}" for it in items[:8]) + ("\n…" if len(items) > 8 else "")
                                    + "\n\nThe originals stay as they are; nothing is transcribed again.", parent=self):
             return None
-        queued = {p for t in self.jobs if t["status"] in ("Pending", "Running") for p in t["inputs"]}
+        queued = {p for t in self.queue.jobs if t["status"] in ("Pending", "Running") for p in t["inputs"]}
         tasks = []
         for it in items:
             media = str(it["media"])
             if media in queued:
                 continue
-            task = self._new_task([media])
+            task = self.queue.new_task([media])
             task["steps"] = {"compress": True, "audio": False, "whisper": False}
             if it.get("transcript") is not None:
                 task["output_dir"] = str(Path(it["transcript"]).parent)
                 task["output_auto"] = False
             tasks.append(task)
-        self._add_tasks(tasks, select=False)
+        self.queue.add_tasks(tasks, select=False)
         if tasks:
             self.lbl_status.config(text=kbd(f"{len(tasks)} video(s) to compress are in Tasks — ▶ Run Pending Tasks (⌘R) starts them."))
             self._refresh_project_panel()

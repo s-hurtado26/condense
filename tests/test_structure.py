@@ -315,3 +315,20 @@ def test_settings_defaults_in_one_place():
     own = [f"{m}:{line} {k}" for m, line, k, how, n in _settings_uses()
            if how == "get" and len(n.args) > 1 and declared(k) is not None]
     assert not own, own
+
+
+def test_the_queue_is_a_part_of_its_own():
+    """The task queue is a component (gui/queue_panel.py's QueuePanel, app.queue): the app doesn't mix it in, and code
+    outside it uses only its interface — no `.queue._name`."""
+    from condense.gui.app import CondenseApp
+    from condense.gui.queue_panel import QueuePanel
+    assert QueuePanel not in CondenseApp.__mro__ and not any(c.__name__ == "QueueMixin" for c in CondenseApp.__mro__)
+    found = []
+    for path in list((ROOT / "src" / "condense").rglob("*.py")) + list((ROOT / "tests").rglob("*.py")):
+        if path.name == "queue_panel.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Attribute) and node.attr.startswith("_") and isinstance(node.value, ast.Attribute)
+                    and node.value.attr == "queue"):
+                found.append(f"{path.name}:{node.lineno} .queue.{node.attr}")
+    assert not found, found

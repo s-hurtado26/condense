@@ -41,13 +41,17 @@ from condense.gui.task_cards import TaskCards  # noqa: E402
 
 
 class App:
-    jobs = [{"id": "t1", "inputs": ["a"], "steps": ALL, "status": "Pending"},
-            {"id": "t2", "inputs": ["b"], "steps": ALL, "status": "Completed"}]
     f = {"body": type("F", (), {"metrics": lambda self, k: 16})(), "small": type("F", (), {"metrics": lambda self, k: 13})()}
 
 
+class Queue:  # (TaskCards is given the queue: its tasks, and the app's fonts through it)
+    app = App()
+    jobs = [{"id": "t1", "inputs": ["a"], "steps": ALL, "status": "Pending"},
+            {"id": "t2", "inputs": ["b"], "steps": ALL, "status": "Completed"}]
+
+
 root = tk.Tk()
-cards = TaskCards(root, App())
+cards = TaskCards(root, Queue())
 fired = []
 cards.bind("<<TreeviewSelect>>", lambda e=None: fired.append(cards.selection()))
 cards.insert("", tk.END, iid="t1", text="demo_G1D1", values=("Queued",), tags=("Pending",))

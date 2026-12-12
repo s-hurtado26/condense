@@ -100,3 +100,11 @@ class GpuCheckMixin:
             f"{reason}\n\nTranscription would run on the CPU: it works, but takes much longer — often longer than the "
             f"recording itself.\n\nRun anyway? (Help ▸ Test GPU shows the details.)",
             icon="warning", parent=self))
+
+    def _probe_system(self):
+        try:
+            gpu = SystemProbe.detect_gpu()
+            deps = SystemProbe.check_dependencies()
+        except Exception as exc:
+            gpu, deps = {"gpu_name": "Unknown", "warning": f"Hardware probe failed: {exc}"}, {}
+        self.msg_queue.put({"type": "probe", "gpu": gpu, "deps": deps})

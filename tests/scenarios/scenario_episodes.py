@@ -339,23 +339,23 @@ dc = proj.DurationCache(tmp / "durations.json")
 assert dc.get(fv["media"]) is None and abs(dc.measure(fv["media"]) - 3.0) < 0.2
 dc.save(); assert abs(proj.DurationCache(tmp / "durations.json").get(fv["media"]) - 3.0) < 0.2  # remembered
 assert sorted(["D2G1_I10.mp4", "D2G1_I4.mp4", "D2G1_I13.mp4"], key=proj.natural_key) == ["D2G1_I4.mp4", "D2G1_I10.mp4", "D2G1_I13.mp4"]
-n_jobs = len(app.jobs)
-assert app._pp_activate(fv) == "queued" and [Path(p).resolve() for p in app.jobs[-1]["inputs"]] == [(g3 / "Session Recordings" / "final_video.mp4").resolve()]
+n_jobs = len(app.queue.jobs)
+assert app._pp_activate(fv) == "queued" and [Path(p).resolve() for p in app.queue.jobs[-1]["inputs"]] == [(g3 / "Session Recordings" / "final_video.mp4").resolve()]
 assert app._pp_status(fv) == ("in Tasks", "queued")
 assert app._pp_activate(by_name["G1D1_session.mp4"]) == "opened" and app.active_doc.base_name == "G1D1_session"
 # Compress (right-click): a compress-only task, next to the transcript for one that has it; not twice while queued
 sess_item = by_name["G1D1_session.mp4"]
-n_jobs = len(app.jobs)
+n_jobs = len(app.queue.jobs)
 assert app._pp_compress([sess_item]) == "queued"
-cj = app.jobs[-1]
-assert cj["steps"] == {"compress": True, "audio": False, "whisper": False} and len(app.jobs) == n_jobs + 1
+cj = app.queue.jobs[-1]
+assert cj["steps"] == {"compress": True, "audio": False, "whisper": False} and len(app.queue.jobs) == n_jobs + 1
 assert Path(cj["output_dir"]).resolve() == Path(sess_item["transcript"]).parent.resolve(), cj["output_dir"]
-assert app._pp_compress([sess_item]) is None and len(app.jobs) == n_jobs + 1  # already in Tasks
+assert app._pp_compress([sess_item]) is None and len(app.queue.jobs) == n_jobs + 1  # already in Tasks
 # the Transcribe button: into Tasks without a question; the cards are built from the inventory as days and groups
 other = next(i for i, it in app.pp_items.items() if i.startswith("I:") and it.get("media") and it.get("row") is None
              and app._pp_status(it)[1] == "todo")
-n_jobs = len(app.jobs)
-assert app._pp_quick_transcribe(other) == "queued" and len(app.jobs) == n_jobs + 1
+n_jobs = len(app.queue.jobs)
+assert app._pp_quick_transcribe(other) == "queued" and len(app.queue.jobs) == n_jobs + 1
 # An episode row goes to the episode, also when the transcript has a place to resume ("where you left off"). Tk
 # applies that a moment after opening (after_idle), and it used to jump back there; the stub runs idle callbacks at
 # once, so here they are held and run afterwards, as in Tk.

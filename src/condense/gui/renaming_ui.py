@@ -196,7 +196,7 @@ class RenameWindow(dict):
         if not todo:
             info.config(text="Nothing to rename: press Preview, and tick the recordings to rename.")
             return None
-        if any(t.get("status") == "Running" for t in getattr(app, "jobs", []) or []):
+        if any(t.get("status") == "Running" for t in app.queue.jobs):
             info.config(text="A task is running: rename when the queue is done (it may be using these files).")
             return None
         if not wait and not app._confirm(

@@ -33,8 +33,8 @@ app.var_whisper_prompt.set("Robin, Sam, Riverside Club")
 snap = app._settings_snapshot()
 assert snap["whisper_prompt"] == "Robin, Sam, Riverside Club"
 t = {"inputs": ["a"], "steps": {"whisper": True}, "settings": snap}
-print("    summary:", app._settings_summary(t))
-assert "vocabulary 3 terms" in app._settings_summary(t)
+print("    summary:", app.queue.settings_summary(t))
+assert "vocabulary 3 terms" in app.queue.settings_summary(t)
 ok("vocabulary stored per task and shown in Task Details")
 
 print("[2] re-transcribe a passage (real ffmpeg cut + runner + fake MLX)")

@@ -24,7 +24,7 @@ class RerunMixin:
     LANG_NAMES = {w.split()[0]: w.split("(", 1)[1].rstrip(")") for w in WHISPER_LANGUAGES if "(" in w}
 
     def _rerun_busy(self) -> bool:
-        if self.worker is not None and self.worker.is_alive():
+        if self.queue.worker is not None and self.queue.worker.is_alive():
             self._inform("Busy", "The task queue is running. Re-runs use the same GPU, so wait until it has finished.", parent=self)
             return True
         if self.__dict__.get("_rerun_thread") is not None and self._rerun_thread.is_alive():
