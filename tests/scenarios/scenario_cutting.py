@@ -143,9 +143,8 @@ while time.time() < deadline and not got_images:
         msg = app.msg_queue.get(timeout=0.2)
     except queue.Empty:
         continue
-    if msg.get("type") == "trim_ui":
-        app._on_trim_ui_msg(msg)
-        got_images = msg["kind"] == "images"
+    app._handle_message(msg)  # (the waveform and filmstrip come back through _background's done)
+    got_images = "strip" in st["imgs"] and "wave" in st["imgs"]
 assert got_images and "strip" in st["imgs"] and "wave" in st["imgs"], st["imgs"].keys()
 st["set_pos"](2.0); st["mark_start"](); st["set_pos"](4.0); st["mark_end"]()
 st["set_pos"](18.0); st["mark_start"](); st["set_pos"](15.0); st["mark_end"]()     # backwards works too
