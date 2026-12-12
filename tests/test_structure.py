@@ -5,6 +5,8 @@ import importlib
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
@@ -353,4 +355,23 @@ def test_the_queue_is_a_part_of_its_own():
                 (isinstance(recv, ast.Attribute) and recv.attr == "queue")
             if not on_queue:
                 found.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
+    assert not found, found
+
+
+TAKE_THE_COMPONENT = {"TaskCards"}  # what is given the component itself; everything else wants a Tk widget
+
+
+@pytest.mark.parametrize("module", ["queue_panel.py"])
+def test_components_give_the_app_as_parent(module):
+    """A component isn't a widget: a menu, a window or a question needs the app (`PopupMenu(self.app)`,
+    `parent=self.app`), not the component. Converting a mixin leaves a bare `self` where the app was (0.55.0, before
+    release: the task queue's right-click menu and "Compress anyway" would have failed on real Tk)."""
+    found = []
+    for node in ast.walk(ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8"))):
+        if not isinstance(node, ast.Call):
+            continue
+        name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+        given = list(node.args) + [k.value for k in node.keywords]
+        if name not in TAKE_THE_COMPONENT and any(isinstance(v, ast.Name) and v.id == "self" for v in given):
+            found.append(f"{module}:{node.lineno} {ast.unparse(node)[:80]}")
     assert not found, found

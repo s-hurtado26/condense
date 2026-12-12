@@ -17,6 +17,9 @@ The task queue, a part of its own. (Components, step one.) Everything looks and 
 - Two lookups by name that the move first missed are fixed (found on the Mac CI check, before release): the task
   cards scroll with the wheel and trackpad again, and choosing several tasks says "N tasks selected" again. A test
   now checks lookups by name too.
+- The task queue's right-click menu and its "Compress anyway" question are given the main window again, as Tk needs
+  (found before release, while converting the project panel). A test checks for this, and the real-Tk check now
+  opens the menu.
 
 ## 0.54.0 — 2026-12-12
 

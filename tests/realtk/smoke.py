@@ -500,7 +500,15 @@ def main():
     y1 = next(b for a, b, i in cards._spans if i == iid)  # (the cards moved: the details now open under this one)
     dy = app.queue.task_details_card.winfo_rooty() - cards.cv.winfo_rooty() + cards.cv.canvasy(0)
     assert y1 <= dy <= y1 + 20, ("the details are not under the selected card", y1, dy)
-    ok("a click on a task's card selects it; its details open right under it")
+    # its right-click menu belongs to the window (the menu's own check asks Tk which windowing system it is on)
+    from condense.gui.popup import PopupMenu as _PM
+    _popup, _PM.tk_popup = _PM.tk_popup, lambda self, x, y, entry=None: (self.native(), None)[1]
+    try:
+        app.queue.show_menu(type("E", (), {"y": 0, "x_root": 300, "y_root": 300})())
+        assert "Open Transcript" in app.queue.ctx_menu.labels(), app.queue.ctx_menu.labels()
+    finally:
+        _PM.tk_popup = _popup
+    ok("a click on a task's card selects it; its details open right under it; its right-click menu")
     app.queue.queue_tree.selection_set(tasks[0]["id"])
     pump(app, 0.3)
     shot(app, "task-cards")
