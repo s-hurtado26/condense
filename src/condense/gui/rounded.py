@@ -117,6 +117,7 @@ def base_style(style: str) -> str:
 # Scrollbars: a 6 px thumb in a faint 6 px track (the same on every system — the Mac's own were thick), 2 px of
 # room on each side. Like the buttons, each surface gets its own variant with its background behind the margins.
 SB_W, SB_LEN, SB_R = 10, 240, 3  # (long: a thumb or track fits in the image's middle, drawn once)
+SB_MIN = 16  # the length a thumb asks for at least (the image's own length before)
 _sb_made = set()
 
 
@@ -126,18 +127,18 @@ def install_scrollbars(style, master, theme: Dict[str, str]) -> Optional[Dict]:
         for orient in ("Vertical", "Horizontal"):
             if orient == "Vertical":
                 shape = dict(side=SB_W, height=SB_LEN, box=(2, 0, SB_W - 2, SB_LEN), radius=SB_R)
-                border = (0, SB_R + 1)
+                border, size = (0, SB_R + 1), dict(width=SB_W, height=SB_MIN)
             else:
                 shape = dict(side=SB_LEN, height=SB_W, box=(0, 2, SB_LEN, SB_W - 2), radius=SB_R)
-                border = (SB_R + 1, 0)
+                border, size = (SB_R + 1, 0), dict(width=SB_MIN, height=SB_W)
             track = photo(master, "#1a1e29", **shape)
             thumb = photo(master, "#3a4157", **shape)
             hover = photo(master, "#5a6380", **shape)
             pressed = photo(master, "#6b7491", **shape)
             style.element_create(f"Thin.{orient}.Scrollbar.trough", "image", track, border=border,
-                                 sticky="ns" if orient == "Vertical" else "ew")
+                                 sticky="ns" if orient == "Vertical" else "ew", **size)
             style.element_create(f"Thin.{orient}.Scrollbar.thumb", "image", thumb, ("pressed", pressed), ("active", hover),
-                                 border=border, sticky="nswe")
+                                 border=border, sticky="nswe", **size)
             style.layout(f"{orient}.TScrollbar", [(f"Thin.{orient}.Scrollbar.trough", {"sticky": "nswe", "children": [
                 (f"Thin.{orient}.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
             imgs[orient] = (track, thumb, hover, pressed)
@@ -188,7 +189,8 @@ def install_scale(style, master, theme: Dict[str, str]) -> Optional[Dict]:
         line = photo(master, "#4a5165", side=240, height=KNOB, box=(0, KNOB / 2 - 1.5, 240, KNOB / 2 + 1.5), radius=1.5)
         knob = photo(master, "#c8ccd6", side=KNOB, height=KNOB, radius=KNOB / 2)
         knob_on = photo(master, "#ffffff", side=KNOB, height=KNOB, radius=KNOB / 2)
-        style.element_create("Thin.Horizontal.Scale.trough", "image", line, border=(4, 0), sticky="ew")
+        style.element_create("Thin.Horizontal.Scale.trough", "image", line, border=(4, 0), sticky="ew", width=KNOB + 8,
+                             height=KNOB)
         style.element_create("Thin.Horizontal.Scale.slider", "image", knob, ("pressed", knob_on), ("active", knob_on))
         style.layout("Horizontal.TScale", [("Thin.Horizontal.Scale.trough", {"sticky": "nswe", "children": [
             ("Thin.Horizontal.Scale.slider", {"side": "left", "sticky": ""})]})])
@@ -221,7 +223,8 @@ def install(style, master, theme: Dict[str, str]) -> Optional[Dict]:
         for name, (normal, hover, pressed, disabled) in looks.items():
             element = f"Round{name}.background"
             style.element_create(element, "image", normal, ("disabled", disabled), ("pressed", pressed), ("active", hover),
-                                 border=RADIUS + 1, padding=0, sticky="nsew")
+                                 border=RADIUS + 1, padding=0, sticky="nsew", width=SIDE, height=SIDE)  # (the size asked
+            # for stays the small image's: a large image would make every button as tall as the image)
             style.layout(f"{name}.TButton", [(element, {"sticky": "nsew", "children": [
                 ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})])
         global _style
