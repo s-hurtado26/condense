@@ -7,6 +7,7 @@ import queue as _queue
 import re
 import threading
 from datetime import date
+from typing import Sequence
 
 from condense.core import attributes as attrlib
 from condense.core import names as nameslib
@@ -53,215 +54,8 @@ class OverviewMixin:
                 project = f.parent
         if project is None:
             return self._project_start_dialog()
-        T = THEME
-        win = self._dialog(f"Project — {proj.project_name(project)}", pad=(14, 12))
-        top = tk.Frame(win, bg=T["bg_panel"])
-        top.pack(fill=tk.X)
-        self._label(top, proj.project_name(project), font="body_bold", bg=T["bg_panel"]).pack(side=tk.LEFT)
-        self._label(top, f"   {project}", font="small", fg=T["fg_dim"], bg=T["bg_panel"]).pack(side=tk.LEFT)
-        frow = tk.Frame(win, bg=T["bg_panel"])
-        frow.pack(fill=tk.X, pady=(8, 0))
-        self._label(frow, "Filter", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).pack(side=tk.LEFT)
-        v_filter = tk.StringVar(value="")
-        self._entry(frow, v_filter, font="small", width=40).pack(side=tk.LEFT, padx=6)
-        self._label(frow, "e.g.  group 3 interview   ·   day 2   ·   clay", font="small", fg=T["fg_dim"], bg=T["bg_panel"]).pack(side=tk.LEFT)
-        lbl_total = self._label(win, "", font="small_bold", bg=T["bg_panel"])
-        lbl_total.pack(anchor="w", pady=(8, 4))
-        body = tk.Frame(win, bg=T["bg_panel"])
-        body.pack(fill=tk.BOTH, expand=True)
-        state: Dict = {"rows": [], "shown": [], "stop": threading.Event(), "project": project, "sort": ("a:Day", False), "iids": {}}
-
-        def columns() -> List[Tuple[str, str, int]]:
-            settings = proj.project_settings(project)
-            cols = [("name", "Transcript", 220)]
-            cols += [(f"a:{lv}", lv, 120) for lv in settings["levels"]]
-            cols += [("a:Type", "Type", 80), ("a:Date", "Date", 90), ("length", "Length", 70), ("checked", "Checked", 70),
-                     ("codings", "Codings", 70), ("speakers", "Speakers", 180)]
-            cols += [(f"a:{d['name']}", d["name"], 110) for d in attrlib.definitions(proj.load_project(project / proj.PROJECT_FILE))]
-            return cols
-
-        def build_tree():
-            for w in body.winfo_children():
-                w.destroy()
-            cols = columns()
-            state["cols"] = cols
-            tree = ttk.Treeview(body, columns=[c for c, _, _ in cols[1:]], show="tree headings", height=18, style="Queue.Treeview",
-                                selectmode="extended")
-            tree.heading("#0", text=cols[0][1], command=lambda: sort_by("name"))
-            tree.column("#0", width=cols[0][2], stretch=True)
-            for c, title, w in cols[1:]:
-                tree.heading(c, text=title, command=lambda c=c: sort_by(c))
-                tree.column(c, width=w, anchor="w" if c.startswith("a:") or c == "speakers" else "center", stretch=c == "speakers")
-            sb = ttk.Scrollbar(body, orient=tk.VERTICAL, command=tree.yview)
-            tree.configure(yscrollcommand=sb.set)
-            tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-            sb.pack(side=tk.RIGHT, fill=tk.Y)
-            tree.bind("<Double-Button-1>", open_selected)
-            tree.bind("<Return>", lambda e: (open_selected(e), "break")[-1])
-            state["tree"] = tree
-            return tree
-
-        def cell(r: Dict, c: str) -> str:
-            v = self._row_value(r, c)
-            if c == "length":
-                return short_ts(v)[:-2] if v else ""
-            if c == "checked":
-                return f"{v}%"
-            if c == "codings":
-                return str(v) if v else ""
-            return str(v)
-
-        def matches(r: Dict, words: List[str]) -> bool:
-            """Every word of the filter must start a word of the row; a word followed by a number must be followed by
-            it there too ("group 3" is Group 3, not Group 1 of a 13-minute session)."""
-            if not words:
-                return True
-            hay = " | ".join(cell(r, c) for c, _, _ in state["cols"]).lower()
-            i = 0
-            while i < len(words):
-                w = words[i]
-                if i + 1 < len(words) and not w.isdigit() and words[i + 1].isdigit():
-                    if not re.search(r"(?<![\w])" + re.escape(w) + r"\s+" + re.escape(words[i + 1]) + r"(?!\d)", hay):
-                        return False
-                    i += 2
-                    continue
-                if not re.search(r"(?<![\w])" + re.escape(w), hay):
-                    return False
-                i += 1
-            return True
-
-        def sort_by(col: str):
-            cur, desc = state["sort"]
-            state["sort"] = (col, not desc if cur == col else False)
-            show(state["rows"])
-
-        def sort_key(r: Dict):
-            col = state["sort"][0]
-            v = self._row_value(r, col)
-            tie = [proj.natural_key(str(self._row_value(r, c))) for c in ("a:Day", "a:Group", "name")]
-            return ((0, v) if isinstance(v, (int, float)) else (1, proj.natural_key(str(v))), tie)
-
-        def show(rows):
-            state["rows"] = rows
-            tree = state.get("tree") or build_tree()
-            for item in tree.get_children():
-                tree.delete(item)
-            words = v_filter.get().lower().split()
-            ok_rows = [r for r in rows if "error" not in r]
-            shown = sorted((r for r in ok_rows if matches(r, words)), key=sort_key, reverse=state["sort"][1])
-            state["shown"] = shown
-            state["iids"] = {}
-            for i, r in enumerate(shown):
-                iid = f"r{i}"
-                state["iids"][iid] = r
-                tree.insert("", tk.END, iid=iid, text=r["name"], values=[cell(r, c) for c, _, _ in state["cols"][1:]])
-                for j, ep in enumerate(r.get("episodes") or []):
-                    eid = f"{iid}:{j}"
-                    state["iids"][eid] = dict(r, episode=ep)
-                    tree.insert(iid, tk.END, iid=eid, text=f"▸ {ep['type']} {ep.get('label') or ''}",
-                                values=[""] * (len(state["cols"]) - 1))
-            for r in rows:
-                if "error" in r:
-                    tree.insert("", tk.END, text=f"⚠ {r['name']} (could not read)", values=[""] * (len(state["cols"]) - 1))
-            total_len = sum(r["length_s"] for r in shown)
-            done = sum(r["length_s"] * r["checked_pct"] / 100 for r in shown)
-            speakers = proj.load_project(project / proj.PROJECT_FILE)["speakers"]
-            if not rows:
-                lbl_total.config(text="No transcripts in this folder yet. Set a task's output to this folder "
-                                      "(Task Details ▸ Output), or move finished session folders into it.")
-                return
-            count = f"{len(shown)} of {len(ok_rows)} transcript(s)" if words else f"{len(ok_rows)} transcript(s)"
-            lbl_total.config(text=f"{count}  ·  {short_ts(total_len)[:-2]} recorded  ·  "
-                                  f"{(done * 100 / total_len) if total_len else 0:.0f}% checked  ·  "
-                                  f"{sum(r.get('codings', 0) for r in shown)} codings  ·  "
-                                  f"speakers: {', '.join(speakers) or 'none yet (Project speakers…)'}")
-
-        def refresh(background: bool = True):
-            state["stop"].set()
-            stop = state["stop"] = threading.Event()
-            state["tree"] = None
-            if not background:
-                rows = self._overview_rows(project, stop=stop)
-                show(rows)
-                return rows
-            lbl_total.config(text="Looking for transcripts…")
-            results: "_queue.Queue" = _queue.Queue()
-            self._background(lambda: self._overview_rows(project, stop=stop), results.put,
-                             failed=lambda exc: (results.put([]), self._append_log(f"The overview: {exc}", "ERROR")),
-                             what="The study overview")
-
-            def poll():
-                if stop.is_set() or not win.winfo_exists():
-                    return
-                try:
-                    rows = results.get_nowait()
-                except _queue.Empty:
-                    win.after(120, poll)
-                    return
-                show(rows)
-            win.after(120, poll)
-            return None
-
-        def selected() -> List[Dict]:
-            tree = state.get("tree")
-            sel = tree.selection() if tree is not None else ()
-            out = []
-            for iid in sel:
-                r = state["iids"].get(iid.split(":")[0])
-                if r is not None and r not in out:
-                    out.append(r)
-            return out
-
-        def open_selected(event=None):
-            tree = state.get("tree")
-            sel = tree.selection() if tree is not None else ()
-            if not sel or sel[0] not in state["iids"]:
-                return
-            r = state["iids"][sel[0]]
-            self._open_at(r["path"])
-            if r.get("episode") and self.active_doc is not None:
-                idx = self.active_doc.episode_segments(r["episode"])
-                if idx:
-                    self._open_at(r["path"], idx[0])
-
-        def export_csv():
-            if not state["rows"]:
-                return
-            target = project / "condense-overview.csv"
-            proj.write_overview_csv(state["shown"] or state["rows"], target,
-                                    extra=[d["name"] for d in attrlib.definitions(proj.load_project(project / proj.PROJECT_FILE))])
-            self._append_log(f"Project overview saved: {target}", "SUCCESS")
-            lbl_total.config(text=lbl_total.cget("text") + f"  ·  saved {target.name}")
-
-        def set_attr():
-            rows = selected() or state["shown"]
-            if rows:
-                self._set_attribute_dialog(project, [r["path"] for r in rows], on_done=lambda: refresh(background=False))
-
-        def close():
-            state["stop"].set()
-            win.destroy()
-
-        v_filter.trace_add("write", lambda *a: show(state["rows"]))
-        self._tool(top, "Refresh", refresh).pack(side=tk.RIGHT)
-        bar = tk.Frame(win, bg=T["bg_panel"])
-        bar.pack(fill=tk.X, pady=(8, 0))
-        self._tool(bar, "Open", open_selected, primary=True).pack(side=tk.LEFT)
-        self._tool(bar, "Set attribute…", set_attr).pack(side=tk.LEFT, padx=(6, 0))
-        self._tool(bar, "Attributes…", lambda: self._attributes_dialog(project, on_saved=lambda: refresh(background=False))).pack(side=tk.LEFT, padx=(6, 0))
-        self._tool(bar, "Names & pseudonyms…", lambda: self._names_dialog(project, [r["path"] for r in (selected() or state["shown"])],
-                                                                          on_saved=lambda: refresh(background=False))).pack(side=tk.LEFT, padx=(6, 0))
-        self._tool(bar, "Project speakers…", lambda: self._project_speakers_dialog(project, on_saved=refresh)).pack(side=tk.LEFT, padx=(6, 0))
-        self._tool(bar, "Save as CSV", export_csv).pack(side=tk.LEFT, padx=(6, 0))
-        self._tool(bar, "Settings…", lambda: self._project_settings_dialog(on_saved=refresh)).pack(side=tk.LEFT, padx=(6, 0))
-        self._tool(bar, "Close", close).pack(side=tk.RIGHT)
-        win.protocol("WM_DELETE_WINDOW", close)
-        win.bind("<Escape>", lambda e: (close(), "break")[-1])
-        build_tree()
-        state.update(refresh=refresh, open=open_selected, export=export_csv, lbl=lbl_total, close=close, filter=v_filter,
-                     sort_by=sort_by, selected=selected, show=show)
-        refresh()
-        return win, state
+        state = OverviewWindow(self, Path(project))
+        return state.win, state
 
     # ================================================================== attributes
     def _apply_attribute(self, paths: List[Path], name: str, value: str) -> int:
@@ -654,3 +448,238 @@ class OverviewMixin:
                 self._append_log(f"Could not export {Path(p).name} with pseudonyms: {exc}", "ERROR")
         self._append_log(f"Exported {n} transcript(s) with pseudonyms into {target}", "SUCCESS")
         return n
+
+
+def overview_cell(r: Dict, c: str) -> str:
+    """A cell of the overview as shown (and as the filter reads it)."""
+    v = OverviewMixin._row_value(r, c)
+    if c == "length":
+        return short_ts(v)[:-2] if v else ""
+    if c == "checked":
+        return f"{v}%"
+    if c == "codings":
+        return str(v) if v else ""
+    return str(v)
+
+
+def overview_matches(r: Dict, words: List[str], cols: Sequence[str]) -> bool:
+    """Every word of the filter must start a word of the row; a word followed by a number must be followed by it there
+    too ("group 3" is Group 3, not Group 1 of a 13-minute session)."""
+    if not words:
+        return True
+    hay = " | ".join(overview_cell(r, c) for c in cols).lower()
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if i + 1 < len(words) and not w.isdigit() and words[i + 1].isdigit():
+            if not re.search(r"(?<![\w])" + re.escape(w) + r"\s+" + re.escape(words[i + 1]) + r"(?!\d)", hay):
+                return False
+            i += 2
+            continue
+        if not re.search(r"(?<![\w])" + re.escape(w), hay):
+            return False
+        i += 1
+    return True
+
+
+def overview_sort_key(r: Dict, col: str):
+    """Numbers before text, text in natural order (Group 2 before Group 10); ties by Day, Group, name."""
+    v = OverviewMixin._row_value(r, col)
+    tie = [proj.natural_key(str(OverviewMixin._row_value(r, c))) for c in ("a:Day", "a:Group", "name")]
+    return ((0, v) if isinstance(v, (int, float)) else (1, proj.natural_key(str(v))), tie)
+
+
+class OverviewWindow(dict):
+    """Project ▸ Overview: the study's transcripts as one table (episodes folded under each), a filter, and what to do
+    with the rows chosen. The window's state as a dict (what the tests read: "rows", "shown", "refresh", …)."""
+
+    def __init__(self, app, project: Path):
+        super().__init__(rows=[], shown=[], stop=threading.Event(), project=project, sort=("a:Day", False), iids={})
+        self.app, self.project = app, project
+        T = THEME
+        bg = T["bg_panel"]
+        win = self.win = app._dialog(f"Project — {proj.project_name(project)}", pad=(14, 12))
+        top = tk.Frame(win, bg=bg)
+        top.pack(fill=tk.X)
+        app._label(top, proj.project_name(project), font="body_bold", bg=bg).pack(side=tk.LEFT)
+        app._label(top, f"   {project}", font="small", fg=T["fg_dim"], bg=bg).pack(side=tk.LEFT)
+        frow = tk.Frame(win, bg=bg)
+        frow.pack(fill=tk.X, pady=(8, 0))
+        app._label(frow, "Filter", font="small", fg=T["fg_secondary"], bg=bg).pack(side=tk.LEFT)
+        self.v_filter = tk.StringVar(value="")
+        app._entry(frow, self.v_filter, font="small", width=40).pack(side=tk.LEFT, padx=6)
+        app._label(frow, "e.g.  group 3 interview   ·   day 2   ·   clay", font="small", fg=T["fg_dim"],
+                   bg=bg).pack(side=tk.LEFT)
+        self.lbl_total = app._label(win, "", font="small_bold", bg=bg)
+        self.lbl_total.pack(anchor="w", pady=(8, 4))
+        self.body = tk.Frame(win, bg=bg)
+        self.body.pack(fill=tk.BOTH, expand=True)
+        self.v_filter.trace_add("write", lambda *a: self.show(self["rows"]))
+        app._tool(top, "Refresh", self.refresh).pack(side=tk.RIGHT)
+        self._build_buttons()
+        win.protocol("WM_DELETE_WINDOW", self.close)  # (Escape too: it closes as the close button does)
+        self.build_tree()
+        self.update(refresh=self.refresh, open=self.open_selected, export=self.export_csv, lbl=self.lbl_total,
+                    close=self.close, filter=self.v_filter, sort_by=self.sort_by, selected=self.selected, show=self.show)
+        self.refresh()
+
+    def _build_buttons(self):
+        app, project = self.app, self.project
+        again = lambda: self.refresh(background=False)
+        bar = tk.Frame(self.win, bg=THEME["bg_panel"])
+        bar.pack(fill=tk.X, pady=(8, 0))
+        for i, (text, cmd) in enumerate((
+                ("Open", self.open_selected),
+                ("Set attribute…", self.set_attr),
+                ("Attributes…", lambda: app._attributes_dialog(project, on_saved=again)),
+                ("Names & pseudonyms…", lambda: app._names_dialog(project, [r["path"] for r in (self.selected() or self["shown"])],
+                                                                  on_saved=again)),
+                ("Project speakers…", lambda: app._project_speakers_dialog(project, on_saved=self.refresh)),
+                ("Save as CSV", self.export_csv),
+                ("Settings…", lambda: app._project_settings_dialog(on_saved=self.refresh)))):
+            app._tool(bar, text, cmd, primary=i == 0).pack(side=tk.LEFT, padx=(6 if i else 0, 0))
+        app._tool(bar, "Close", self.close).pack(side=tk.RIGHT)
+
+    def _definitions(self):
+        return attrlib.definitions(proj.load_project(self.project / proj.PROJECT_FILE))
+
+    def columns(self) -> List[Tuple[str, str, int]]:
+        settings = proj.project_settings(self.project)
+        cols = [("name", "Transcript", 220)]
+        cols += [(f"a:{lv}", lv, 120) for lv in settings["levels"]]
+        cols += [("a:Type", "Type", 80), ("a:Date", "Date", 90), ("length", "Length", 70), ("checked", "Checked", 70),
+                 ("codings", "Codings", 70), ("speakers", "Speakers", 180)]
+        cols += [(f"a:{d['name']}", d["name"], 110) for d in self._definitions()]
+        return cols
+
+    def build_tree(self):
+        body = self.body
+        for w in body.winfo_children():
+            w.destroy()
+        cols = self["cols"] = self.columns()
+        tree = ttk.Treeview(body, columns=[c for c, _, _ in cols[1:]], show="tree headings", height=18,
+                            style="Queue.Treeview", selectmode="extended")
+        tree.heading("#0", text=cols[0][1], command=lambda: self.sort_by("name"))
+        tree.column("#0", width=cols[0][2], stretch=True)
+        for c, title, w in cols[1:]:
+            tree.heading(c, text=title, command=lambda c=c: self.sort_by(c))
+            tree.column(c, width=w, anchor="w" if c.startswith("a:") or c == "speakers" else "center",
+                        stretch=c == "speakers")
+        sb = ttk.Scrollbar(body, orient=tk.VERTICAL, command=tree.yview)
+        tree.configure(yscrollcommand=sb.set)
+        tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        sb.pack(side=tk.RIGHT, fill=tk.Y)
+        tree.bind("<Double-Button-1>", self.open_selected)
+        tree.bind("<Return>", lambda e: (self.open_selected(e), "break")[-1])
+        self["tree"] = tree
+        return tree
+
+    def sort_by(self, col: str):
+        cur, desc = self["sort"]
+        self["sort"] = (col, not desc if cur == col else False)
+        self.show(self["rows"])
+
+    def show(self, rows):
+        self["rows"] = rows
+        tree = self.get("tree") or self.build_tree()
+        for item in tree.get_children():
+            tree.delete(item)
+        cols = self["cols"]
+        blank = [""] * (len(cols) - 1)
+        words = self.v_filter.get().lower().split()
+        ok_rows = [r for r in rows if "error" not in r]
+        col, desc = self["sort"]
+        shown = sorted((r for r in ok_rows if overview_matches(r, words, [c for c, _, _ in cols])),
+                       key=lambda r: overview_sort_key(r, col), reverse=desc)
+        self["shown"] = shown
+        iids = self["iids"] = {}
+        for i, r in enumerate(shown):
+            iid = f"r{i}"
+            iids[iid] = r
+            tree.insert("", tk.END, iid=iid, text=r["name"], values=[overview_cell(r, c) for c, _, _ in cols[1:]])
+            for j, ep in enumerate(r.get("episodes") or []):
+                eid = f"{iid}:{j}"
+                iids[eid] = dict(r, episode=ep)
+                tree.insert(iid, tk.END, iid=eid, text=f"▸ {ep['type']} {ep.get('label') or ''}", values=blank)
+        for r in rows:
+            if "error" in r:
+                tree.insert("", tk.END, text=f"⚠ {r['name']} (could not read)", values=blank)
+        if not rows:
+            self.lbl_total.config(text="No transcripts in this folder yet. Set a task's output to this folder "
+                                       "(Task Details ▸ Output), or move finished session folders into it.")
+            return
+        total_len = sum(r["length_s"] for r in shown)
+        done = sum(r["length_s"] * r["checked_pct"] / 100 for r in shown)
+        speakers = proj.load_project(self.project / proj.PROJECT_FILE)["speakers"]
+        count = f"{len(shown)} of {len(ok_rows)} transcript(s)" if words else f"{len(ok_rows)} transcript(s)"
+        self.lbl_total.config(text=f"{count}  ·  {short_ts(total_len)[:-2]} recorded  ·  "
+                                   f"{(done * 100 / total_len) if total_len else 0:.0f}% checked  ·  "
+                                   f"{sum(r.get('codings', 0) for r in shown)} codings  ·  "
+                                   f"speakers: {', '.join(speakers) or 'none yet (Project speakers…)'}")
+
+    def refresh(self, background: bool = True):
+        self["stop"].set()
+        stop = self["stop"] = threading.Event()
+        self["tree"] = None
+        app, project = self.app, self.project
+        if not background:
+            rows = app._overview_rows(project, stop=stop)
+            self.show(rows)
+            return rows
+        self.lbl_total.config(text="Looking for transcripts…")
+        results: "_queue.Queue" = _queue.Queue()
+        app._background(lambda: app._overview_rows(project, stop=stop), results.put,
+                        failed=lambda exc: (results.put([]), app._append_log(f"The overview: {exc}", "ERROR")),
+                        what="The study overview")
+
+        def poll():
+            if stop.is_set() or not self.win.winfo_exists():
+                return
+            try:
+                rows = results.get_nowait()
+            except _queue.Empty:
+                self.win.after(120, poll)
+                return
+            self.show(rows)
+        self.win.after(120, poll)
+        return None
+
+    def selected(self) -> List[Dict]:
+        tree = self.get("tree")
+        out = []
+        for iid in (tree.selection() if tree is not None else ()):
+            r = self["iids"].get(iid.split(":")[0])
+            if r is not None and r not in out:
+                out.append(r)
+        return out
+
+    def open_selected(self, event=None):
+        tree = self.get("tree")
+        sel = tree.selection() if tree is not None else ()
+        if not sel or sel[0] not in self["iids"]:
+            return
+        r = self["iids"][sel[0]]
+        app = self.app
+        app._open_at(r["path"])
+        if r.get("episode") and app.active_doc is not None:
+            idx = app.active_doc.episode_segments(r["episode"])
+            if idx:
+                app._open_at(r["path"], idx[0])
+
+    def export_csv(self):
+        if not self["rows"]:
+            return
+        target = self.project / "condense-overview.csv"
+        proj.write_overview_csv(self["shown"] or self["rows"], target, extra=[d["name"] for d in self._definitions()])
+        self.app._append_log(f"Project overview saved: {target}", "SUCCESS")
+        self.lbl_total.config(text=self.lbl_total.cget("text") + f"  ·  saved {target.name}")
+
+    def set_attr(self):
+        rows = self.selected() or self["shown"]
+        if rows:
+            self.app._set_attribute_dialog(self.project, [r["path"] for r in rows],
+                                           on_done=lambda: self.refresh(background=False))
+
+    def close(self):
+        self["stop"].set()
+        self.win.destroy()
