@@ -267,6 +267,53 @@ def main():
         pump(app, 0.5)
     profiled("Code → Edit from the middle", lambda: (app._set_tx_mode("code"), app.update(), app._set_tx_mode("edit")))
 
+    print("\nButtons: a window of 80, made 1 px narrower (the rounded backgrounds are small images ttk stretches)",
+          flush=True)
+    import tkinter as tk
+    from tkinter import ttk
+    from condense.gui import rounded
+    style = ttk.Style(app)
+    big = {}
+    from condense.gui.theme import THEME as T
+    for name, (w, h) in (("Big", (220, 64)), ("Mid", (60, 30))):
+        try:
+            img = rounded.photo(app, T["bg_soft"], side=w, height=h)
+            big[name] = img
+            style.element_create(f"Test{name}.background", "image", img, border=rounded.RADIUS + 1, padding=0, sticky="nsew")
+            style.layout(f"Test{name}.TButton", [(f"Test{name}.background", {"sticky": "nsew", "children": [
+                ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})])
+            style.configure(f"Test{name}.TButton", **{k: v for k, v in (style.configure("Tool.TButton") or {}).items()})
+        except Exception as exc:  # noqa: BLE001
+            print(f"  ({name}: {exc})", flush=True)
+    for label, st in (("Tool.TButton, as now (14 px image, 2 px middle)", "Tool.TButton"),
+                      ("plain TButton (clam, no image)", "TButton"),
+                      ("rounded, 60×30 image", "TestMid.TButton"), ("rounded, 220×64 image", "TestBig.TButton")):
+        top = tk.Toplevel(app)
+        top.geometry("900x600+40+40")
+        for k in range(80):
+            ttk.Button(top, text=f"Button {k}", style=st).grid(row=k // 8, column=k % 8, padx=3, pady=3, sticky="ew")
+        for c in range(8):
+            top.columnconfigure(c, weight=1)
+        pump(app, 0.5)
+        row(f"80 buttons: {label}", ms(app, lambda: (top.geometry("899x600"), app.update_idletasks(), app.update(),
+                                                     top.geometry("900x600")), 3) / 2)
+        top.destroy()
+        pump(app, 0.2)
+    widgets, kinds = 0, {}
+
+    def walk(wdg):
+        nonlocal widgets
+        for c in wdg.winfo_children():
+            if c.winfo_ismapped():
+                widgets += 1
+                key = c.winfo_class() + ("/" + str(c.cget("style")) if c.winfo_class().startswith("T") and
+                                         "style" in c.keys() and c.cget("style") else "")
+                kinds[key] = kinds.get(key, 0) + 1
+            walk(c)
+    walk(app)
+    print(f"  (the main window: {widgets} widgets on screen; most: "
+          + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])[:12]) + ")", flush=True)
+
     print("\nThe parts of a switch, by hand (Code mode shown)", flush=True)
     app._set_tx_mode("code")
     pump(app, 0.3)
