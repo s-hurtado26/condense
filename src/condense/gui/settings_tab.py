@@ -221,7 +221,7 @@ class SettingsTabMixin:
         one number), not as the wheel — so the cards did not move. Text widgets scroll themselves; ours go here."""
         try:
             _dx, dy = (int(v) for v in self.tk.splitlist(self.tk.call("tk::PreciseScrollDeltas", event.delta)))
-        except Exception:  # noqa: BLE001
+        except (tk.TclError, ValueError):  # noqa: BLE001
             return None
         return self._on_mousewheel(event, pixels=-dy)
 
@@ -237,7 +237,7 @@ class SettingsTabMixin:
         Button-4/5 instead of <MouseWheel>; app.py passes those as ±3."""
         try:
             widget = self.winfo_containing(event.x_root, event.y_root)
-        except Exception:
+        except WIDGET_ERRORS:
             widget = None
         tasks = self.__dict__.get("queue_tree")
         extra = []  # scrolling lists in dialogs (Workshop sections …), while their windows are open
@@ -247,7 +247,7 @@ class SettingsTabMixin:
                     extra.append(f)
                 else:
                     self._extra_scrolls.remove(f)
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 pass
         frames = (self.__dict__.get("settings_scroll"), self.__dict__.get("pp_scroll"), getattr(tasks, "scroller", None), *extra)
         for frame in frames:
@@ -278,7 +278,7 @@ class SettingsTabMixin:
                     if amount and cmd:
                         self.tk.eval(f"{cmd} scroll {amount} {what}")
                     return "break"
-            except Exception:  # noqa: BLE001
+            except WIDGET_ERRORS:  # noqa: BLE001
                 pass
         if "combobox" in str(event.widget) and "popdown" not in str(event.widget):
             return "break"

@@ -9,6 +9,10 @@ MOD = "Command" if IS_MAC else "Control"
 # Shortcuts used while typing in the segment box (speaker numbers): ⌃ on the Mac, where it is free next to ⌘;
 # Alt elsewhere, because Ctrl+1–3 switch tabs there.
 EDIT_MOD = "Control" if IS_MAC else "Alt"
+# What asking about a widget can raise besides a bug: a window already closed (TclError), or a widget Tk has but tkinter
+# doesn't know — a combobox's drop-down list arrives as a name, not an object (AttributeError), and focus_get() or
+# winfo_containing() can't look it up (KeyError)
+WIDGET_ERRORS = (tk.TclError, AttributeError, KeyError)
 EDIT_MOD_LABEL = "⌃" if IS_MAC else "Alt+"
 
 # Bits of a key event's state that make a key a shortcut (⌘C, Ctrl+1 …) rather than a plain key. Each platform
@@ -316,7 +320,7 @@ class CanvasScroll:
         try:
             if self.canvas.yview() != (0.0, 1.0):
                 self.canvas.yview_scroll(units, "units")
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             pass
 
     def scroll_pixels(self, px: int) -> None:
@@ -385,7 +389,7 @@ class Tooltip:
         if self._job is not None:
             try:
                 self.widget.after_cancel(self._job)
-            except Exception:
+            except WIDGET_ERRORS:
                 pass
             self._job = None
 

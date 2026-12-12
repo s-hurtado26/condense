@@ -23,7 +23,7 @@ class PlayerMixin:
             self._cdt_draw()
         try:
             self._tl_redraw_job = self.after_idle(run)
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             self._tl_redraw_job = None
             return self._cdt_draw()
         return None
@@ -298,7 +298,7 @@ class PlayerMixin:
         if job is not None:
             try:
                 self.after_cancel(job)
-            except Exception:
+            except tk.TclError:
                 pass
         self._speed_job = self.after(350, self._speed_apply_now)
 
@@ -386,7 +386,7 @@ class PlayerMixin:
         if self._tick_job is not None:
             try:
                 self.after_cancel(self._tick_job)
-            except Exception:
+            except tk.TclError:
                 pass
             self._tick_job = None
         self.btn_play.configure(text="▶")
@@ -468,7 +468,7 @@ class PlayerMixin:
         if self._tick_job is not None:
             try:
                 self.after_cancel(self._tick_job)
-            except Exception:
+            except tk.TclError:
                 pass
         self._tick_job = self.after(150, self._player_tick)
 

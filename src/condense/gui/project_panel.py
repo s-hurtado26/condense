@@ -107,7 +107,9 @@ class ProjectPanelMixin:
             return items
         self.lbl_pp_info.config(text="Looking through the study's folders…")
         results: "_queue.Queue" = _queue.Queue()
-        threading.Thread(target=lambda: results.put(proj.inventory(project, stop=stop, cache=self._overview_cache(project))), daemon=True).start()
+        self._background(lambda: proj.inventory(project, stop=stop, cache=self._overview_cache(project)), results.put,
+                         failed=lambda exc: (results.put([]), self._append_log(f"The project panel: {exc}", "ERROR")),
+                         what="Looking through the study's folders")
 
         def poll():
             if stop.is_set():
@@ -293,7 +295,7 @@ class ProjectPanelMixin:
         cv.delete("all")
         try:
             w = int(cv.winfo_width())
-        except Exception:
+        except tk.TclError:
             return
         tr, ck = self._pp_progress
         cv.create_rectangle(0, 0, w, 3, fill=THEME["bg_soft"], width=0)
@@ -308,7 +310,7 @@ class ProjectPanelMixin:
         if self._pp_redraw_job is not None:
             try:
                 self.after_cancel(self._pp_redraw_job)
-            except Exception:
+            except tk.TclError:
                 pass
         self._pp_redraw_job = self.after(160 if self._pp_drawn_w else 1, self._pp_draw)
 
@@ -404,7 +406,7 @@ class ProjectPanelMixin:
         cv.configure(scrollregion=(0, 0, W, max(y, 1)))
         try:
             cv.yview_moveto(top)
-        except Exception:
+        except tk.TclError:
             pass
         for iid in self._pp_rows:
             self._pp_paint_row(iid)
@@ -516,7 +518,7 @@ class ProjectPanelMixin:
             self._pp_hover_btn = btn
         try:
             cv.configure(cursor="hand2" if hit else "")
-        except Exception:
+        except tk.TclError:
             pass
 
     def _pp_row_text(self, iid: str, which: str) -> str:
@@ -592,7 +594,7 @@ class ProjectPanelMixin:
                         self.pp_canvas.itemconfigure(r["length"], text=short_ts(dur)[:-2] if dur else "?")
                     except tk.TclError:
                         pass
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, what="The recordings' lengths")
         self.after(200, poll)
 
     def _pp_open_path(self) -> Optional[str]:
