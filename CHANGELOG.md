@@ -16,6 +16,8 @@ The project panel, a part of its own. (Components, step two.) Everything looks a
 - **A new test checks that everything a component asks of the app exists.** The panel's two colours (the open
   transcript's strip and the selected row) were first left behind as the app's; the real-Tk check caught it on CI,
   before release.
+- The panel's right-click menus and its questions are given the main window, as Tk needs; the test that checks
+  this for the queue covers the panel too.
 
 ## 0.55.0 — 2026-12-12
 
@@ -34,6 +36,9 @@ The task queue, a part of its own. (Components, step one.) Everything looks and 
 - Two lookups by name that the move first missed are fixed (found on the Mac CI check, before release): the task
   cards scroll with the wheel and trackpad again, and choosing several tasks says "N tasks selected" again. A test
   now checks lookups by name too.
+- The task queue's right-click menu and its "Compress anyway" question are given the main window again, as Tk needs
+  (found before release, while converting the project panel). A test checks for this, and the real-Tk check now
+  opens the menu.
 
 ## 0.54.0 — 2026-12-12
 

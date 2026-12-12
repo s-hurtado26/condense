@@ -735,7 +735,7 @@ class ProjectPanel:
     def _transcribe(self, media: List[Path]):
         if not self.app._confirm("Transcribe", f"Add {len(media)} recording(s) to Tasks, with the current Settings?\n\n"
                                    + "\n".join(f"• {m.name}" for m in media[:8]) + ("\n…" if len(media) > 8 else "")
-                                   + "\n\nThe results are saved next to each recording, so they appear here when done.", parent=self):
+                                   + "\n\nThe results are saved next to each recording, so they appear here when done.", parent=self.app):
             return None
         self.app.queue.enqueue_video_paths([str(m) for m in media])
         self.app.left_tabs.select(self.app.tab_tasks)
@@ -763,7 +763,7 @@ class ProjectPanel:
             return None
         if not self.app._confirm("Compress video", f"Make a compressed copy of {len(items)} video(s), with the current Settings?\n\n"
                                    + "\n".join(f"• {it['media'].name}" for it in items[:8]) + ("\n…" if len(items) > 8 else "")
-                                   + "\n\nThe originals stay as they are; nothing is transcribed again.", parent=self):
+                                   + "\n\nThe originals stay as they are; nothing is transcribed again.", parent=self.app):
             return None
         queued = {p for t in self.app.queue.jobs if t["status"] in ("Pending", "Running") for p in t["inputs"]}
         tasks = []
@@ -787,7 +787,7 @@ class ProjectPanel:
         if iid is not None and iid not in self.sel:
             self.select([iid])
         sel = self._selected()
-        m = PopupMenu(self)
+        m = PopupMenu(self.app)
         first = sel[0] if sel else None
         if first and first.get("row"):
             m.add_command(label="Open Transcript", command=lambda: self.activate(first))
@@ -802,7 +802,7 @@ class ProjectPanel:
             m.add_command(label="Mark All Not Checked", command=lambda: self.app._mark_transcripts_checked(done, False))
             # mirrors Export ▾ ▸ Video… with its names (the kinds that work on several transcripts)
             from condense.gui.video_export_ui import SHORT
-            vid = PopupMenu(self)
+            vid = PopupMenu(self.app)
             vid.add_command(label=f"{SHORT['maxqda']}…", command=lambda: self.app._maxqda_copy_dialog(done))
             vid.add_command(label=f"{SHORT['subtitles']}…", command=lambda: self.app._subtitles_dialog(done))
             m.add_cascade(label=f"Export Video{'' if len(done) == 1 else f' — {len(done)} transcripts'}", menu=vid)

@@ -366,6 +366,25 @@ def test_components_are_parts_of_their_own(module, cls_name, attr):
     assert not found, found
 
 
+TAKE_THE_COMPONENT = {"TaskCards"}  # what is given the component itself; everything else wants a Tk widget
+
+
+@pytest.mark.parametrize("module", [c[0] for c in COMPONENTS])
+def test_components_give_the_app_as_parent(module):
+    """A component isn't a widget: a menu, a window or a question needs the app (`PopupMenu(self.app)`,
+    `parent=self.app`), not the component. Converting a mixin leaves a bare `self` where the app was (0.55.0, before
+    release: the task queue's right-click menu and "Compress anyway" would have failed on real Tk)."""
+    found = []
+    for node in ast.walk(ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8"))):
+        if not isinstance(node, ast.Call):
+            continue
+        name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+        given = list(node.args) + [k.value for k in node.keywords]
+        if name not in TAKE_THE_COMPONENT and any(isinstance(v, ast.Name) and v.id == "self" for v in given):
+            found.append(f"{module}:{node.lineno} {ast.unparse(node)[:80]}")
+    assert not found, found
+
+
 @pytest.mark.parametrize("module, cls_name, attr", COMPONENTS)
 def test_what_components_ask_of_the_app_exists(module, cls_name, attr):
     """Every `self.app.<name>` a component reads is something the app has: a method, a class attribute, or an

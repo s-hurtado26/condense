@@ -57,9 +57,9 @@ class QueuePanel:
         self.queue_tree.bind("<<TreeviewSelect>>", self.on_job_selected)
         self.queue_tree.bind("<Double-Button-1>", self._on_task_double_click)
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
-            self.queue_tree.bind(seq, self._show_queue_context_menu)
+            self.queue_tree.bind(seq, self.show_menu)
 
-        self.ctx_menu = PopupMenu(self)
+        self.ctx_menu = PopupMenu(self.app)
         self.ctx_menu.add_command(label="Open Transcript", command=self._open_selected_transcript)
         self.ctx_menu.add_command(label="Show in Finder" if IS_MAC else "Show in Folder", command=self.open_selected_folder)
         self.ctx_menu.add_command(label="Mark Transcript Checked (100 %)", command=lambda: self._mark_selected_tasks_checked(True))
@@ -177,7 +177,7 @@ class QueuePanel:
             return 0
         return self.app._mark_transcripts_checked(paths, checked)
 
-    def _show_queue_context_menu(self, event):
+    def show_menu(self, event):
         row = self.queue_tree.identify_row(event.y)
         if row and row not in self.queue_tree.selection():
             self.queue_tree.selection_set(row)
@@ -200,7 +200,7 @@ class QueuePanel:
         if ask and not self.app._confirm(
                 "Compress anyway", f"Condense kept the original of {Path(kept['input']).name}: {kept['reason']}.\n\n"
                 f"Make the copy all the same (about {kept['estimate'] / 1e9:.2f} GB, the original is "
-                f"{kept['source'] / 1e9:.2f} GB)? Nothing is transcribed again.", parent=self):
+                f"{kept['source'] / 1e9:.2f} GB)? Nothing is transcribed again.", parent=self.app):
             return None
         new = self.new_task([kept["input"]])
         new["steps"] = {"compress": True, "audio": False, "whisper": False}
