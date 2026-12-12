@@ -162,5 +162,5 @@ class BackgroundMixin:
             self.queue.save()
             ok = msg.get("success")
             self._append_log("Pipeline finished." if ok else "Pipeline finished with errors or was stopped.", "SUCCESS" if ok else "ERROR")
-            if self.__dict__.get("pp_tree") is not None:
-                self._refresh_project_panel()  # new transcripts appear in the project
+            if self.project_panel.ready:
+                self.project_panel.refresh()  # new transcripts appear in the project

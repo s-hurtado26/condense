@@ -327,35 +327,35 @@ ff("-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=3", "-f", "lavfi"
    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(g3 / "Session Recordings" / "final_video.mp4"))
 (g3 / "Semi-structured Interviews" / "D1G3_I1.mp4").write_bytes(clip.read_bytes())
 (g3 / "Semi-structured Interviews" / "._final_video.mp4").write_bytes(b"\x00\x05")
-items = app._refresh_project_panel(background=False)
+items = app.project_panel.refresh(background=False)
 by_name = {(it["media"] or it["transcript"]).name: it for it in items}
 fv = by_name["final_video.mp4"]
 assert fv["role"] == "session" and fv["row"] is None and fv["levels"][1] == ("Group", "Group 3")
 gs = by_name["G1D1_session.mp4"]; assert gs["row"] and gs["row"].get("name") == "G1D1_session" and gs["role"] == "session", (gs["role"], gs["row"] and gs["row"].get("name"), gs["transcript"], proj.project_settings(study)["structure"].sessions)
 assert by_name["G1D1_I1.mp4"]["role"] == "interview" and "stray.mp4" not in by_name and "._final_video.mp4" not in by_name
 assert not any(n.startswith("G1D1_I1_new") and by_name[n]["role"] == "other" for n in by_name if n.endswith(".mp4")) or True
-iid = next(i for i, it in app.pp_items.items() if it.get("media") and it["media"].name == "final_video.mp4")
+iid = next(i for i, it in app.project_panel.items.items() if it.get("media") and it["media"].name == "final_video.mp4")
 dc = proj.DurationCache(tmp / "durations.json")
 assert dc.get(fv["media"]) is None and abs(dc.measure(fv["media"]) - 3.0) < 0.2
 dc.save(); assert abs(proj.DurationCache(tmp / "durations.json").get(fv["media"]) - 3.0) < 0.2  # remembered
 assert sorted(["D2G1_I10.mp4", "D2G1_I4.mp4", "D2G1_I13.mp4"], key=proj.natural_key) == ["D2G1_I4.mp4", "D2G1_I10.mp4", "D2G1_I13.mp4"]
 n_jobs = len(app.queue.jobs)
-assert app._pp_activate(fv) == "queued" and [Path(p).resolve() for p in app.queue.jobs[-1]["inputs"]] == [(g3 / "Session Recordings" / "final_video.mp4").resolve()]
-assert app._pp_status(fv) == ("in Tasks", "queued")
-assert app._pp_activate(by_name["G1D1_session.mp4"]) == "opened" and app.active_doc.base_name == "G1D1_session"
+assert app.project_panel.activate(fv) == "queued" and [Path(p).resolve() for p in app.queue.jobs[-1]["inputs"]] == [(g3 / "Session Recordings" / "final_video.mp4").resolve()]
+assert app.project_panel.status(fv) == ("in Tasks", "queued")
+assert app.project_panel.activate(by_name["G1D1_session.mp4"]) == "opened" and app.active_doc.base_name == "G1D1_session"
 # Compress (right-click): a compress-only task, next to the transcript for one that has it; not twice while queued
 sess_item = by_name["G1D1_session.mp4"]
 n_jobs = len(app.queue.jobs)
-assert app._pp_compress([sess_item]) == "queued"
+assert app.project_panel.compress([sess_item]) == "queued"
 cj = app.queue.jobs[-1]
 assert cj["steps"] == {"compress": True, "audio": False, "whisper": False} and len(app.queue.jobs) == n_jobs + 1
 assert Path(cj["output_dir"]).resolve() == Path(sess_item["transcript"]).parent.resolve(), cj["output_dir"]
-assert app._pp_compress([sess_item]) is None and len(app.queue.jobs) == n_jobs + 1  # already in Tasks
+assert app.project_panel.compress([sess_item]) is None and len(app.queue.jobs) == n_jobs + 1  # already in Tasks
 # the Transcribe button: into Tasks without a question; the cards are built from the inventory as days and groups
-other = next(i for i, it in app.pp_items.items() if i.startswith("I:") and it.get("media") and it.get("row") is None
-             and app._pp_status(it)[1] == "todo")
+other = next(i for i, it in app.project_panel.items.items() if i.startswith("I:") and it.get("media") and it.get("row") is None
+             and app.project_panel.status(it)[1] == "todo")
 n_jobs = len(app.queue.jobs)
-assert app._pp_quick_transcribe(other) == "queued" and len(app.queue.jobs) == n_jobs + 1
+assert app.project_panel.quick_transcribe(other) == "queued" and len(app.queue.jobs) == n_jobs + 1
 # An episode row goes to the episode, also when the transcript has a place to resume ("where you left off"). Tk
 # applies that a moment after opening (after_idle), and it used to jump back there; the stub runs idle callbacks at
 # once, so here they are held and run afterwards, as in Tk.
@@ -366,17 +366,17 @@ def settle():
         fn, a = idle.pop(0)
         fn(*a)
 sess = Path(gs["transcript"]).resolve()
-ep_rows = [it for it in app.pp_items.values() if it.get("episode") and Path(it["transcript"]).resolve() == sess]
+ep_rows = [it for it in app.project_panel.items.values() if it.get("episode") and Path(it["transcript"]).resolve() == sess]
 assert len(ep_rows) == 2, ep_rows
 first_seg = {id(it): app.active_doc.episode_segments(it["episode"])[0] for it in ep_rows}
 last = len(app.active_doc.segments) - 1
 app._goto_segment(last); settle()
 other = next(it for it in items if it.get("row") and "error" not in it["row"] and Path(it["transcript"]).resolve() != sess)
-assert app._pp_activate(other) == "opened" and app.active_doc.base_name != "G1D1_session"  # remembers `last`
+assert app.project_panel.activate(other) == "opened" and app.active_doc.base_name != "G1D1_session"  # remembers `last`
 settle()
 for it in ep_rows:  # from another transcript, then within the open one
     undo_before = len(app.__dict__.get("undo_stack") or [])
-    assert app._pp_activate(it) == "opened"
+    assert app.project_panel.activate(it) == "opened"
     settle()
     assert app.active_doc.base_name == "G1D1_session" and app.edit_seg_idx == first_seg[id(it)] != last, (app.edit_seg_idx, first_seg[id(it)])
 assert app.__dict__.get("_pending_resume") is None
@@ -479,22 +479,22 @@ print("[N] the project panel: an iPad recording beside the session — right-cli
 ipad = g1 / "iPad Screen Recordings" / "ScreenRecording_08-10-2026 10-10-31_1.MP4"
 ff("-ss", "60", "-t", "40", "-i", str(session), "-f", "lavfi", "-i", "testsrc2=size=120x160:rate=10:duration=40",
    "-map", "1:v", "-map", "0:a", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(ipad))
-app._refresh_project_panel(background=False)
-it = next(v for v in app.pp_items.values() if v.get("media") and v["media"].name == ipad.name)
-assert it["role"] == "other" and app._pp_status(it) == ("not transcribed", "todo")
-ses = app._pp_session_of(it)
+app.project_panel.refresh(background=False)
+it = next(v for v in app.project_panel.items.values() if v.get("media") and v["media"].name == ipad.name)
+assert it["role"] == "other" and app.project_panel.status(it) == ("not transcribed", "todo")
+ses = app.project_panel.session_of(it)
 assert ses is not None and Path(ses["transcript"]).name == "G1D1_session.transcript.json", ses and ses.get("transcript")
-assert app._pp_on_session(it) is None
-_added = app._pp_add_to_session([it], wait=True)
+assert app.project_panel.on_session(it) is None
+_added = app.project_panel.add_to_session([it], wait=True)
 assert [Path(x).resolve() for x in _added or []] == [ipad.resolve()], (_added, app.lbl_status.cget("text"), app.active_doc and str(app.active_doc.path), ses.get("transcript"))
 v = app.active_doc.videos()
 assert app.active_doc.base_name == "G1D1_session" and len(v) == 1 and v[0]["method"] == "matched by sound", v
 assert abs(v[0]["pieces"][0][0] - 60.0) < 0.2, v[0]["pieces"]
-it = next(v for v in app.pp_items.values() if v.get("media") and v["media"].name == ipad.name)
-assert app._pp_on_session(it) is not None and app._pp_status(it) == ("▣ on the session's timeline", "done"), app._pp_status(it)
-assert app._pp_add_to_session([it], wait=True) == []      # already there: not added twice
-assert app._pp_remove_from_session(it) and not app.active_doc.videos()
-app._refresh_project_panel(background=False)
-it = next(v for v in app.pp_items.values() if v.get("media") and v["media"].name == ipad.name)
-assert app._pp_on_session(it) is None
+it = next(v for v in app.project_panel.items.values() if v.get("media") and v["media"].name == ipad.name)
+assert app.project_panel.on_session(it) is not None and app.project_panel.status(it) == ("▣ on the session's timeline", "done"), app.project_panel.status(it)
+assert app.project_panel.add_to_session([it], wait=True) == []      # already there: not added twice
+assert app.project_panel.remove_from_session(it) and not app.active_doc.videos()
+app.project_panel.refresh(background=False)
+it = next(v for v in app.project_panel.items.values() if v.get("media") and v["media"].name == ipad.name)
+assert app.project_panel.on_session(it) is None
 ok("found the group's session, lined up by sound at 1:00, marked on the session's timeline; not twice; removed")

@@ -40,8 +40,8 @@ class ProjectMixin:
             pass
         self._forget_project_cache()
         self._refresh_project_ui()
-        if self.__dict__.get("pp_tree") is not None:
-            self._refresh_project_panel()
+        if self.project_panel.ready:
+            self.project_panel.refresh()
             if folder is not None:
                 self.left_tabs.select(self.tab_project)
         if announce:

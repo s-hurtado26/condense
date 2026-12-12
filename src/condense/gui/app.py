@@ -35,7 +35,7 @@ from condense.gui.trim_dialog import TrimDialogMixin
 from condense.gui.find import FindMixin
 from condense.gui.project import ProjectMixin
 from condense.gui.episodes import EpisodesMixin
-from condense.gui.project_panel import ProjectPanelMixin
+from condense.gui.project_panel import ProjectPanel
 from condense.gui.coding_tab import CodingMixin
 from condense.gui.coding_timeline import CodingTimelineMixin
 from condense.gui.video import VideoMixin
@@ -59,7 +59,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -81,6 +81,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, EditorMixin, N
 
         self.msg_queue: queue.Queue = queue.Queue()
         self.queue = QueuePanel(self)  # the task queue: its tasks, details and running (gui/queue_panel.py)
+        self.project_panel = ProjectPanel(self)  # the study's recordings and transcripts (gui/project_panel.py)
         self._persist: Dict[str, object] = {}
         self._combo_values: Dict[str, List[str]] = {}
 
@@ -1001,7 +1002,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, EditorMixin, N
         self.left_tabs.add(self.tab_tasks, text="Tasks")
         self.left_tabs.add(self.tab_project, text="Project")
         self.queue.build(self.tab_tasks)
-        self._build_project_panel(self.tab_project)
+        self.project_panel.build(self.tab_project)
         if self._project_dir() is not None:
             self.left_tabs.select(self.tab_project)
         self._side_switch_shown()

@@ -5,6 +5,8 @@ import importlib
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
@@ -317,40 +319,48 @@ def test_settings_defaults_in_one_place():
     assert not own, own
 
 
-def test_the_queue_is_a_part_of_its_own():
-    """The task queue is a component (gui/queue_panel.py's QueuePanel, app.queue): the app doesn't mix it in, and code
-    outside it uses only its interface — no `.queue._name`."""
+COMPONENTS = [  # (module file, class, the app's attribute for it)
+    ("queue_panel.py", "QueuePanel", "queue"),
+    ("project_panel.py", "ProjectPanel", "project_panel"),
+]
+
+
+@pytest.mark.parametrize("module, cls_name, attr", COMPONENTS)
+def test_components_are_parts_of_their_own(module, cls_name, attr):
+    """A part of the main window that is a component (app.<attr>): the app doesn't mix it in, code outside it uses
+    only its interface (no `.<attr>._name`), and its attributes are looked up by name (`x.__dict__.get("…")`,
+    getattr, hasattr) only on it — a lookup by string is what a rename can't see (0.55.0: the task cards stopped
+    scrolling with the wheel)."""
+    import importlib
     from condense.gui.app import CondenseApp
-    from condense.gui.queue_panel import QueuePanel
-    assert QueuePanel not in CondenseApp.__mro__ and not any(c.__name__ == "QueueMixin" for c in CondenseApp.__mro__)
+    comp = getattr(importlib.import_module("condense.gui." + module[:-3]), cls_name)
+    assert comp not in CondenseApp.__mro__ and not any(c.__name__.endswith("Mixin") and c.__module__.endswith(module[:-3])
+                                                        for c in CondenseApp.__mro__)
     found = []
     for path in list((ROOT / "src" / "condense").rglob("*.py")) + list((ROOT / "tests").rglob("*.py")):
-        if path.name == "queue_panel.py":
+        if path.name == module:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (isinstance(node, ast.Attribute) and node.attr.startswith("_") and not node.attr.startswith("__")
-                    and isinstance(node.value, ast.Attribute) and node.value.attr == "queue"):
-                found.append(f"{path.name}:{node.lineno} .queue.{node.attr}")
-    # ... and looking its attributes up by name (`x.__dict__.get("queue_tree")`, getattr): only on the queue itself —
-    # a lookup by string is what a rename can't see (0.55.0: the task cards stopped scrolling with the wheel)
-    own = {n.attr for n in ast.walk(ast.parse((ROOT / "src/condense/gui/queue_panel.py").read_text(encoding="utf-8")))
+                    and isinstance(node.value, ast.Attribute) and node.value.attr == attr):
+                found.append(f"{path.name}:{node.lineno} .{attr}.{node.attr}")
+    own = {n.attr for n in ast.walk(ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8")))
            if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and getattr(n.value, "id", "") == "self"}
-    for path in list((ROOT / "src" / "condense").rglob("*.py")):
+    for path in list((ROOT / "src" / "condense" / "gui").rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[-1] if isinstance(node.func, ast.Name)
-                                                                            else node.args[0], ast.Constant)):
+            if not isinstance(node, ast.Call):
                 continue
             if isinstance(node.func, ast.Name) and node.func.id in ("getattr", "hasattr") and len(node.args) >= 2:
                 recv, key = node.args[0], node.args[1]
-            elif isinstance(node.func, ast.Attribute) and node.func.attr == "get" and isinstance(node.func.value, ast.Attribute) \
-                    and node.func.value.attr == "__dict__":
+            elif isinstance(node.func, ast.Attribute) and node.func.attr == "get" and node.args \
+                    and isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "__dict__":
                 recv, key = node.func.value.value, node.args[0]
             else:
                 continue
             if not (isinstance(key, ast.Constant) and key.value in own):
                 continue
-            on_queue = (path.name == "queue_panel.py" and isinstance(recv, ast.Name) and recv.id == "self") or \
-                (isinstance(recv, ast.Attribute) and recv.attr == "queue")
-            if not on_queue:
+            mine = (path.name == module and isinstance(recv, ast.Name) and recv.id == "self") or \
+                (isinstance(recv, ast.Attribute) and recv.attr == attr)
+            if not mine:
                 found.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
     assert not found, found
