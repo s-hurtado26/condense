@@ -20,10 +20,7 @@ class StorageMixin:
         if folder is None:
             return None
         T = THEME
-        win = tk.Toplevel(self)
-        win.title(f"Storage — {Path(folder).name}")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog(f"Storage — {Path(folder).name}")
         self._label(win, f"What Condense keeps in {folder} besides your recordings and transcripts. Only backups, leftovers "
                          "and the audio cache can be cleared here.", font="small", fg=T["fg_secondary"], bg=T["bg_panel"],
                     wraplength=560, justify=tk.LEFT).pack(anchor="w")

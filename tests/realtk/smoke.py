@@ -796,7 +796,36 @@ def main():
     app._show_shortcuts()
     w = new_window(app, before)
     shot(app, "shortcuts", w)
-    w.destroy()
+    w.event_generate("<Escape>")  # every window: Escape closes it (gui/dialogs.py)
+    pump(app, 0.2)
+    assert not w.winfo_exists(), "Escape didn't close the window"
+    # Enter presses the one primary button — from a field, not from a text box; the window opens over the main one
+    pressed, cleaned = [], []
+    tw = app._dialog("Enter and Escape")
+    ent = ttk.Entry(tw)
+    ent.pack()
+    txt = tk.Text(tw, height=3, width=30)
+    txt.pack()
+    app._tool(tw, "Other", lambda: pressed.append("other")).pack()
+    app._tool(tw, "Do it", lambda: pressed.append("primary"), primary=True).pack()
+    tw.protocol("WM_DELETE_WINDOW", lambda: (cleaned.append(1), tw.destroy()))
+    pump(app, 0.4)
+    ent.focus_force()
+    pump(app, 0.1)
+    ent.event_generate("<Return>")
+    txt.focus_force()
+    pump(app, 0.1)
+    txt.event_generate("<Return>")
+    pump(app, 0.1)
+    assert pressed == ["primary"], pressed
+    mx, my, mw, mh = app.winfo_rootx(), app.winfo_rooty(), app.winfo_width(), app.winfo_height()
+    cx = tw.winfo_rootx() + tw.winfo_width() // 2
+    assert abs(cx - (mx + mw // 2)) < 40 and my <= tw.winfo_rooty() <= my + mh, (cx, mx, mw, tw.winfo_rooty(), my, mh)
+    tw.event_generate("<Escape>")
+    pump(app, 0.2)
+    assert cleaned == [1] and not tw.winfo_exists(), "Escape didn't close it as its close button does"
+    ok("windows: Escape closes (with their own clean-up), Enter presses the primary button (not in a text box), "
+       "centred over the main window")
     app._render_doc(TD.load(docs[2].path))  # a session whose speakers have no names yet
     pump(app, 0.3)
     assert app._generic_speakers(), app._roster()

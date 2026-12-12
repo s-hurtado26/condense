@@ -87,12 +87,10 @@ class CommentsMixin:
         passage = cod.coded_text(doc, r) if r.get("words") else ""
         who = ", ".join(cod.speakers_of(doc, r))
         T = THEME
-        win = tk.Toplevel(self)
         # a window of its own, not tied to the main one: on the Mac a tied ("transient") window can't go to another
         # screen — it disappeared when dragged there. And it opens where the last one was (on that screen, at that size).
-        win.condense_free = True
-        win.title("Comment" if c is None else "Edit comment")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
+        win = self._dialog("Comment" if c is None else "Edit comment", pad=(14, 12), free=True,
+                           place=not self.__dict__.get("_comment_geometry"))
         if self.__dict__.get("_comment_geometry"):
             try:
                 win.geometry(self._comment_geometry)
@@ -161,7 +159,6 @@ class CommentsMixin:
             self._tool(row, "Delete comment", delete).pack(side=tk.LEFT)
         for seq in (f"<{MOD}-Return>", f"<{MOD}-KP_Enter>"):
             txt.bind(seq, lambda e: (save(), "break")[-1])
-        win.bind("<Escape>", lambda e: win.destroy())
         txt.focus_set()
         return win, st
 

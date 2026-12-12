@@ -26,10 +26,7 @@ class RetrievalMixin:
             return None
         T = THEME
         bg = T["bg_panel"]
-        win = tk.Toplevel(self)
-        self._tie(win)
-        win.title("Coded passages")
-        win.configure(bg=bg, padx=12, pady=10)
+        win = self._dialog("Coded passages", bg=bg, pad=(12, 10))
         win.geometry("1100x720")
         st: Dict = {"win": win, "rows": [], "shown": [], "column": None, "sort": ("time", False)}
         cache = self.__dict__.setdefault("_retrieval_cache", rt.RowsCache())

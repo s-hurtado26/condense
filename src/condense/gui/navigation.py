@@ -195,13 +195,9 @@ class NavigationMixin:
         if not IS_MAC:
             text = text.replace("⌃", "Ctrl+").replace("⇧", "Shift+")
         T = THEME
-        win = tk.Toplevel(self)
-        win.title("Keyboard shortcuts")
-        win.configure(bg=T["bg_panel"])
-        self._tie(win)
+        win = self._dialog("Keyboard shortcuts", pad=(0, 0))
         tk.Label(win, text=text, font=self.f["mono_small"], justify=tk.LEFT, anchor="w", bg=T["bg_panel"], fg=T["fg_primary"],
                  padx=18, pady=14).pack(fill=tk.BOTH, expand=True)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win
 
     def _jump_low_conf(self, direction: int):

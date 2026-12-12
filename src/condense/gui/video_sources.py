@@ -416,10 +416,7 @@ class VideoSourcesMixin:
             mapped = t_now if t_now < vdur - 1.0 else 0.0
         main_media = self._video_media()
         main_pieces = self._video_pieces()
-        win = tk.Toplevel(self)
-        self._tie(win)
-        win.title(f"Sync {v['label']} by hand")
-        win.configure(bg=bg, padx=14, pady=10)
+        win = self._dialog(f"Sync {v['label']} by hand", bg=bg, pad=(14, 10))
         st = {"win": win, "t": t_now, "vt": max(0.0, min(max(0.0, vdur - 0.2), mapped if mapped is not None else 0.0)),
               "img": None, "img_left": None, "vdur": vdur, "matched": 0, "dec_l": Decoder(), "dec_r": Decoder(),
               "procs": [], "has_audio": bool(info.get("audio", True))}
@@ -447,7 +444,8 @@ class VideoSourcesMixin:
             tvar = tk.StringVar(value="")
             tent = self._entry(trow, tvar, width=11)
             tent.pack(side=tk.LEFT, padx=(8, 0))
-            tent.bind("<Return>", lambda e: on_move(parse_time(tvar.get()), False) if parse_time(tvar.get()) is not None else None)
+            tent.bind("<Return>", lambda e: (on_move(parse_time(tvar.get()), False) if parse_time(tvar.get()) is not None
+                                             else None, "break")[-1])  # (Enter goes to the time typed; it doesn't match)
             self._tip(tent, "Type a time (1:23.45, or 83.45) and press Return to go exactly there")
             box.tvar = tvar
             var = tk.DoubleVar(value=0.0)
@@ -519,7 +517,7 @@ class VideoSourcesMixin:
             var = tk.StringVar(value="")
             ent = self._entry(row, var, width=28)
             ent.pack(side=tk.LEFT)
-            ent.bind("<Return>", lambda e: words_find(which))
+            ent.bind("<Return>", lambda e: (words_find(which), "break")[-1])
             self._tool(row, "Find", lambda: words_find(which), tip="Words you hear: the next line that has them").pack(side=tk.LEFT, padx=4)
             lb = tk.Listbox(holder, height=7, width=70, activestyle="none", exportselection=False, bg=T["bg_input"],
                             fg=T["fg_primary"], selectbackground=T["accent"], selectforeground="#ffffff",
