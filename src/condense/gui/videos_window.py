@@ -25,10 +25,7 @@ class VideosWindowMixin:
                 pass
         T = THEME
         bg = T["bg_panel"]
-        win = tk.Toplevel(self)
-        self._tie(win)
-        win.title(f"Videos & clips — {doc.base_name}")
-        win.configure(bg=bg, padx=14, pady=12)
+        win = self._dialog(f"Videos & clips — {doc.base_name}", bg=bg, pad=(14, 12))
         st: Dict = {"win": win, "doc": doc, "rows": {}}
         self._label(win, "Everything with a picture that belongs to this transcript: its own video, the session's other "
                          "videos (each lined up on its timeline) and the interview clips cut out of it. Nothing here "

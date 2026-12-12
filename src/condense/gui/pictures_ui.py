@@ -73,10 +73,7 @@ class PicturesMixin:
                 pass
         if doc is None:
             return None
-        win = tk.Toplevel(self)
-        self._tie(win)
-        win.title("Photos to place — " + doc.base_name)
-        win.configure(bg=THEME["bg_panel"])
+        win = self._dialog("Photos to place — " + doc.base_name, pad=(0, 0))
         st = {"win": win, "sel": None, "img": None, "doc": doc}
         self._label(win, "Find the moment in the transcript or the video where a photo was taken, then place it there. "
                          "Mark a stretch on the coding timeline first to place it over the stretch.", font="small",
@@ -159,11 +156,8 @@ class PicturesMixin:
         p = piclib.get(doc, pid) if doc is not None else None
         if p is None:
             return None
-        win = tk.Toplevel(self)
-        self._tie(win)
+        win = self._dialog(f"Picture — {p.get('title') or piclib.when(p)}", pad=(0, 0))
         win.condense_free = True
-        win.title(f"Picture — {p.get('title') or piclib.when(p)}")
-        win.configure(bg=THEME["bg_panel"])
         st = {"win": win, "pid": pid, "img": None, "doc": doc}
         pic = tk.Label(win, bg="#000000", text="…", fg=THEME["fg_dim"])
         pic.pack(fill=tk.BOTH, expand=True)

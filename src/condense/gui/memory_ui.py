@@ -115,10 +115,7 @@ class MemoryMixin:
     # ----- the window -----
     def _memory_dialog(self):
         T = THEME
-        win = tk.Toplevel(self)
-        win.title("Memory")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Memory")
         head = self._label(win, "", font="body_bold", bg=T["bg_panel"], justify=tk.LEFT)
         head.pack(anchor="w")
         body = self._label(win, "", font="mono_small", fg=T["fg_secondary"], bg=T["bg_panel"], justify=tk.LEFT)
@@ -181,7 +178,6 @@ class MemoryMixin:
         self._tool(bar, "Restart Condense…", restart).pack(side=tk.LEFT, padx=(6, 0))
         self._tool(bar, "Refresh", lambda: show()).pack(side=tk.LEFT, padx=(6, 0))
         self._tool(bar, "Close", win.destroy).pack(side=tk.RIGHT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         show(self.__dict__.get("_memory_last"))
         st.update(show=show, free=free, restart=restart, head=head, body=body, advice=advice)
         return win, st

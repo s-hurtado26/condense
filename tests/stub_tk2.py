@@ -12,7 +12,7 @@ class W:
 
     def __getattr__(self, name):
         ints = {"winfo_width": self._width, "winfo_height": 700, "winfo_reqwidth": 120, "winfo_reqheight": 28,
-                "winfo_screenwidth": 1512, "winfo_screenheight": 982}
+                "winfo_screenwidth": 1512, "winfo_screenheight": 982, "winfo_rootx": 40, "winfo_rooty": 40}
         if name in ints:
             return lambda *a, **k: ints[name]
         consts = {"selection": (), "get_children": (), "geometry": "1200x800+40+40", "sash_coord": (480, 0),
@@ -131,6 +131,7 @@ for n in ["Tk", "Frame", "Label", "Entry", "Scale", "Spinbox", "Checkbutton", "R
           "StringVar", "BooleanVar", "IntVar", "DoubleVar"]:
     setattr(tk, n, type(n, (W,), {}))
 tk.Text = Text
+tk.TclError = type("TclError", (RuntimeError,), {})  # (what Tk raises: a window already closed, a bad option)
 
 
 class Listbox(W):

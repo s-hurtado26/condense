@@ -217,10 +217,7 @@ class FindMixin:
         project = self._project_dir()
         start = (str(project) if project else None) or self.settings.get("search_dir") or (
             str(doc.out_dir.parent) if doc is not None else str(Path.home()))
-        win = tk.Toplevel(self)
-        win.title("Search all transcripts")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        self._tie(win)
+        win = self._dialog("Search all transcripts", pad=(14, 12))
         v_dir = tk.StringVar(value=start)
         v_q = tk.StringVar(value=self.var_find.get())
         v_r = tk.StringVar(value=self.var_replace.get())
@@ -295,7 +292,6 @@ class FindMixin:
         self._tool(bar, "Replace in all…", replace_everywhere).pack(side=tk.LEFT, padx=(6, 0))
         self._tool(bar, "Close", win.destroy).pack(side=tk.RIGHT)
         lst.bind("<Double-Button-1>", open_result)
-        ent.bind("<Return>", lambda e: search())
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
+        ent.bind("<Return>", lambda e: (search(), "break")[-1])  # (Enter searches; it doesn't reach the window)
         state.update(search=search, open=open_result, replace=replace_everywhere, lst=lst, v_dir=v_dir, v_q=v_q, v_r=v_r, lbl=lbl)
         return win, state

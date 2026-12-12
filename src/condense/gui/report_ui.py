@@ -40,10 +40,7 @@ class ReportMixin:
         T = THEME
         bg = T["bg_panel"]
         s = self.settings
-        win = tk.Toplevel(self)
-        self._tie(win)
-        win.title("Report")
-        win.configure(bg=bg, padx=16, pady=14)
+        win = self._dialog("Report", bg=bg)
         st: Dict = {"win": win}
         outer = ScrollFrame(win, bg=bg, height=560)
         outer.pack(fill=tk.BOTH, expand=True)

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.47.0 — 2026-12-12
+
+Every window acts the same way. (The interface, step one.)
+
+- **Escape closes every window.** About half of the 48 windows did before. Where a window does something when you
+  close it (the trim window removes its preview files, the video window goes back into the main one), Escape does
+  the same.
+- **Enter presses the window's main (blue) button,** when there is exactly one and you aren't typing in a text box.
+  Eight windows did anything on Enter before. In fields that already use Enter (Find, a name to add, the time in
+  Sync by hand, the rename patterns), Enter does that field's job and goes no further: it never renames, closes or
+  matches by surprise.
+- **Every window opens centred over the main window,** on the screen it is on. Before, each opened wherever the
+  system put it. The comment window and the video window still open where you last put them.
+- All windows are now made one way (`gui/dialogs.py`). A test checks that new ones are too.
+
 ## 0.46.0 — 2026-12-12
 
 Faster on the Mac. Measured with a 5-hour session on the Mac in CI (Homebrew Tk 9, what install-mac.sh sets up):

@@ -118,3 +118,18 @@ def test_unreadable_settings_kept(tmp_path, monkeypatch, caplog):
     assert "starting from the defaults" in caplog.text
     path.unlink()
     assert SettingsStore.load() == {}  # (none yet: quietly the defaults)
+
+
+def test_one_way_to_open_a_window():
+    """Every window is made by _dialog (gui/dialogs.py): above the main window, Escape closes it, Enter presses its one
+    primary button, centred over the main window. (Pop-up menus and tooltips are not windows.)"""
+    allowed = {"condense.gui.dialogs", "condense.gui.popup", "condense.gui.widgets"}
+    direct = []
+    for path, mod in _modules():
+        if mod in allowed:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "Toplevel"
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "tk"):
+                direct.append(f"{mod}:{node.lineno}")
+    assert not direct, direct
