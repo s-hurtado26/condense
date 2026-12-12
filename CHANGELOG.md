@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.48.0 — 2026-12-12
+
+One way to ask, one name per thing. (The interface, step two.)
+
+- **Questions that delete, replace, rename or move now default to No,** with a warning sign. Before, every question
+  defaulted to Yes, so a stray Enter on the Mac deleted a code or replaced text in every transcript. That covers 19
+  questions: deleting a code, an attribute, a segment or stored files; merging codes; Replace all; Restore all cuts;
+  replacing a clip, a LosslessCut project, MAXQDA copies, subtitled videos or a trim; renaming recordings or a name
+  throughout; tidying folders; using the clips' transcripts; marking transcripts; quitting during a run. Questions
+  that only start something (transcribe, compress, link a video) still default to Yes.
+- **Error messages also go to the Console tab,** so you can read them again after closing the message.
+- **The same action has the same name wherever it appears,** as in the menu bar:
+  - "Re-run speaker detection…", "Find interview clips in this recording…", "Who is who? (name the detected
+    speakers)…", "Add photos to place on the timeline…", "Open transcript…", "Use Current Settings for Selected";
+  - the videos window says "Show it big", "Play its sound", "Sync by its sound" and "Sync by hand…", as the
+    video's own menu does.
+- **The project panel's right-click menu mirrors Export ▸ Video…:** an "Export Video" submenu with its two kinds,
+  under the same names ("A copy for MAXQDA (H.264)…", "With subtitles…"). Before, they had names of their own.
+- **The speakers above the segment and the recent codes in Code mode are one kind of chip,** with the same size.
+  Speakers that don't fit on the row now go in its ⋯ menu, as codes did.
+- All messages are made one way (`_confirm`, `_inform`, `_warn`, `_report_error` in `gui/dialogs.py`). A test checks
+  that new ones are too.
+
 ## 0.47.0 — 2026-12-12
 
 Every window acts the same way. (The interface, step one.)

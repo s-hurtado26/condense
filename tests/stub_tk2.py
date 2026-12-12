@@ -214,5 +214,7 @@ mb = types.ModuleType("tkinter.messagebox")
 mb.askyesno = lambda *a, **k: True
 mb.showerror = lambda *a, **k: print("SHOWERROR:", a)
 mb.showinfo = lambda *a, **k: None
+mb.showwarning = lambda *a, **k: None
+mb.askyesnocancel = lambda *a, **k: True
 tk.ttk, tk.filedialog, tk.messagebox, tk.font, tk.simpledialog = ttk, fd, mb, font_mod, sd
 sys.modules.update({"tkinter": tk, "tkinter.ttk": ttk, "tkinter.filedialog": fd, "tkinter.messagebox": mb, "tkinter.font": font_mod, "tkinter.simpledialog": sd})

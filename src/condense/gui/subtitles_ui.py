@@ -30,7 +30,7 @@ class SubtitlesMixin:
         jobs = self._subtitle_jobs(paths)
         ready = [j for j in jobs if j.get("video")]
         if not ready:
-            messagebox.showinfo("Video with subtitles", "No video on the transcript's timeline was found"
+            self._inform("Video with subtitles", "No video on the transcript's timeline was found"
                                 + ("" if len(jobs) == 1 else " for any of them") + ".\n\nIf the video was moved, use Playback ▾ ▸ "
                                 "Link a video… first. Audio-only transcripts cannot get subtitles in a picture.", parent=self)
             return None
@@ -76,8 +76,8 @@ class SubtitlesMixin:
             for j in ready:
                 j["dst"] = sublib.output_path(j["video"], j["out_dir"], j["name"], mode)
             existing = [j["dst"].name for j in ready if j["dst"].exists()]
-            if existing and not messagebox.askyesno("Video with subtitles", f"{len(existing)} file(s) exist already "
-                                                    f"({', '.join(existing[:3])}{' …' if len(existing) > 3 else ''}). Replace them?", parent=win):
+            if existing and not self._confirm("Video with subtitles", f"{len(existing)} file(s) exist already "
+                                                    f"({', '.join(existing[:3])}{' …' if len(existing) > 3 else ''}). Replace them?", parent=win, danger=True):
                 return None
             self.settings["subtitle_mode"], self.settings["subtitle_speakers"] = mode, speakers
             win.destroy()
@@ -129,4 +129,4 @@ class SubtitlesMixin:
                 self.lbl_status.config(text=f"Video with subtitles: {Path(done[0]).name}" + (f" and {len(done) - 1} more" if len(done) > 1 else "")
                                        + " — next to the transcript" + (f"; {len(failed)} failed (see Console)" if failed else "."))
             if failed:
-                messagebox.showerror("Video with subtitles", f"Could not make: {', '.join(failed)}.\n\nThe Console tab has the details.", parent=self)
+                self._report_error("Video with subtitles", f"Could not make: {', '.join(failed)}.\n\nThe Console tab has the details.", parent=self)

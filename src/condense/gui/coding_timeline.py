@@ -422,7 +422,7 @@ class CodingTimelineMixin:
         items += [(f"Episode over {where}…" if mark or where == "the selection" else "Episode…", self._add_episode_here),
                   ("Picture of this moment (from the shown video)" if not mark else f"Picture over {where}",
                    self._picture_now),
-                  ("Photos to place on the timeline…", self._add_photos_dialog)]
+                  ("Add photos to place on the timeline…", self._add_photos_dialog)]
         return items
 
     def _code_picture_here(self, pid: str, code_id: str) -> Optional[str]:

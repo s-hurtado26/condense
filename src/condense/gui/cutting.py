@@ -30,7 +30,7 @@ class CuttingMixin:
         doc = self.active_doc
         if doc is None or not doc.cuts:
             return
-        if not messagebox.askyesno("Restore all cuts", f"Restore all {cutlib.describe(doc.cuts)}?", parent=self):
+        if not self._confirm("Restore all cuts", f"Restore all {cutlib.describe(doc.cuts)}?", parent=self, danger=True):
             return
         doc.set_cuts([])
         doc.log_edit("restore_all_cuts")
@@ -60,10 +60,10 @@ class CuttingMixin:
             return
         src = self._trim_source()
         if src is None:
-            messagebox.showinfo("Export trimmed", "The recording for this transcript was not found.", parent=self)
+            self._inform("Export trimmed", "The recording for this transcript was not found.", parent=self)
             return
         if not doc.cuts:
-            messagebox.showinfo("Export trimmed", "Nothing is cut yet. Select segments in the transcript and press X to cut them.",
+            self._inform("Export trimmed", "Nothing is cut yet. Select segments in the transcript and press X to cut them.",
                                 parent=self)
             return
         T = THEME
@@ -146,7 +146,7 @@ class CuttingMixin:
         self._trim_running = False
         if ev == "failed":
             self._append_log(f"Trimmed export failed: {msg['error']}", "ERROR")
-            messagebox.showerror("Export trimmed", f"The trimmed export failed:\n\n{msg['error'][-600:]}", parent=self)
+            self._report_error("Export trimmed", f"The trimmed export failed:\n\n{msg['error'][-600:]}", parent=self)
             return
         doc = self.active_doc
         if doc is None:
@@ -172,13 +172,13 @@ class CuttingMixin:
         for line in lines:
             self._append_log(line, "SUCCESS" if not line.startswith(str(msg["not_applied"])) else "WARN")
         self.lbl_status.config(text=f"Exported {Path(msg['dst']).name} with its transcript.")
-        messagebox.showinfo("Export trimmed", "\n\n".join(lines), parent=self)
+        self._inform("Export trimmed", "\n\n".join(lines), parent=self)
 
     def _save_llc(self, src: Path, kept) -> Optional[Path]:
         """LosslessCut opens <video>-proj.llc automatically; never overwrite one without asking."""
         target = src.parent / f"{src.stem}-proj.llc"
-        if target.exists() and not messagebox.askyesno(
-                "LosslessCut project", f"{target.name} already exists (your LosslessCut project?). Replace it with these cuts?", parent=self):
+        if target.exists() and not self._confirm(
+                "LosslessCut project", f"{target.name} already exists (your LosslessCut project?). Replace it with these cuts?", parent=self, danger=True):
             return None
         target.write_text(cutlib.llc_text(src.name, kept), encoding="utf-8")
         self._append_log(f"Saved the cuts as a LosslessCut project: {target}", "INFO")

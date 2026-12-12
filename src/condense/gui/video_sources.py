@@ -178,7 +178,7 @@ class VideoSourcesMixin:
         run = self.__dict__.get("_video_link_run") or {}
         done = run.get("progress")
         name = run.get("video").name if run.get("video") else "a video"
-        if not messagebox.askyesno("Add a video", f"Still lining up {name} with the transcript by its sound"
+        if not self._confirm("Add a video", f"Still lining up {name} with the transcript by its sound"
                                    f"{f' ({done:.0%} read)' if done else ''}.\n\nStop it?", parent=self):
             return True
         if run.get("stop") is not None:
@@ -228,7 +228,7 @@ class VideoSourcesMixin:
         except Exception:
             info = {"video": False, "duration": 0.0}
         if not info["video"]:
-            messagebox.showerror("Add a video", f"{video.name} has no picture, or could not be read.", parent=self)
+            self._report_error("Add a video", f"{video.name} has no picture, or could not be read.", parent=self)
             return None
         return info
 
@@ -239,7 +239,7 @@ class VideoSourcesMixin:
             return
         path = doc.video_file(v)
         if path is None or not path.exists():
-            messagebox.showerror("Sync by sound", f"{v['label']}: the file was moved or deleted.", parent=self)
+            self._report_error("Sync by sound", f"{v['label']}: the file was moved or deleted.", parent=self)
             return
         info = self._probe_video(path)
         if info is not None:
@@ -286,7 +286,7 @@ class VideoSourcesMixin:
             self._video_sel = (doc, vid)
             self._update_source_bars(force=True)
             self._video_refresh()
-            if messagebox.askyesno("Sync by hand", f"{name}: {why}.\n\nSync it by hand? You pick the moment in it that "
+            if self._confirm("Sync by hand", f"{name}: {why}.\n\nSync it by hand? You pick the moment in it that "
                                    "matches where the transcript is now (a clap, a tap on the screen, someone speaking).",
                                    parent=self):
                 self._sync_by_hand_dialog(vid)
@@ -377,7 +377,7 @@ class VideoSourcesMixin:
         else:
             pieces = videolink.offset_pieces(video_time - transcript_time, self._duration(), video_dur or 0.0)
         if not pieces:
-            messagebox.showerror("Sync by hand", f"With that moment, {v['label']} would not overlap the transcript at all.",
+            self._report_error("Sync by hand", f"With that moment, {v['label']} would not overlap the transcript at all.",
                                  parent=self)
             return False
         doc.update_video(vid, pieces=pieces, method="synced by hand" + (" at two moments" if len(anchors) == 2 else ""),

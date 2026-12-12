@@ -558,11 +558,11 @@ class VideoMixin:
         except Exception:
             info = {"video": False, "duration": 0.0}
         if not info["video"]:
-            messagebox.showerror("Link a video", f"{video.name} has no picture, or could not be read.", parent=self)
+            self._report_error("Link a video", f"{video.name} has no picture, or could not be read.", parent=self)
             return
         audio = self._media()
         if audio is None:
-            if messagebox.askyesno("Link a video", "The transcript's own audio was not found, so Condense cannot check by the "
+            if self._confirm("Link a video", "The transcript's own audio was not found, so Condense cannot check by the "
                                    "sound where this video belongs.\n\nLink it anyway, starting together with the transcript?",
                                    parent=self):
                 self._apply_video_link(video, None)
@@ -582,14 +582,14 @@ class VideoMixin:
                 self.lbl_status.config(text="Linking stopped: another transcript was opened. Link the video again there.")
                 return
             if "error" in result:
-                messagebox.showerror("Link a video", f"Could not compare {video.name} with the transcript:\n\n{result['error']}", parent=self)
+                self._report_error("Link a video", f"Could not compare {video.name} with the transcript:\n\n{result['error']}", parent=self)
                 self.lbl_status.config(text="")
                 return
             link = result["link"]
             if link["confident"]:
                 self._apply_video_link(video, link)
                 return
-            if messagebox.askyesno("Link a video", f"Condense could not find this transcript's sound in {video.name} "
+            if self._confirm("Link a video", f"Condense could not find this transcript's sound in {video.name} "
                                    f"(best match {max(0.0, link['score']):.0%}).\n\nIs it the right recording? Link it anyway, "
                                    "starting together with the transcript?", parent=self):
                 self._apply_video_link(video, None)

@@ -93,3 +93,28 @@ def test_app_warnings_reach_the_console():
         log.removeHandler(app._log_handler)
     assert ("WARN", "Writing G1D1's TXT failed") in app.logged
     assert logging.getLogger("condense").level == logging.INFO
+
+
+def test_messages():
+    from tkinter import messagebox
+    from condense.gui.dialogs import DialogMixin
+
+    class App(DialogMixin, FakeApp):
+        pass
+    app, got = App(), []
+    saved = {k: getattr(messagebox, k) for k in ("askyesno", "askyesnocancel", "showerror")}
+    messagebox.askyesno = lambda title, text, **k: got.append(("yesno", title, k)) or True
+    messagebox.askyesnocancel = lambda title, text, **k: got.append(("yesnocancel", title, k)) or None
+    messagebox.showerror = lambda title, text, **k: got.append(("error", title, k))
+    try:
+        assert app._confirm("Delete code", "Delete “Help”?", danger=True) is True
+        app._confirm("Transcribe", "Add 2 recordings?")
+        assert app._confirm("Its own transcript", "Use it?", cancel=True) is None
+        app._report_error("Could not save transcript", "disk full")
+    finally:
+        for k, v in saved.items():
+            setattr(messagebox, k, v)
+    assert got[0] == ("yesno", "Delete code", {"icon": "warning", "default": "no", "parent": app})  # Enter: No
+    assert got[1] == ("yesno", "Transcribe", {"parent": app})
+    assert got[2][0] == "yesnocancel" and got[3][:2] == ("error", "Could not save transcript")
+    assert ("ERROR", "Could not save transcript: disk full") in app.logged
