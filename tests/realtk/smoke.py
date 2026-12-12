@@ -150,12 +150,11 @@ def check_video_sources(app):
     shot(app, "video_sources")
     asked = []
     real = _mb.askyesno
-    import condense.gui.video_sources as _vs
-    _vs.messagebox.askyesno = lambda *a, **k: asked.append(a) or True
+    messagebox.askyesno = lambda *a, **k: asked.append(a) or True
     try:
         app._add_video_dialog(str(silent), wait=True, label="iPad (no mic)")
     finally:
-        _vs.messagebox.askyesno = real
+        messagebox.askyesno = real
     assert asked and "Sync it by hand" in asked[-1][1], asked
     st = app._hand_sync
     st["set_to"](4.0)
@@ -220,9 +219,8 @@ def check_pictures(app):
     app.cdt["in"], app.cdt["out"] = 14.0, 22.0
     assert app._picture_now()
     app.cdt["in"] = app.cdt["out"] = None
-    import condense.gui.pictures_ui as _pu
-    real = _pu.messagebox.askyesno
-    _pu.messagebox.askyesno = lambda *a, **k: True
+    real = messagebox.askyesno
+    messagebox.askyesno = lambda *a, **k: True
     try:
         st = app._add_photos_dialog([str(p) for p in sorted(tmp.iterdir())])
         pump(app, 0.3)
@@ -231,7 +229,7 @@ def check_pictures(app):
         app.play_pos = 26.0
         st["place"]()
     finally:
-        _pu.messagebox.askyesno = real
+        messagebox.askyesno = real
     pump(app, 0.2)
     st["win"].destroy()
     assert len(_pl.placed(app.active_doc)) == 4 and not _pl.unplaced(app.active_doc), _pl.all_pictures(app.active_doc)
