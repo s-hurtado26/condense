@@ -78,6 +78,8 @@ ok("merge task: rename (output follows), reorder videos, change steps, apply cur
 
 ids = [app.queue.jobs[0]["id"], app.queue.jobs[1]["id"]]
 app.queue.queue_tree.selection = lambda: tuple(ids)
+app.queue.show_task_details(None)  # several chosen: the details say so (and how to combine them)
+assert app.queue.lbl_task_title.cget("text").startswith("2 tasks selected"), app.queue.lbl_task_title.cget("text")
 app.queue.combine_selected()
 c = app.queue.jobs[0]
 assert len(app.queue.jobs) == 3 and [Path(p).name for p in c["inputs"]] == ["P02.mp4", "P03_48k.mp4"] and c["settings"]["whisper_model"] == "medium"

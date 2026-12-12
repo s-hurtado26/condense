@@ -14,6 +14,9 @@ The task queue, a part of its own. (Components, step one.) Everything looks and 
   The snapshot of the Settings tab for new tasks, the export formats, the output folder and the token went to the
   Settings tab. The system check at start-up went to the GPU check.
 - The task cards are given the queue (its tasks), not the whole app.
+- Two lookups by name that the move first missed are fixed (found on the Mac CI check, before release): the task
+  cards scroll with the wheel and trackpad again, and choosing several tasks says "N tasks selected" again. A test
+  now checks lookups by name too.
 
 ## 0.54.0 — 2026-12-12
 

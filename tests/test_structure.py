@@ -328,7 +328,29 @@ def test_the_queue_is_a_part_of_its_own():
         if path.name == "queue_panel.py":
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (isinstance(node, ast.Attribute) and node.attr.startswith("_") and isinstance(node.value, ast.Attribute)
-                    and node.value.attr == "queue"):
+            if (isinstance(node, ast.Attribute) and node.attr.startswith("_") and not node.attr.startswith("__")
+                    and isinstance(node.value, ast.Attribute) and node.value.attr == "queue"):
                 found.append(f"{path.name}:{node.lineno} .queue.{node.attr}")
+    # ... and looking its attributes up by name (`x.__dict__.get("queue_tree")`, getattr): only on the queue itself —
+    # a lookup by string is what a rename can't see (0.55.0: the task cards stopped scrolling with the wheel)
+    own = {n.attr for n in ast.walk(ast.parse((ROOT / "src/condense/gui/queue_panel.py").read_text(encoding="utf-8")))
+           if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and getattr(n.value, "id", "") == "self"}
+    for path in list((ROOT / "src" / "condense").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[-1] if isinstance(node.func, ast.Name)
+                                                                            else node.args[0], ast.Constant)):
+                continue
+            if isinstance(node.func, ast.Name) and node.func.id in ("getattr", "hasattr") and len(node.args) >= 2:
+                recv, key = node.args[0], node.args[1]
+            elif isinstance(node.func, ast.Attribute) and node.func.attr == "get" and isinstance(node.func.value, ast.Attribute) \
+                    and node.func.value.attr == "__dict__":
+                recv, key = node.func.value.value, node.args[0]
+            else:
+                continue
+            if not (isinstance(key, ast.Constant) and key.value in own):
+                continue
+            on_queue = (path.name == "queue_panel.py" and isinstance(recv, ast.Name) and recv.id == "self") or \
+                (isinstance(recv, ast.Attribute) and recv.attr == "queue")
+            if not on_queue:
+                found.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
     assert not found, found

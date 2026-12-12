@@ -560,7 +560,7 @@ class QueuePanel:
             state = tk.NORMAL if editable else tk.DISABLED
             self.lst_inputs.delete(0, tk.END)
             if task is None:
-                n = len(self._get_selected_indices()) if self.app.__dict__.get("queue_tree") is not None else 0  # tree is built after this panel
+                n = len(self._get_selected_indices()) if self.__dict__.get("queue_tree") is not None else 0  # tree is built after this panel
                 self.lbl_task_title.config(text=f"{n} tasks selected — right-click to combine" if n > 1 else "Task details — select a task")
                 self.var_task_name.set("")
                 for v in (self.var_task_compress, self.var_task_audio, self.var_task_whisper):

@@ -260,7 +260,7 @@ class SettingsTabMixin:
             widget = self.winfo_containing(event.x_root, event.y_root)
         except WIDGET_ERRORS:
             widget = None
-        tasks = self.__dict__.get("queue_tree")
+        tasks = self.queue.__dict__.get("queue_tree") if self.__dict__.get("queue") is not None else None
         extra = []  # scrolling lists in dialogs (Workshop sections …), while their windows are open
         for f in list(self.__dict__.get("_extra_scrolls") or []):
             try:
