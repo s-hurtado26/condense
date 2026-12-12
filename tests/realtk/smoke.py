@@ -796,6 +796,8 @@ def main():
     app._show_shortcuts()
     w = new_window(app, before)
     shot(app, "shortcuts", w)
+    w.focus_force()  # (a key goes to the window with the focus: a new window takes it once it is up)
+    pump(app, 0.2)
     w.event_generate("<Escape>")  # every window: Escape closes it (gui/dialogs.py)
     pump(app, 0.2)
     assert not w.winfo_exists(), "Escape didn't close the window"
@@ -821,7 +823,9 @@ def main():
     mx, my, mw, mh = app.winfo_rootx(), app.winfo_rooty(), app.winfo_width(), app.winfo_height()
     cx = tw.winfo_rootx() + tw.winfo_width() // 2
     assert abs(cx - (mx + mw // 2)) < 40 and my <= tw.winfo_rooty() <= my + mh, (cx, mx, mw, tw.winfo_rooty(), my, mh)
-    tw.event_generate("<Escape>")
+    txt.focus_force()
+    pump(app, 0.1)
+    txt.event_generate("<Escape>")  # (from inside the window too)
     pump(app, 0.2)
     assert cleaned == [1] and not tw.winfo_exists(), "Escape didn't close it as its close button does"
     ok("windows: Escape closes (with their own clean-up), Enter presses the primary button (not in a text box), "
