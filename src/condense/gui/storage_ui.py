@@ -33,7 +33,7 @@ class StorageMixin:
         body.pack(fill=tk.X, pady=(10, 0))
         lbl_msg = self._label(win, "", font="small", fg=T["ok"], bg=T["bg_panel"])
         lbl_msg.pack(anchor="w", pady=(8, 0))
-        v_keep = tk.StringVar(value=self.settings.get("storage_keep", "3"))
+        v_keep = tk.StringVar(value=self.settings.get("storage_keep"))
         st: Dict = {}
 
         def row(r, title, size, note, button=None):

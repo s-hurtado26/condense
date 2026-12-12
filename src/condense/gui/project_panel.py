@@ -219,7 +219,7 @@ class ProjectPanelMixin:
         return re.sub(r"^(.*?\d)\s+(\d{4}[-.]\d{2}[-.]\d{2})$", r"\1 · \2", name)
 
     def _pp_arrangement(self) -> int:
-        return 1 if int(self.settings.get("pp_arrange", 0) or 0) == 1 else 0
+        return 1 if int(self.settings.get("pp_arrange") or 0) == 1 else 0
 
     def _pp_set_arrange(self, k: int):
         self.settings["pp_arrange"] = k

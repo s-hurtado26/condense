@@ -56,7 +56,7 @@ class SubtitlesMixin:
         if any(j.get("video") and j["checked"] < 100 for j in jobs):
             self._label(win, "Not every transcript is fully checked: the subtitles show the text as it is now.", font="small",
                         fg=T["warn"], bg=T["bg_panel"]).pack(anchor="w")
-        v_mode = tk.StringVar(value=self.settings.get("subtitle_mode", "track"))
+        v_mode = tk.StringVar(value=self.settings.get("subtitle_mode"))
         burn_ok = sublib.can_burn()
         if not burn_ok:
             v_mode.set("track")
@@ -72,7 +72,7 @@ class SubtitlesMixin:
         if not burn_ok:
             self._label(win, "This ffmpeg cannot burn subtitles in (built without libass).", font="small", fg=T["fg_dim"],
                         bg=T["bg_panel"]).pack(anchor="w")
-        v_spk = tk.BooleanVar(value=bool(self.settings.get("subtitle_speakers", True)))
+        v_spk = tk.BooleanVar(value=bool(self.settings.get("subtitle_speakers")))
         self._check(win, "Show who speaks (\"Robin: …\" when the speaker changes)", v_spk, bg=T["bg_panel"], font="small").pack(anchor="w", pady=(8, 0))
 
         def go(wait: bool = False):

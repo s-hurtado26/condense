@@ -57,7 +57,7 @@ class CodingMixin:
             self.bind_all(seq, lambda e: (self._set_tx_mode(), "break")[-1])
         self._bind_comment_keys()
         self._mode_buttons()
-        self.cd_split.add(self.cd_left, minsize=200, width=int(self.settings.get("codebook_width", 260)), stretch="never")
+        self.cd_split.add(self.cd_left, minsize=200, width=int(self.settings.get("codebook_width")), stretch="never")
         self.cd_split.add(self.cd_body, minsize=320, stretch="always")
         self.cd_split.place(x=0, y=0, relwidth=1, relheight=1)
         self.tx_text_frame.tkraise()  # Edit mode on top

@@ -26,7 +26,7 @@ class CommentsMixin:
 
     def _comment_minutes(self) -> int:
         try:
-            m = int(self.settings.get("commentary_minutes", 5))
+            m = int(self.settings.get("commentary_minutes"))
         except (TypeError, ValueError):
             m = 5
         return m if m in cm.BLOCK_MINUTES else 5

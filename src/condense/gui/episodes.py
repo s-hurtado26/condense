@@ -168,7 +168,7 @@ class EpisodesMixin:
             default_name = ep.get("label") or f"{doc.base_name}_{ep['type']}"
         v_name = tk.StringVar(value=default_name)
         v_dir = tk.StringVar(value=str(self._episode_default_dir(ep)))
-        v_mode = tk.StringVar(value=self.settings.get("episode_mode", "exact"))
+        v_mode = tk.StringVar(value=self.settings.get("episode_mode"))
         grid = tk.Frame(win, bg=T["bg_panel"])
         grid.pack(fill=tk.X)
         self._label(grid, "Name", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=0, column=0, sticky="w")

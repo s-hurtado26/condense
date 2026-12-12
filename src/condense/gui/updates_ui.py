@@ -16,7 +16,7 @@ from condense.settings import SettingsStore
 
 class UpdatesMixin:
     def _init_updates(self):
-        self.var_update_auto = tk.BooleanVar(value=bool(self.settings.get("update_auto_check", True)))
+        self.var_update_auto = tk.BooleanVar(value=bool(self.settings.get("update_auto_check")))
         self._update_q: "queue.Queue" = queue.Queue()
         self._update_busy = False
         self._update_info: Optional[Dict] = None

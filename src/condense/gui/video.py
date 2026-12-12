@@ -128,7 +128,7 @@ class VideoMixin:
             return pop
         win = self._dialog("Video — " + (self.active_doc.base_name if self.active_doc is not None else "Condense"),
                            pad=(0, 0), free=True, place=False)  # a window of its own: it can go to another screen
-        win.geometry(self.settings.get("video_popout_geometry", "1280x800"))
+        win.geometry(self.settings.get("video_popout_geometry"))
         scr = self._make_video_screen("pop", win, controls=True, link=False)
         scr.frame.pack(fill=tk.BOTH, expand=True)
         scr.win = win

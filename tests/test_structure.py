@@ -271,3 +271,47 @@ def test_no_star_imports():
              for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
              if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names)]
     assert not found, found
+
+
+def _settings_uses():
+    """(module, line, key, how, node) for every literal key read or written through .settings or a name for it."""
+    out = []
+    for path, mod in _modules():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            aliases = set()
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Assign):
+                    for t in n.targets:
+                        pairs = zip(t.elts, n.value.elts) if isinstance(t, ast.Tuple) and isinstance(n.value, ast.Tuple) else [(t, n.value)]
+                        aliases |= {a.id for a, v in pairs if isinstance(a, ast.Name) and isinstance(v, ast.Attribute) and v.attr == "settings"}
+            ours = lambda v: (isinstance(v, ast.Attribute) and v.attr == "settings") or (isinstance(v, ast.Name) and v.id in aliases)  # noqa: E731
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and ours(n.func.value):
+                    if n.func.attr in ("get", "setdefault", "pop") and n.args and isinstance(n.args[0], ast.Constant):
+                        out.append((mod, n.lineno, n.args[0].value, n.func.attr, n))
+                    elif n.func.attr == "update":
+                        out += [(mod, n.lineno, kw.arg, "update", n) for kw in n.keywords if kw.arg]
+                elif isinstance(n, ast.Subscript) and ours(n.value) and isinstance(n.slice, ast.Constant):
+                    out.append((mod, n.lineno, n.slice.value, "[]", n))
+    return out
+
+
+def test_every_setting_is_declared():
+    """Every settings key used is in condense/settings.py's KEYS (its default, type and what it is), so there is one
+    place to see them all."""
+    from condense.settings import declared
+    uses = _settings_uses()
+    assert len({k for _m, _l, k, _h, _n in uses}) > 50  # (the scan finds them)
+    undeclared = sorted({f"{k} ({m}:{line})" for m, line, k, _h, _n in uses if declared(k) is None})
+    assert not undeclared, undeclared
+
+
+def test_settings_defaults_in_one_place():
+    """A declared setting is read without a default of its own: Settings.get gives the one in KEYS."""
+    from condense.settings import declared
+    own = [f"{m}:{line} {k}" for m, line, k, how, n in _settings_uses()
+           if how == "get" and len(n.args) > 1 and declared(k) is not None]
+    assert not own, own

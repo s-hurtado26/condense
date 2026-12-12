@@ -804,7 +804,7 @@ class VideoStageMixin:
     # ================================================================== subtitles
     def _subtitles_on(self) -> bool:
         var = self.__dict__.get("var_subtitles")
-        return bool(var.get()) if var is not None else bool(self.settings.get("video_subtitles", False))
+        return bool(var.get()) if var is not None else bool(self.settings.get("video_subtitles"))
 
     def _set_subtitles(self, on: bool):
         self.settings["video_subtitles"] = bool(on)

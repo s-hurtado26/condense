@@ -107,8 +107,8 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         self._build_main_layout()
         self._keep_new_windows_in_front()
         self._apply_settings()
-        self._set_zoom(float(self.settings.get("ui_scale", 1.0)), save=False)
-        self._set_transcript_size(float(self.settings.get("transcript_scale", 1.0)), save=False)
+        self._set_zoom(float(self.settings.get("ui_scale")), save=False)
+        self._set_transcript_size(float(self.settings.get("transcript_scale")), save=False)
         self._load_queue()
         self.after(400, self._reopen_after_restart)  # after Restart (Memory window): the transcript, where you were
 
@@ -1042,7 +1042,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
     def _tl_show_for_tab(self):
         want = self._tl_visible()
         if want and not self.tl_shown:
-            height = int(self.settings.get("timeline_height", 170))
+            height = int(self.settings.get("timeline_height"))
             try:  # a short screen: the tab's text keeps its room, the timeline gets what is left
                 area_h = int(self.right_area.winfo_height())
                 if area_h > 200:
@@ -1103,7 +1103,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
             self.after(100, self._restore_sash)
             return
         try:
-            frac = min(0.6, max(0.22, float(self.settings.get("sash_fraction", 0.36))))
+            frac = min(0.6, max(0.22, float(self.settings.get("sash_fraction"))))
             self.paned.sash_place(0, int(self.paned.winfo_width() * frac), 0)
         except Exception:
             pass

@@ -85,11 +85,11 @@ class ReportMixin:
             v = tk.BooleanVar(value=key in inc)
             st["include"][key] = v
             self._check(line, label, v, bg=bg, font="small").pack(side=tk.LEFT, padx=(0, 10))
-        st["picture_files"] = tk.BooleanVar(value=bool(s.get("report_picture_files", False)))
+        st["picture_files"] = tk.BooleanVar(value=bool(s.get("report_picture_files")))
         self._check(box, "Word: the pictures also full size, in a folder beside the report", st["picture_files"], bg=bg,
                     font="small").pack(anchor="w", padx=(22, 0))
         st["codes"] = {}
-        st["subcodes"] = tk.BooleanVar(value=bool(s.get("report_subcodes", True)))
+        st["subcodes"] = tk.BooleanVar(value=bool(s.get("report_subcodes")))
         if cb is not None and cb.codes:
             cbox = tk.Frame(box, bg=bg)
             cbox.pack(fill=tk.X, padx=(22, 0), pady=(2, 0))
@@ -106,14 +106,14 @@ class ReportMixin:
         from condense.gui.comment_report_ui import FRAME_CHOICES, PASSAGE_CHOICES
         s, doc, repl = self.settings, st["doc"], st["repl"]
         self._label(box, "Screenshots (Word)", font="small", bg=bg).pack(anchor="w", pady=(10, 0))
-        st["frames"] = tk.IntVar(value=int(s.get("comment_report_frames", 2)))
+        st["frames"] = tk.IntVar(value=int(s.get("comment_report_frames")))
         frow = tk.Frame(box, bg=bg)
         frow.pack(fill=tk.X)
         for n, label in FRAME_CHOICES:
             self._radio(frow, label, st["frames"], n).pack(side=tk.LEFT, padx=(0, 8))
-        st["all_videos"] = tk.BooleanVar(value=bool(s.get("report_all_videos", False)))
-        st["photos"] = tk.BooleanVar(value=bool(s.get("report_photos", True)))
-        st["context"] = tk.BooleanVar(value=bool(s.get("report_context", True)))
+        st["all_videos"] = tk.BooleanVar(value=bool(s.get("report_all_videos")))
+        st["photos"] = tk.BooleanVar(value=bool(s.get("report_photos")))
+        st["context"] = tk.BooleanVar(value=bool(s.get("report_context")))
         n_extra = len(doc.videos()) if doc is not None else 0
         self._check(box, "from every video of the session, side by side (the room, an iPad, a phone …)"
                     + (f" — this transcript has {n_extra + 1}" if n_extra else ""), st["all_videos"], bg=bg,
@@ -121,7 +121,7 @@ class ReportMixin:
         self._check(box, "the photos and pictures placed in each entry's stretch", st["photos"], bg=bg, font="small").pack(anchor="w")
         self._check(box, "the timeline around each entry: sections, episodes, codes, pictures", st["context"], bg=bg,
                     font="small").pack(anchor="w")
-        st["filmstrip"] = tk.IntVar(value=int(s.get("report_filmstrip", 0)))
+        st["filmstrip"] = tk.IntVar(value=int(s.get("report_filmstrip")))
         frow2 = tk.Frame(box, bg=bg)
         frow2.pack(fill=tk.X)
         self._label(frow2, "Filmstrip", font="small", bg=bg).pack(side=tk.LEFT, padx=(0, 6))
@@ -133,13 +133,13 @@ class ReportMixin:
         self._label(prow, "Transcript of the stretch", font="small", bg=bg).pack(side=tk.LEFT)
         for key, label in PASSAGE_CHOICES:
             self._radio(prow, label, st["passage"], key).pack(side=tk.LEFT, padx=(8, 0))
-        st["pseudo"] = tk.BooleanVar(value=bool(repl) and bool(s.get("comment_report_pseudonyms", True)))
+        st["pseudo"] = tk.BooleanVar(value=bool(repl) and bool(s.get("comment_report_pseudonyms")))
         cb_pseudo = self._check(box, f"With pseudonyms ({len(repl)} set in Project ▸ Names)" if repl
                                 else "With pseudonyms (none set yet: Project ▸ Names)", st["pseudo"], bg=bg, font="small")
         cb_pseudo.pack(anchor="w", pady=(8, 0))
         if not repl:
             cb_pseudo.configure(state=tk.DISABLED)
-        st["sheet"] = tk.BooleanVar(value=bool(s.get("comment_report_sheet", True)))
+        st["sheet"] = tk.BooleanVar(value=bool(s.get("comment_report_sheet")))
         self._check(box, "Also a spreadsheet with the same entries, beside the Word file", st["sheet"], bg=bg,
                     font="small").pack(anchor="w")
 
@@ -322,10 +322,10 @@ class ReportMixin:
         groups are the project's ticked above)."""
         T = THEME
         s = self.settings
-        st["minutes"] = tk.StringVar(value=str(int(s.get("commentary_minutes", 5))))
-        st["per_sheet"] = tk.BooleanVar(value=bool(s.get("commentary_per_sheet", False)))
-        st["slot"] = tk.IntVar(value=int(s.get("timeline_slot", 300)))
-        st["comment_rows"] = tk.BooleanVar(value=bool(s.get("timeline_comments", False)))
+        st["minutes"] = tk.StringVar(value=str(int(s.get("commentary_minutes"))))
+        st["per_sheet"] = tk.BooleanVar(value=bool(s.get("commentary_per_sheet")))
+        st["slot"] = tk.IntVar(value=int(s.get("timeline_slot")))
+        st["comment_rows"] = tk.BooleanVar(value=bool(s.get("timeline_comments")))
         st["types"] = {}
         holder = tk.Frame(box, bg=bg)
         holder.pack(fill=tk.X, padx=(22, 0))

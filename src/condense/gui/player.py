@@ -419,7 +419,7 @@ class PlayerMixin:
 
     def _skip_step(self) -> int:
         try:
-            s = int(self.settings.get("skip_step", 10))
+            s = int(self.settings.get("skip_step"))
         except (TypeError, ValueError):
             s = 10
         return s if s in self.SKIP_STEPS else 10
