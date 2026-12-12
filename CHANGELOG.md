@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.52.0 — 2026-12-12
+
+The next five long ones, in parts. (The interface, step six.) They look and work the same.
+
+- **The trim window, Name recordings by pattern and the picture window** are each a class of their own (`TrimWindow`,
+  `RenameWindow`, `PictureWindow`), not single functions of 166–199 lines.
+- **The trim window's waveform, filmstrip and picture** come back through the app's one way of working in the
+  background, not a message type of their own.
+- **The menu bar** is built one menu at a time (File, Edit, Queue, View, Playback, Help, and the Mac's app menu), with
+  the window's shortcuts bound in their own step. **Code mode** is built in four parts: the codebook, the toolbar,
+  the text and the codings list.
+- The trim window no longer has an Escape binding of its own: Escape closes it as its close button does.
+- Functions over 120 lines: 12 → 7.
+
 ## 0.51.0 — 2026-12-12
 
 The five longest windows, each in parts. (The interface, step five.) They look and work the same.

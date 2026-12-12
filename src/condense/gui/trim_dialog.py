@@ -43,225 +43,239 @@ class TrimDialogMixin:
         self._trim_dialog(Path(task["inputs"][idx]), on_saved=lambda: self._show_task_details(task))
 
     def _trim_dialog(self, video: Path, on_saved=None):
-        T = THEME
         info = trimlib.probe(video)
-        dur = info["duration"]
-        if dur <= 0:
+        if info["duration"] <= 0:
             self._report_error("Trim", f"Could not read {video.name}.", parent=self)
             return None
-        st = {"cuts": llc_cuts(video, dur), "pos": 0.0, "start": None, "imgs": {}, "proc": None}
-        win = self._dialog(f"Trim before transcribing — {video.name}", pad=(14, 12))
-        self._label(win, "Mark the parts to leave out (setup, breaks …). They are skipped before transcribing.", font="small",
-                    fg=T["fg_secondary"], bg=T["bg_panel"]).pack(anchor="w")
-        respect = self.__dict__.get("var_respect_llc")
+        st = TrimWindow(self, video, info, on_saved)
+        return st.win, st
+
+
+class TrimWindow(dict):
+    """Trim before transcribing: the filmstrip and waveform with the cuts on them, the picture at the playhead, the
+    list of cuts, and the keys to mark them. The window's state as a dict (what the tests read: "cuts", "pos",
+    "imgs", "set_pos", …), its parts as methods."""
+
+    def __init__(self, app, video: Path, info: Dict, on_saved=None):
+        super().__init__(cuts=llc_cuts(video, info["duration"]), pos=0.0, start=None, imgs={}, proc=None)
+        self.app, self.video, self.info, self.on_saved = app, video, info, on_saved
+        self.dur = info["duration"]
+        T = THEME
+        bg = T["bg_panel"]
+        win = self.win = app._dialog(f"Trim before transcribing — {video.name}", pad=(14, 12))
+        app._label(win, "Mark the parts to leave out (setup, breaks …). They are skipped before transcribing.",
+                   font="small", fg=T["fg_secondary"], bg=bg).pack(anchor="w")
+        respect = app.__dict__.get("var_respect_llc")
         if respect is not None and not respect.get():
-            self._label(win, "⚠ 'Apply LosslessCut (.llc) trims' is off in Settings — turn it on, or these cuts are ignored.",
-                        font="small", fg=T["warn"], bg=T["bg_panel"]).pack(anchor="w")
-        canvas = tk.Canvas(win, width=STRIP_W, height=STRIP_H + WAVE_H + 18, bg=T["bg_input"], highlightthickness=0, cursor="hand2")
+            app._label(win, "⚠ 'Apply LosslessCut (.llc) trims' is off in Settings — turn it on, or these cuts are "
+                            "ignored.", font="small", fg=T["warn"], bg=bg).pack(anchor="w")
+        canvas = self.canvas = tk.Canvas(win, width=STRIP_W, height=STRIP_H + WAVE_H + 18, bg=T["bg_input"],
+                                         highlightthickness=0, cursor="hand2")
         canvas.pack(pady=(8, 6))
-        mid = tk.Frame(win, bg=T["bg_panel"])
+        mid = tk.Frame(win, bg=bg)
         mid.pack(fill=tk.X)
-        still = tk.Label(mid, bg="#000000", width=320, height=180)
-        still.pack(side=tk.LEFT)
-        right = tk.Frame(mid, bg=T["bg_panel"], padx=12)
+        self.still = tk.Label(mid, bg="#000000", width=320, height=180)
+        self.still.pack(side=tk.LEFT)
+        right = tk.Frame(mid, bg=bg, padx=12)
         right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        lbl_pos = self._label(right, "", font="mono", bg=T["bg_panel"])
-        lbl_pos.pack(anchor="w")
-        lst = tk.Listbox(right, height=6, bg=T["bg_input"], fg=T["fg_primary"], font=self.f["mono_small"], relief=tk.FLAT,
-                         highlightthickness=1, highlightbackground=T["border"], exportselection=False)
-        lst.pack(fill=tk.BOTH, expand=True, pady=(6, 4))
-        hint = self._label(right, "Click the strip · ←/→ 1 s (⇧ 10 s) · Space plays 5 s · I = cut starts · O = cut ends",
-                           font="small", fg=T["fg_dim"], bg=T["bg_panel"])
-        hint.pack(anchor="w")
-        btns = tk.Frame(win, bg=T["bg_panel"])
+        self.lbl_pos = app._label(right, "", font="mono", bg=bg)
+        self.lbl_pos.pack(anchor="w")
+        self.lst = tk.Listbox(right, height=6, bg=T["bg_input"], fg=T["fg_primary"], font=app.f["mono_small"],
+                              relief=tk.FLAT, highlightthickness=1, highlightbackground=T["border"], exportselection=False)
+        self.lst.pack(fill=tk.BOTH, expand=True, pady=(6, 4))
+        app._label(right, "Click the strip · ←/→ 1 s (⇧ 10 s) · Space plays 5 s · I = cut starts · O = cut ends",
+                   font="small", fg=T["fg_dim"], bg=bg).pack(anchor="w")
+        btns = tk.Frame(win, bg=bg)
         btns.pack(fill=tk.X, pady=(10, 0))
-        st["win"], st["canvas"], st["still"], st["lst"], st["lbl_pos"] = win, canvas, still, lst, lbl_pos
+        for text, cmd in (("▶ Play 5 s", self.play5), ("Cut starts here (I)", self.mark_start),
+                          ("Cut ends here (O)", self.mark_end), ("Remove selected cut", self.remove_selected)):
+            app._tool(btns, text, cmd).pack(side=tk.LEFT, padx=(0, 6))
+        app._tool(btns, "Save", self.save, primary=True).pack(side=tk.RIGHT)
+        app._tool(btns, "Cancel", self.close).pack(side=tk.RIGHT, padx=(0, 6))
+        self["win"], self["canvas"], self["still"], self["lst"], self["lbl_pos"] = win, canvas, self.still, self.lst, self.lbl_pos
+        self._bind_keys()
+        app._background(self._make_images, self._images_ready, what="The trim window's waveform and frames")
+        self.update(redraw=self.redraw, set_pos=self.set_pos, mark_start=self.mark_start, mark_end=self.mark_end,
+                    remove=self.remove_selected, save=self.save, close=self.close, play5=self.play5)
+        self.set_pos(0.0)
 
-        def x_of(t):
-            return t / dur * STRIP_W
-
-        def redraw():
-            canvas.delete("all")
-            if "strip" in st["imgs"]:
-                canvas.create_image(0, 0, image=st["imgs"]["strip"], anchor="nw")
-            if "wave" in st["imgs"]:
-                canvas.create_image(0, STRIP_H + 2, image=st["imgs"]["wave"], anchor="nw")
-            for a, b in st["cuts"]:
-                canvas.create_rectangle(x_of(a), 0, max(x_of(a) + 2, x_of(b)), STRIP_H + WAVE_H + 2, fill="#000000",
-                                        stipple="gray50", outline="#f59e0b")
-            if st["start"] is not None:
-                canvas.create_line(x_of(st["start"]), 0, x_of(st["start"]), STRIP_H + WAVE_H + 18, fill="#f59e0b", width=2, dash=(4, 2))
-            x = x_of(st["pos"])
-            canvas.create_line(x, 0, x, STRIP_H + WAVE_H + 18, fill="#ffffff", width=2)
-            for i in range(0, 11):
-                t = dur * i / 10
-                canvas.create_text(min(STRIP_W - 24, max(20, x_of(t))), STRIP_H + WAVE_H + 10, text=short_ts(t)[:-2],
-                                   fill=T["fg_dim"], font=self.f["small"])
-            lst.delete(0, tk.END)
-            for a, b in st["cuts"]:
-                lst.insert(tk.END, f"✂ {short_ts(a)[:-2]} – {short_ts(b)[:-2]}  ({b - a:.0f} s)")
-            kept = sum(b - a for a, b in cutlib.keep_intervals(st["cuts"], dur))
-            lbl_pos.config(text=f"{short_ts(st['pos'])[:-2]}  /  {short_ts(dur)[:-2]}    kept: {short_ts(kept)[:-2]}"
-                                + (f"    cut starts at {short_ts(st['start'])[:-2]} …" if st["start"] is not None else ""))
-
-        def show_still():
-            if not info["video"]:
-                return
-            pos = st["pos"]
-
-            def work():
-                data = ff.frame(video, pos, ff.fit_pad(320, 180), "ppm", timeout=20)
-                if data:
-                    self.msg_queue.put({"type": "trim_ui", "kind": "still", "data": data, "st": st})
-
-            self._background(work, what="The trim window's picture")
-
-        def set_pos(t):
-            st["pos"] = max(0.0, min(dur, t))
-            redraw()
-            show_still()
-
-        def click(event):
-            set_pos(event.x / STRIP_W * dur)
-
-        def play5():
-            stop_play()
-            cmd = ["ffplay", "-hide_banner", "-loglevel", "error", "-autoexit", "-ss", f"{st['pos']:.2f}", "-t", "5"]
-            cmd += (["-x", "480", "-y", "270", "-window_title", "Condense preview"] if info["video"] else ["-nodisp"])
-            try:
-                errf = tempfile.TemporaryFile()
-                st["proc"] = subprocess.Popen(cmd + [str(video)], stdout=subprocess.DEVNULL, stderr=errf)
-
-                def check(proc=st["proc"]):
-                    if proc.poll() is None:
-                        win.after(500, check)
-                    elif proc.returncode not in (0, -9, -15):
-                        self.lbl_status.config(text=f"⚠ The preview could not be played: "
-                                                    f"{last_error_line(errf, f'ffplay ended with code {proc.returncode}')}")
-                win.after(500, check)
-            except OSError:
-                self.lbl_status.config(text="ffplay not found: install ffmpeg (with ffplay) to listen here.")
-
-        def stop_play():
-            if st["proc"] is not None and st["proc"].poll() is None:
-                st["proc"].terminate()
-            st["proc"] = None
-
-        def mark_start():
-            st["start"] = st["pos"]
-            redraw()
-
-        def mark_end():
-            if st["start"] is None:
-                self.lbl_status.config(text="Set where the cut starts first (I).")
-                return
-            a, b = sorted((st["start"], st["pos"]))
-            if b - a >= 0.2:
-                st["cuts"] = cutlib.normalize(st["cuts"] + [(a, b)])
-            st["start"] = None
-            redraw()
-
-        def remove_selected():
-            sel = lst.curselection()
-            if sel:
-                cuts = list(st["cuts"])
-                del cuts[sel[0]]
-                st["cuts"] = cuts
-                redraw()
-
-        def save():
-            stop_play()
-            target = video.parent / f"{video.stem}-proj.llc"
-            existing = LosslessCutHelper.find_llc_for_video(video)
-            ours = existing is not None and existing.read_text(encoding="utf-8", errors="ignore").startswith(cutlib.LLC_MARKER)
-            if not st["cuts"]:
-                if existing is not None and ours:
-                    existing.unlink()
-                    self._append_log(f"Removed the trim of {video.name}.", "INFO")
-                elif existing is not None:
-                    self._inform("Trim", f"{existing.name} was made in LosslessCut; Condense leaves it as it is. "
-                                                "Delete it yourself to transcribe the whole video.", parent=win)
-                    return
-                win.destroy()
-                on_saved and on_saved()
-                return
-            if existing is not None and not ours and not self._confirm(
-                    "Trim", f"{existing.name} (made in LosslessCut) will be replaced by these cuts. Continue?", parent=win, danger=True):
-                return
-            if existing is not None and existing != target:
-                existing.unlink()
-            target.write_text(cutlib.llc_text(video.name, cutlib.keep_intervals(st["cuts"], dur)), encoding="utf-8")
-            self._append_log(f"Trim saved for {video.name}: {cutlib.describe(st['cuts'])} left out before transcribing ({target.name}).", "INFO")
-            win.destroy()
-            on_saved and on_saved()
-
-        def close():
-            stop_play()
-            win.destroy()
-
-        for text, cmd in (("▶ Play 5 s", play5), ("Cut starts here (I)", mark_start), ("Cut ends here (O)", mark_end),
-                          ("Remove selected cut", remove_selected)):
-            self._tool(btns, text, cmd).pack(side=tk.LEFT, padx=(0, 6))
-        self._tool(btns, "Save", save, primary=True).pack(side=tk.RIGHT)
-        self._tool(btns, "Cancel", close).pack(side=tk.RIGHT, padx=(0, 6))
-        canvas.bind("<Button-1>", click)
-        canvas.bind("<B1-Motion>", click)
-        win.bind("<Left>", lambda e: set_pos(st["pos"] - 1))
-        win.bind("<Right>", lambda e: set_pos(st["pos"] + 1))
-        win.bind("<Shift-Left>", lambda e: set_pos(st["pos"] - 10))
-        win.bind("<Shift-Right>", lambda e: set_pos(st["pos"] + 10))
-        win.bind("<space>", lambda e: (play5(), "break")[-1])
+    def _bind_keys(self):
+        win, canvas = self.win, self.canvas
+        canvas.bind("<Button-1>", self.click)
+        canvas.bind("<B1-Motion>", self.click)
+        for seq, d in (("<Left>", -1), ("<Right>", 1), ("<Shift-Left>", -10), ("<Shift-Right>", 10)):
+            win.bind(seq, lambda e, d=d: self.set_pos(self["pos"] + d))
+        win.bind("<space>", lambda e: (self.play5(), "break")[-1])
         for k in ("i", "I"):
-            win.bind(f"<Key-{k}>", lambda e: mark_start())
+            win.bind(f"<Key-{k}>", lambda e: self.mark_start())
         for k in ("o", "O"):
-            win.bind(f"<Key-{k}>", lambda e: mark_end())
-        win.bind("<Escape>", lambda e: (close(), "break")[-1])
-        win.protocol("WM_DELETE_WINDOW", close)
+            win.bind(f"<Key-{k}>", lambda e: self.mark_end())
+        win.protocol("WM_DELETE_WINDOW", self.close)  # (Escape too: it closes as the close button does)
 
-        def make_images():
-            tmp = Path(tempfile.mkdtemp(prefix="condense_trim_"))
-            try:
-                wave = tmp / "wave.png"
-                if info["audio"]:
-                    ff.run(ff.ffmpeg("-i", video, "-filter_complex",
-                                     f"aformat=channel_layouts=mono,showwavespic=s={STRIP_W}x{WAVE_H}:colors=0x5b8def",
-                                     "-frames:v", "1", wave), timeout=300)
-                strip = tmp / "strip.png"
-                if info["video"]:
-                    n = 12
-                    ff.run(ff.ffmpeg("-i", video, "-vf", f"fps={n}/{max(dur, 1):.3f},{ff.fit_pad(STRIP_W // n, STRIP_H)},"
-                                     f"tile={n}x1", "-frames:v", "1", strip), timeout=300)
-                self.msg_queue.put({"type": "trim_ui", "kind": "images", "wave": str(wave) if wave.exists() else None,
-                                    "strip": str(strip) if strip.exists() else None, "st": st, "tmp": str(tmp)})
-            except Exception as exc:  # noqa: BLE001  (the window works without them)
-                log.warning("The trim window's waveform and frames: %s", exc, exc_info=True)
+    # ----- drawing -----
+    def x_of(self, t: float) -> float:
+        return t / self.dur * STRIP_W
 
-        self._background(make_images, what="The trim window's waveform and frames")
-        st.update(redraw=redraw, set_pos=set_pos, mark_start=mark_start, mark_end=mark_end, remove=remove_selected, save=save,
-                  close=close, play5=play5)
-        set_pos(0.0)
-        return win, st
+    def redraw(self):
+        canvas, x_of, dur, T = self.canvas, self.x_of, self.dur, THEME
+        bottom = STRIP_H + WAVE_H + 18
+        canvas.delete("all")
+        if "strip" in self["imgs"]:
+            canvas.create_image(0, 0, image=self["imgs"]["strip"], anchor="nw")
+        if "wave" in self["imgs"]:
+            canvas.create_image(0, STRIP_H + 2, image=self["imgs"]["wave"], anchor="nw")
+        for a, b in self["cuts"]:
+            canvas.create_rectangle(x_of(a), 0, max(x_of(a) + 2, x_of(b)), STRIP_H + WAVE_H + 2, fill="#000000",
+                                    stipple="gray50", outline="#f59e0b")
+        if self["start"] is not None:
+            canvas.create_line(x_of(self["start"]), 0, x_of(self["start"]), bottom, fill="#f59e0b", width=2, dash=(4, 2))
+        canvas.create_line(x_of(self["pos"]), 0, x_of(self["pos"]), bottom, fill="#ffffff", width=2)
+        for i in range(0, 11):
+            t = dur * i / 10
+            canvas.create_text(min(STRIP_W - 24, max(20, x_of(t))), STRIP_H + WAVE_H + 10, text=short_ts(t)[:-2],
+                               fill=T["fg_dim"], font=self.app.f["small"])
+        self.lst.delete(0, tk.END)
+        for a, b in self["cuts"]:
+            self.lst.insert(tk.END, f"✂ {short_ts(a)[:-2]} – {short_ts(b)[:-2]}  ({b - a:.0f} s)")
+        kept = sum(b - a for a, b in cutlib.keep_intervals(self["cuts"], dur))
+        self.lbl_pos.config(text=f"{short_ts(self['pos'])[:-2]}  /  {short_ts(dur)[:-2]}    kept: {short_ts(kept)[:-2]}"
+                                 + (f"    cut starts at {short_ts(self['start'])[:-2]} …" if self["start"] is not None else ""))
 
-    def _on_trim_ui_msg(self, msg: Dict):
-        st = msg["st"]
+    def _make_images(self) -> Dict:
+        """The waveform and a filmstrip of 12 frames, made by ffmpeg (on a thread): their files."""
+        video, dur, tmp = self.video, self.dur, Path(tempfile.mkdtemp(prefix="condense_trim_"))
+        out = {"tmp": tmp}
         try:
-            if not st["win"].winfo_exists():
-                return
-        except Exception:
+            wave = tmp / "wave.png"
+            if self.info["audio"]:
+                ff.run(ff.ffmpeg("-i", video, "-filter_complex",
+                                 f"aformat=channel_layouts=mono,showwavespic=s={STRIP_W}x{WAVE_H}:colors=0x5b8def",
+                                 "-frames:v", "1", wave), timeout=300)
+            strip = tmp / "strip.png"
+            if self.info["video"]:
+                n = 12
+                ff.run(ff.ffmpeg("-i", video, "-vf", f"fps={n}/{max(dur, 1):.3f},{ff.fit_pad(STRIP_W // n, STRIP_H)},"
+                                 f"tile={n}x1", "-frames:v", "1", strip), timeout=300)
+            out.update(wave=wave if wave.exists() else None, strip=strip if strip.exists() else None)
+        except Exception as exc:  # noqa: BLE001  (the window works without them)
+            log.warning("The trim window's waveform and frames: %s", exc, exc_info=True)
+        return out
+
+    def _images_ready(self, out: Dict):
+        try:
+            if self.win.winfo_exists():
+                for key in ("strip", "wave"):
+                    if out.get(key):
+                        self["imgs"][key] = tk.PhotoImage(file=str(out[key]))
+                self.redraw()
+        except tk.TclError:  # (closed meanwhile, or an image Tk can't read: the window works without it)
+            pass
+        finally:
+            shutil.rmtree(out["tmp"], ignore_errors=True)
+
+    def show_still(self):
+        if not self.info["video"]:
             return
-        if msg["kind"] == "still":
-            data = msg["data"]
+        video, pos = self.video, self["pos"]
+
+        def ready(data):
             try:
-                st["imgs"]["still"] = tk.PhotoImage(data=data, format="ppm")
-                st["still"].configure(image=st["imgs"]["still"])
-            except Exception:
+                if data and self.win.winfo_exists():
+                    self["imgs"]["still"] = tk.PhotoImage(data=data, format="ppm")
+                    self.still.configure(image=self["imgs"]["still"])
+            except tk.TclError:
                 pass
-        elif msg["kind"] == "images":
-            for key in ("strip", "wave"):
-                if msg.get(key):
-                    try:
-                        st["imgs"][key] = tk.PhotoImage(file=msg[key])
-                    except Exception:
-                        pass
-            shutil.rmtree(msg["tmp"], ignore_errors=True)
-            st["redraw"]()
+        self.app._background(lambda: ff.frame(video, pos, ff.fit_pad(320, 180), "ppm", timeout=20), ready,
+                             what="The trim window's picture")
+
+    # ----- moving, playing, marking -----
+    def set_pos(self, t: float):
+        self["pos"] = max(0.0, min(self.dur, t))
+        self.redraw()
+        self.show_still()
+
+    def click(self, event):
+        self.set_pos(event.x / STRIP_W * self.dur)
+
+    def play5(self):
+        self.stop_play()
+        cmd = ["ffplay", "-hide_banner", "-loglevel", "error", "-autoexit", "-ss", f"{self['pos']:.2f}", "-t", "5"]
+        cmd += (["-x", "480", "-y", "270", "-window_title", "Condense preview"] if self.info["video"] else ["-nodisp"])
+        try:
+            errf = tempfile.TemporaryFile()
+            proc = self["proc"] = subprocess.Popen(cmd + [str(self.video)], stdout=subprocess.DEVNULL, stderr=errf)
+        except OSError:
+            self.app.lbl_status.config(text="ffplay not found: install ffmpeg (with ffplay) to listen here.")
+            return
+
+        def check():
+            if proc.poll() is None:
+                self.win.after(500, check)
+            elif proc.returncode not in (0, -9, -15):
+                self.app.lbl_status.config(text=f"⚠ The preview could not be played: "
+                                                f"{last_error_line(errf, f'ffplay ended with code {proc.returncode}')}")
+        self.win.after(500, check)
+
+    def stop_play(self):
+        if self["proc"] is not None and self["proc"].poll() is None:
+            self["proc"].terminate()
+        self["proc"] = None
+
+    def mark_start(self):
+        self["start"] = self["pos"]
+        self.redraw()
+
+    def mark_end(self):
+        if self["start"] is None:
+            self.app.lbl_status.config(text="Set where the cut starts first (I).")
+            return
+        a, b = sorted((self["start"], self["pos"]))
+        if b - a >= 0.2:
+            self["cuts"] = cutlib.normalize(self["cuts"] + [(a, b)])
+        self["start"] = None
+        self.redraw()
+
+    def remove_selected(self):
+        sel = self.lst.curselection()
+        if sel:
+            cuts = list(self["cuts"])
+            del cuts[sel[0]]
+            self["cuts"] = cuts
+            self.redraw()
+
+    # ----- saving -----
+    def _finish(self):
+        self.win.destroy()
+        if self.on_saved:
+            self.on_saved()
+
+    def save(self):
+        app, video, win = self.app, self.video, self.win
+        self.stop_play()
+        target = video.parent / f"{video.stem}-proj.llc"
+        existing = LosslessCutHelper.find_llc_for_video(video)
+        ours = existing is not None and existing.read_text(encoding="utf-8", errors="ignore").startswith(cutlib.LLC_MARKER)
+        if not self["cuts"]:
+            if existing is not None and ours:
+                existing.unlink()
+                app._append_log(f"Removed the trim of {video.name}.", "INFO")
+            elif existing is not None:
+                app._inform("Trim", f"{existing.name} was made in LosslessCut; Condense leaves it as it is. "
+                                    "Delete it yourself to transcribe the whole video.", parent=win)
+                return
+            self._finish()
+            return
+        if existing is not None and not ours and not app._confirm(
+                "Trim", f"{existing.name} (made in LosslessCut) will be replaced by these cuts. Continue?", parent=win,
+                danger=True):
+            return
+        if existing is not None and existing != target:
+            existing.unlink()
+        target.write_text(cutlib.llc_text(video.name, cutlib.keep_intervals(self["cuts"], self.dur)), encoding="utf-8")
+        app._append_log(f"Trim saved for {video.name}: {cutlib.describe(self['cuts'])} left out before transcribing "
+                        f"({target.name}).", "INFO")
+        self._finish()
+
+    def close(self):
+        self.stop_play()
+        self.win.destroy()
