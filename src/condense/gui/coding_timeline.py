@@ -616,7 +616,25 @@ class CodingTimelineMixin:
         self.cdt["n_pictures"] = len(pics)
         rows = self._cdt_rows(len(lanes))
         self.cdt["rows"] = rows
+        view = (a, b, x0p, x1p, X)
         items: List[Tuple] = []
+        self._cdt_band_items(items, doc, view, secs, pics, rows)
+        self._cdt_ruler_items(items, view, rows)
+        items += self._cdt_speaker_items(doc, view)
+        # (words Whisper was unsure of are no longer ticked here: in most sessions that was every sentence, and the
+        # ticks hid the speakers. The transcript still marks them, and ◀ ▶ (← →) in the review bar go through them.)
+        self.cdt["hits"] = self._cdt_code_items(items, view, resolved, lanes, cb, rows)
+        mark = self._cdt_mark()
+        if mark:
+            items.append(("mark", max(x0p, X(mark[0])), min(x1p, X(mark[1]))))
+        elif self.cdt.get("in") is not None:
+            items.append(("in", X(self.cdt["in"])))
+        return items
+
+    def _cdt_band_items(self, items: List[Tuple], doc, view, secs, pics, rows):
+        """Episodes, workshop sections, pictures, where each video has a picture, and the cut parts (their hit areas
+        kept for clicks)."""
+        a, b, x0p, x1p, X = view
         for ep in doc.episodes:
             if ep["end"] >= a and ep["start"] <= b:
                 items.append(("episode", max(x0p, X(ep["start"])), min(x1p, max(X(ep["start"]) + 2, X(ep["end"]))),
@@ -646,6 +664,10 @@ class CodingTimelineMixin:
         for s0, s1 in doc.cuts:                 # cut parts: hatched over everything
             if s1 >= a and s0 <= b:
                 items.append(("cut", max(x0p, X(s0)), min(x1p, max(X(s0) + 2, X(s1)))))
+
+    def _cdt_ruler_items(self, items: List[Tuple], view, rows):
+        """The ruler's ticks, and the row of video frames under it."""
+        a, b, x0p, x1p, X = view
         step = tick_step(b - a, x1p - x0p)
         t = (int(a) // step) * step
         while t <= b:
@@ -659,6 +681,10 @@ class CodingTimelineMixin:
             for k in range(n):
                 fx0 = x0p + k * w
                 items.append(("frame", fx0, fx0 + w, round(a + (k * w + w / 2) * span, 1)))
+
+    def _cdt_speaker_items(self, doc, view) -> List[Tuple]:
+        """Who speaks (one rectangle per run of pixels with the same speaker), and the checked segments under them."""
+        a, b, x0p, x1p, X = view
         roster = self._roster()
         colors = {spk: SPEAKER_COLORS[i % len(SPEAKER_COLORS)] for i, spk in enumerate(roster)}
         checks: List[List] = []                 # segments marked as checked: a green bar under the speakers
@@ -699,9 +725,14 @@ class CodingTimelineMixin:
                 merged[-1][2] = c + 1
             else:
                 merged.append(["speaker", c, c + 1, col])
-        items += [tuple(m) for m in merged] + [tuple(c) for c in checks]
+        return [tuple(m) for m in merged] + [tuple(c) for c in checks]
         # (words Whisper was unsure of are no longer ticked here: in most sessions that was every sentence, and the
         # ticks hid the speakers. The transcript still marks them, and ◀ ▶ (← →) in the review bar go through them.)
+
+    def _cdt_code_items(self, items: List[Tuple], view, resolved, lanes, cb, rows) -> List[Tuple]:
+        """A lane per code with its bars (overlapping bars of one code drawn as one when zoomed out), and the codings
+        being recorded live. Returns the bars' hit areas (each coding clickable on its own)."""
+        a, b, x0p, x1p, X = view
         ly0 = rows["lanes"][0]
         hits = []
         lane_of = {cid: k for k, cid in enumerate(lanes)}
@@ -739,20 +770,13 @@ class CodingTimelineMixin:
             if k is None or c is None:
                 continue
             items.append(("live", max(x0p, X(start)), min(x1p, max(X(start) + 2, X(max(pos, start)))), *lane_y(k), c["color"]))
-        mark = self._cdt_mark()
-        if mark:
-            items.append(("mark", max(x0p, X(mark[0])), min(x1p, X(mark[1]))))
-        elif self.cdt.get("in") is not None:
-            items.append(("in", X(self.cdt["in"])))
-        self.cdt["hits"] = hits
-        return items
+        return hits
 
     # ================================================================== drawing
     def _cdt_draw(self, request_frames: bool = False):
         cv = self.__dict__.get("cd_timeline")
         if cv is None or self.__dict__.get("cdt") is None:
             return None
-        T = THEME
         cv.delete("all")
         items = self._cdt_items()
         self.cdt["frame_slots"] = {}  # t -> the placeholder drawn for its frame (a frame that arrives replaces only that)
@@ -764,8 +788,30 @@ class CodingTimelineMixin:
                 cv.configure(height=height)
         except tk.TclError:
             pass
+        self._cdt_draw_items(cv, items, rows, height)
+        self._cdt_draw_labels(cv, rows)
+        T, f = THEME, self.f
+        drag = self.cdt.get("drag") or {}
+        if drag.get("mode") == "edge" and drag.get("t") is not None:
+            x = self._cdt_x(drag["t"])
+            cv.create_line(x, RULER_H, x, height, fill=T["fg_primary"], width=2)
+        self.cdt["playhead"] = cv.create_line(0, 0, 0, height, fill="#f87171", width=2)
+        self.cdt["hover_item"] = cv.create_text(0, RULER_H + 2, text="", anchor="nw", fill=T["fg_primary"], font=f["mono_small"])
+        self._cdt_playhead()
+        if height != self.cdt.get("fit_h"):  # more or fewer lanes: the timeline's height follows (a dragged one stays)
+            self.cdt["fit_h"] = height
+            self.after_idle(lambda h=height: self._cdt_fit_height(h))
+        mode = self.cdt.get("lane_mode")
+        self.lbl_cdt_hint.config(text="" if mode == "chosen" or not self.cdt.get("lanes") else "Lanes: codes used here")
+        if request_frames:
+            self._cdt_request_frames()
+        self._cdt_draw_overview()
+        return items
+
+    def _cdt_draw_items(self, cv, items: List[Tuple], rows: Dict, height: int):
+        """Each shape of _cdt_items on the canvas, in its row (folded rows: only their colours)."""
+        T, f = THEME, self.f
         x0p, x1p = self._cdt_plot()
-        f = self.f
         last_thumb_x = -1e9
         for it in items:
             kind = it[0]
@@ -843,6 +889,10 @@ class CodingTimelineMixin:
                 cv.create_rectangle(it[1], RULER_H, it[2], height - 1, outline=T["fg_primary"], dash=(4, 2), width=1)
             elif kind == "in":
                 cv.create_line(it[1], RULER_H, it[1], height, fill=T["fg_primary"], dash=(4, 2))
+
+    def _cdt_draw_labels(self, cv, rows: Dict):
+        """The rows' names on the left (▸ folded, ▾ open), the videos' names, and a hint while no code has a lane."""
+        T, f = THEME, self.f
         lanes_y = rows["lanes"]
         if not self.cdt.get("lanes"):
             cv.create_text(LABEL_W + 6, (lanes_y[0] + lanes_y[1]) / 2, anchor="w", fill=T["fg_dim"], font=f["small"],
@@ -870,22 +920,6 @@ class CodingTimelineMixin:
             y0 = rows["videos"][0] + k * VIDEO_LANE_H
             cv.create_text(6, y0 + VIDEO_LANE_H / 2, anchor="w", text=("▶ " if on else "   ") + label[:16],
                            fill=T["fg_primary"] if on else T["fg_dim"], font=f["small"])
-        drag = self.cdt.get("drag") or {}
-        if drag.get("mode") == "edge" and drag.get("t") is not None:
-            x = self._cdt_x(drag["t"])
-            cv.create_line(x, RULER_H, x, height, fill=T["fg_primary"], width=2)
-        self.cdt["playhead"] = cv.create_line(0, 0, 0, height, fill="#f87171", width=2)
-        self.cdt["hover_item"] = cv.create_text(0, RULER_H + 2, text="", anchor="nw", fill=T["fg_primary"], font=f["mono_small"])
-        self._cdt_playhead()
-        if height != self.cdt.get("fit_h"):  # more or fewer lanes: the timeline's height follows (a dragged one stays)
-            self.cdt["fit_h"] = height
-            self.after_idle(lambda h=height: self._cdt_fit_height(h))
-        mode = self.cdt.get("lane_mode")
-        self.lbl_cdt_hint.config(text="" if mode == "chosen" or not self.cdt.get("lanes") else "Lanes: codes used here")
-        if request_frames:
-            self._cdt_request_frames()
-        self._cdt_draw_overview()
-        return items
 
     def _tl_keep(self) -> int:
         """Height the Transcript tab keeps above the timeline: toolbars, player and a few lines of text — in Edit mode

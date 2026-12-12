@@ -252,153 +252,8 @@ class OverviewMixin:
 
     def _names_dialog(self, project: Path, paths: Optional[List[Path]] = None, on_saved=None):
         """The study's names: rename someone throughout, give pseudonyms, export copies with pseudonyms."""
-        T = THEME
-        rows = self._overview_rows(project)
-        data = proj.load_project(project / proj.PROJECT_FILE)
-        st = {"entries": nameslib.merge_people(nameslib.name_list(data), self._project_people(project, rows)),
-              "paths": [Path(p) for p in (paths or [r["path"] for r in rows if "error" not in r])]}
-        win = self._dialog("Names & pseudonyms")
-        self._label(win, "Everyone in the study, from the speaker lists and transcripts. Rename throughout changes a name in "
-                         "every transcript (speakers and where it is said); pseudonyms change nothing here and are used "
-                         "by exports with pseudonyms.", font="small", fg=T["fg_secondary"], bg=T["bg_panel"],
-                    wraplength=560, justify=tk.LEFT).pack(anchor="w")
-        tree = ttk.Treeview(win, columns=("pseudonym",), show="tree headings", height=12, style="Queue.Treeview", selectmode="browse")
-        tree.heading("#0", text="Name")
-        tree.heading("pseudonym", text="Pseudonym")
-        tree.column("#0", width=240)
-        tree.column("pseudonym", width=200)
-        tree.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
-        form = tk.Frame(win, bg=T["bg_panel"])
-        form.pack(fill=tk.X)
-        v_ps, v_prefix = tk.StringVar(value=""), tk.StringVar(value="P")
-        self._label(form, "Pseudonym", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).pack(side=tk.LEFT)
-        ent = self._entry(form, v_ps, font="small", width=22)
-        ent.pack(side=tk.LEFT, padx=6)
-        lbl = self._label(win, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=560, justify=tk.LEFT)
-
-        def fill():
-            sel = tree.selection()
-            for i in tree.get_children():
-                tree.delete(i)
-            for k, e in enumerate(st["entries"]):
-                tree.insert("", tk.END, iid=str(k), text=e["name"], values=(e.get("pseudonym") or "",))
-            if sel and sel[0] in tree.get_children():
-                tree.selection_set(sel[0])
-
-        def current() -> Optional[Dict]:
-            sel = tree.selection()
-            return st["entries"][int(sel[0])] if sel else None
-
-        def save_list():
-            proj.update_project(project, names=[e for e in st["entries"] if e["name"]])
-            if on_saved:
-                on_saved()
-
-        def set_pseudonym(_e=None):
-            e = current()
-            if e is None:
-                return None
-            ps = nameslib.clean(v_ps.get())
-            clash = next((o["name"] for o in st["entries"] if o is not e and ps and (o.get("pseudonym") == ps or o["name"] == ps)), None)
-            if clash:
-                lbl.config(text=f"{ps} is already used for {clash}: pseudonyms must tell people apart.", fg=T["warn"])
-                return None
-            e["pseudonym"] = ps
-            save_list()
-            fill()
-            lbl.config(text=f"{e['name']} → {ps or '(none)'}", fg=T["fg_secondary"])
-            return True
-
-        def suggest():
-            st["entries"] = nameslib.suggest(st["entries"], prefix=v_prefix.get().strip() or "P")
-            save_list()
-            fill()
-            lbl.config(text="Pseudonyms given to everyone without one.", fg=T["fg_secondary"])
-
-        def pick(_e=None):
-            e = current()
-            v_ps.set((e or {}).get("pseudonym") or "")
-
-        def rename(new: Optional[str] = None):
-            e = current()
-            if e is None:
-                return None
-            old = e["name"]
-            if new is None:
-                new = simpledialog.askstring("Rename throughout", f"New name for {old} — in every transcript of the study:",
-                                             initialvalue=old, parent=win)
-            new = nameslib.clean(new)
-            if not new or new == old:
-                return None
-            all_paths = [r["path"] for r in self._overview_rows(project) if "error" not in r]
-            protect = nameslib.protect_for(old, st["entries"])
-            preview = nameslib.rename_preview(all_paths, old, protect)
-            n_spk = sum(v["speaker"] for v in preview.values())
-            n_txt = sum(v["text"] for v in preview.values())
-            kept = f"\n\nLeft alone where it is part of: {', '.join(protect)}." if protect else (
-                "\n\nIf someone else has this name as part of theirs (e.g. a full name said in the text), add that "
-                "person with Add name… first, so it is left alone.")
-            if not self._confirm("Rename throughout", f"Rename {old} to {new} in {len(preview)} transcript(s): "
-                                       f"{n_spk} speaker label(s) and {n_txt} time(s) said in the text, and in the project's "
-                                       f"speaker lists.{kept}\n\nEach transcript keeps a backup.", parent=win, danger=True):
-                return None
-            changed = self._rename_throughout(project, list(preview), old, new, protect)
-            nameslib.rename_in_project_file(project, old, new)
-            st["entries"] = nameslib.merge_people(nameslib.name_list(proj.load_project(project / proj.PROJECT_FILE)),
-                                                  self._project_people(project))
-            fill()
-            lbl.config(text=f"Renamed {old} to {new} in {changed} transcript(s).", fg=T["ok"])
-            if on_saved:
-                on_saved()
-            return changed
-
-        def export(target: Optional[Path] = None):
-            repl = nameslib.mapping(st["entries"])
-            missing = [e["name"] for e in st["entries"] if not e.get("pseudonym")]
-            if missing and target is None and not self._confirm(
-                    "Export with pseudonyms", f"{len(missing)} name(s) have no pseudonym and stay as they are: "
-                    f"{', '.join(missing[:6])}{' …' if len(missing) > 6 else ''}.\n\nExport anyway?", parent=win):
-                return None
-            if target is None:
-                default = project / f"Pseudonymised {date.today().isoformat()}"
-                d = self._ask_directory("Export copies with pseudonyms into", str(default.parent))
-                if not d:
-                    return None
-                target = Path(d) / default.name if Path(d) == project else Path(d)
-            done = self._export_pseudonymised(st["paths"], repl, Path(target))
-            lbl.config(text=f"{done} transcript(s) exported with pseudonyms into {target}.", fg=T["ok"])
-            return done
-
-        def add(name: Optional[str] = None):
-            if name is None:
-                name = simpledialog.askstring("Add name", "A person who is named in the transcripts (e.g. a full name, "
-                                              "a teacher who is talked about):", parent=win)
-            name = nameslib.clean(name)
-            if not name or any(e["name"] == name for e in st["entries"]):
-                return None
-            st["entries"].append({"name": name, "pseudonym": ""})
-            save_list()
-            fill()
-            lbl.config(text=f"Added {name}.", fg=T["fg_secondary"])
-            return True
-
-        tree.bind("<<TreeviewSelect>>", pick)
-        ent.bind("<Return>", lambda e: (set_pseudonym(e), "break")[-1])
-        self._tool(form, "Set", set_pseudonym).pack(side=tk.LEFT)
-        self._tool(form, "Give the rest pseudonyms", suggest).pack(side=tk.LEFT, padx=(12, 4))
-        self._entry(form, v_prefix, font="small", width=5).pack(side=tk.LEFT)
-        lbl.pack(anchor="w", pady=(6, 0))
-        bar = tk.Frame(win, bg=T["bg_panel"])
-        bar.pack(fill=tk.X, pady=(10, 0))
-        self._tool(bar, "Add name…", lambda: add()).pack(side=tk.LEFT)
-        self._tool(bar, "Rename throughout…", lambda: rename()).pack(side=tk.LEFT, padx=(6, 0))
-        self._tool(bar, f"Export {len(st['paths'])} with pseudonyms…", lambda: export(), primary=True).pack(side=tk.LEFT, padx=(6, 0))
-        self._tool(bar, "Close", win.destroy).pack(side=tk.RIGHT)
-        fill()
-        if st["entries"] != nameslib.name_list(data):
-            save_list()  # people found in the speaker lists and transcripts join the list
-        return win, {"state": st, "tree": tree, "pseudonym": v_ps, "set": set_pseudonym, "suggest": suggest, "rename": rename,
-                     "export": export, "prefix": v_prefix, "add": add}
+        api = NamesWindow(self, project, paths, on_saved)
+        return api.win, api
 
     def _rename_throughout(self, project: Path, paths: List, old: str, new: str, protect: List[str] = ()) -> int:
         """Rename a person in these transcripts (speakers and text); each gets a backup and new exports. The open
@@ -683,3 +538,168 @@ class OverviewWindow(dict):
     def close(self):
         self["stop"].set()
         self.win.destroy()
+
+
+class NamesWindow(dict):
+    """Names & pseudonyms: everyone in the study, their pseudonyms, rename throughout, export with pseudonyms. A dict
+    with what the tests use: "state" ({"entries", "paths"}), "tree", "pseudonym", "set", "suggest", "rename", …"""
+
+    def __init__(self, app, project: Path, paths: Optional[List[Path]] = None, on_saved=None):
+        super().__init__()
+        self.app, self.project, self.on_saved = app, project, on_saved
+        T = THEME
+        bg = T["bg_panel"]
+        rows = app._overview_rows(project)
+        data = proj.load_project(project / proj.PROJECT_FILE)
+        st = self.st = {"entries": nameslib.merge_people(nameslib.name_list(data), app._project_people(project, rows)),
+                        "paths": [Path(p) for p in (paths or [r["path"] for r in rows if "error" not in r])]}
+        win = self.win = app._dialog("Names & pseudonyms")
+        app._label(win, "Everyone in the study, from the speaker lists and transcripts. Rename throughout changes a name "
+                        "in every transcript (speakers and where it is said); pseudonyms change nothing here and are "
+                        "used by exports with pseudonyms.", font="small", fg=T["fg_secondary"], bg=bg,
+                   wraplength=560, justify=tk.LEFT).pack(anchor="w")
+        tree = self.tree = ttk.Treeview(win, columns=("pseudonym",), show="tree headings", height=12,
+                                        style="Queue.Treeview", selectmode="browse")
+        tree.heading("#0", text="Name")
+        tree.heading("pseudonym", text="Pseudonym")
+        tree.column("#0", width=240)
+        tree.column("pseudonym", width=200)
+        tree.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
+        form = tk.Frame(win, bg=bg)
+        form.pack(fill=tk.X)
+        self.v_ps, self.v_prefix = tk.StringVar(value=""), tk.StringVar(value="P")
+        app._label(form, "Pseudonym", font="small", fg=T["fg_secondary"], bg=bg).pack(side=tk.LEFT)
+        ent = app._entry(form, self.v_ps, font="small", width=22)
+        ent.pack(side=tk.LEFT, padx=6)
+        self.lbl = app._label(win, "", font="small", fg=T["fg_secondary"], bg=bg, wraplength=560, justify=tk.LEFT)
+        tree.bind("<<TreeviewSelect>>", self.pick)
+        ent.bind("<Return>", lambda e: (self.set_pseudonym(e), "break")[-1])
+        app._tool(form, "Set", self.set_pseudonym).pack(side=tk.LEFT)
+        app._tool(form, "Give the rest pseudonyms", self.suggest).pack(side=tk.LEFT, padx=(12, 4))
+        app._entry(form, self.v_prefix, font="small", width=5).pack(side=tk.LEFT)
+        self.lbl.pack(anchor="w", pady=(6, 0))
+        bar = tk.Frame(win, bg=bg)
+        bar.pack(fill=tk.X, pady=(10, 0))
+        app._tool(bar, "Add name…", lambda: self.add()).pack(side=tk.LEFT)
+        app._tool(bar, "Rename throughout…", lambda: self.rename()).pack(side=tk.LEFT, padx=(6, 0))
+        app._tool(bar, f"Export {len(st['paths'])} with pseudonyms…", lambda: self.export(),
+                  primary=True).pack(side=tk.LEFT, padx=(6, 0))
+        app._tool(bar, "Close", win.destroy).pack(side=tk.RIGHT)
+        self.fill()
+        if st["entries"] != nameslib.name_list(data):
+            self.save_list()  # people found in the speaker lists and transcripts join the list
+        self.update(state=st, tree=tree, pseudonym=self.v_ps, set=self.set_pseudonym, suggest=self.suggest,
+                    rename=self.rename, export=self.export, prefix=self.v_prefix, add=self.add)
+
+    def _say(self, text: str, fg: str = "fg_secondary"):
+        self.lbl.config(text=text, fg=THEME[fg])
+
+    def fill(self):
+        tree = self.tree
+        sel = tree.selection()
+        for i in tree.get_children():
+            tree.delete(i)
+        for k, e in enumerate(self.st["entries"]):
+            tree.insert("", tk.END, iid=str(k), text=e["name"], values=(e.get("pseudonym") or "",))
+        if sel and sel[0] in tree.get_children():
+            tree.selection_set(sel[0])
+
+    def current(self) -> Optional[Dict]:
+        sel = self.tree.selection()
+        return self.st["entries"][int(sel[0])] if sel else None
+
+    def save_list(self):
+        proj.update_project(self.project, names=[e for e in self.st["entries"] if e["name"]])
+        if self.on_saved:
+            self.on_saved()
+
+    def pick(self, _e=None):
+        self.v_ps.set((self.current() or {}).get("pseudonym") or "")
+
+    def set_pseudonym(self, _e=None):
+        e = self.current()
+        if e is None:
+            return None
+        ps = nameslib.clean(self.v_ps.get())
+        clash = next((o["name"] for o in self.st["entries"]
+                      if o is not e and ps and (o.get("pseudonym") == ps or o["name"] == ps)), None)
+        if clash:
+            self._say(f"{ps} is already used for {clash}: pseudonyms must tell people apart.", "warn")
+            return None
+        e["pseudonym"] = ps
+        self.save_list()
+        self.fill()
+        self._say(f"{e['name']} → {ps or '(none)'}")
+        return True
+
+    def suggest(self):
+        self.st["entries"] = nameslib.suggest(self.st["entries"], prefix=self.v_prefix.get().strip() or "P")
+        self.save_list()
+        self.fill()
+        self._say("Pseudonyms given to everyone without one.")
+
+    def add(self, name: Optional[str] = None):
+        if name is None:
+            name = simpledialog.askstring("Add name", "A person who is named in the transcripts (e.g. a full name, "
+                                                      "a teacher who is talked about):", parent=self.win)
+        name = nameslib.clean(name)
+        if not name or any(e["name"] == name for e in self.st["entries"]):
+            return None
+        self.st["entries"].append({"name": name, "pseudonym": ""})
+        self.save_list()
+        self.fill()
+        self._say(f"Added {name}.")
+        return True
+
+    def rename(self, new: Optional[str] = None):
+        app, project, e = self.app, self.project, self.current()
+        if e is None:
+            return None
+        old = e["name"]
+        if new is None:
+            new = simpledialog.askstring("Rename throughout", f"New name for {old} — in every transcript of the study:",
+                                         initialvalue=old, parent=self.win)
+        new = nameslib.clean(new)
+        if not new or new == old:
+            return None
+        all_paths = [r["path"] for r in app._overview_rows(project) if "error" not in r]
+        protect = nameslib.protect_for(old, self.st["entries"])
+        preview = nameslib.rename_preview(all_paths, old, protect)
+        n_spk = sum(v["speaker"] for v in preview.values())
+        n_txt = sum(v["text"] for v in preview.values())
+        kept = f"\n\nLeft alone where it is part of: {', '.join(protect)}." if protect else (
+            "\n\nIf someone else has this name as part of theirs (e.g. a full name said in the text), add that "
+            "person with Add name… first, so it is left alone.")
+        if not app._confirm("Rename throughout", f"Rename {old} to {new} in {len(preview)} transcript(s): "
+                                                 f"{n_spk} speaker label(s) and {n_txt} time(s) said in the text, and in "
+                                                 f"the project's speaker lists.{kept}\n\nEach transcript keeps a backup.",
+                            parent=self.win, danger=True):
+            return None
+        changed = app._rename_throughout(project, list(preview), old, new, protect)
+        nameslib.rename_in_project_file(project, old, new)
+        self.st["entries"] = nameslib.merge_people(nameslib.name_list(proj.load_project(project / proj.PROJECT_FILE)),
+                                                   app._project_people(project))
+        self.fill()
+        self._say(f"Renamed {old} to {new} in {changed} transcript(s).", "ok")
+        if self.on_saved:
+            self.on_saved()
+        return changed
+
+    def export(self, target: Optional[Path] = None):
+        app, entries = self.app, self.st["entries"]
+        repl = nameslib.mapping(entries)
+        missing = [e["name"] for e in entries if not e.get("pseudonym")]
+        if missing and target is None and not app._confirm(
+                "Export with pseudonyms", f"{len(missing)} name(s) have no pseudonym and stay as they are: "
+                f"{', '.join(missing[:6])}{' …' if len(missing) > 6 else ''}.\n\nExport anyway?", parent=self.win):
+            return None
+        if target is None:
+            default = self.project / f"Pseudonymised {date.today().isoformat()}"
+            d = app._ask_directory("Export copies with pseudonyms into", str(default.parent))
+            if not d:
+                return None
+            target = Path(d) / default.name if Path(d) == self.project else Path(d)
+        done = app._export_pseudonymised(self.st["paths"], repl, Path(target))
+        self._say(f"{done} transcript(s) exported with pseudonyms into {target}.", "ok")
+        return done
+

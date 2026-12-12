@@ -245,126 +245,11 @@ class ProjectMixin:
     def _project_speakers_dialog(self, folder: Optional[Path] = None, on_saved=None, group: Optional[str] = None):
         """Speakers of the project (in every group, e.g. facilitators) and of each group (its children). A transcript's
         number keys are the project's speakers first, then its group's."""
-        T = THEME
         folder = Path(folder) if folder else self._project_dir()
         if folder is None:
             return self._project_start_dialog()
-        f = proj.find_project_file(folder)
-        if f is not None and f.parent != folder.resolve():
-            folder = f.parent  # edit the list that applies here
-        folder = folder.resolve()
-        ALL = "Whole project (in every group)"
-        groups = proj.groups_in(folder) if f else []
-        if group is None and self.active_doc is not None and f is not None:
-            group = proj.group_key(folder, self.active_doc.path)
-        lists = {ALL: list(proj.load_project(f)["speakers"]) if f else []}
-        for g in groups:
-            lists[g] = proj.group_speakers(folder, g)
-        win = self._dialog("Speakers", pad=(14, 12))
-        self._label(win, "Project speakers appear in every group (e.g. facilitators). Group speakers only in that group's "
-                         "transcripts, on every day (its children). Number keys: the project's first, then the group's.",
-                    font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=420, justify=tk.LEFT).pack(anchor="w")
-        v_scope = tk.StringVar(value=group if group in lists else ALL)
-        srow = tk.Frame(win, bg=T["bg_panel"])
-        srow.pack(fill=tk.X, pady=(8, 0))
-        self._label(srow, "Speakers of", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).pack(side=tk.LEFT)
-        cmb = ttk.Combobox(srow, textvariable=v_scope, values=[ALL] + groups, state="readonly", width=30, font=self.f["small"])
-        cmb.pack(side=tk.LEFT, padx=(6, 0))
-        lst = tk.Listbox(win, height=10, width=40, bg=T["bg_input"], fg=T["fg_primary"], font=self.f["small"], relief=tk.FLAT,
-                         highlightthickness=1, highlightbackground=T["border"], exportselection=False)
-        lst.pack(fill=tk.BOTH, expand=True, pady=8)
-        v_new = tk.StringVar(value="")
-        row = tk.Frame(win, bg=T["bg_panel"])
-        row.pack(fill=tk.X)
-        ent = self._entry(row, v_new, font="small", width=24)
-        ent.pack(side=tk.LEFT)
-        st = {"lists": lists, "changed": set()}
-
-        def cur() -> List[str]:
-            return st["lists"][v_scope.get()]
-
-        def show(*_):
-            lst.delete(0, tk.END)
-            offset = 0 if v_scope.get() == ALL else len(st["lists"][ALL])
-            if offset:
-                lst.insert(tk.END, f"   (1–{offset}: the project's {', '.join(st['lists'][ALL])})")
-                lst.itemconfig(0, foreground=T["fg_dim"])
-            for i, n in enumerate(cur()):
-                k = offset + i + 1
-                lst.insert(tk.END, f"{k if k <= 9 else ' '}  {n}")
-
-        def index_of_selection() -> Optional[int]:
-            sel = lst.curselection()
-            if not sel:
-                return None
-            i = sel[0] - (1 if v_scope.get() != ALL and st["lists"][ALL] else 0)
-            return i if 0 <= i < len(cur()) else None
-
-        def add(name=None):
-            n = " ".join((name if name is not None else v_new.get()).split())
-            if n and n not in cur() and (v_scope.get() == ALL or n not in st["lists"][ALL]):
-                cur().append(n)
-                st["changed"].add(v_scope.get())
-            v_new.set("")
-            show()
-
-        def move(d):
-            i = index_of_selection()
-            if i is None:
-                return
-            j = i + d
-            if 0 <= j < len(cur()):
-                cur()[i], cur()[j] = cur()[j], cur()[i]
-                st["changed"].add(v_scope.get())
-                show()
-                lst.selection_set(j + (1 if v_scope.get() != ALL and st["lists"][ALL] else 0))
-
-        def remove():
-            i = index_of_selection()
-            if i is not None:
-                del cur()[i]
-                st["changed"].add(v_scope.get())
-                show()
-
-        def from_transcripts():
-            scope = v_scope.get()
-            for p in proj.transcripts_under(folder, skip=proj.project_settings(folder)["skip"]):
-                if scope != ALL and proj.group_key(folder, p) != scope:
-                    continue
-                with logged(f"Reading the speakers of {p.name}"):
-                    for n in TranscriptDocument.load(p).roster():
-                        if not n.startswith(proj.GENERIC_SPEAKER):
-                            add(n)
-
-        def save():
-            for scope in st["changed"]:
-                if scope == ALL:
-                    proj.save_project(folder, st["lists"][ALL])
-                else:
-                    proj.save_group_speakers(folder, scope, st["lists"][scope])
-            self._forget_project_cache()
-            self._append_log(f"Speakers saved for: {', '.join(sorted(st['changed'])) or 'nothing changed'}", "INFO")
-            win.destroy()
-            if self.active_doc is not None:
-                self._rerender()
-            on_saved and on_saved()
-
-        cmb.bind("<<ComboboxSelected>>", show)
-        self._tool(row, "Add", add).pack(side=tk.LEFT, padx=(6, 0))
-        ent.bind("<Return>", lambda e: (add(), "break")[-1])  # (Enter adds the name; it doesn't close the window)
-        bar = tk.Frame(win, bg=T["bg_panel"])
-        bar.pack(fill=tk.X, pady=(8, 0))
-        for text, cmd in (("↑", lambda: move(-1)), ("↓", lambda: move(+1)), ("Remove", remove), ("Add names from transcripts", from_transcripts)):
-            self._tool(bar, text, cmd).pack(side=tk.LEFT, padx=(0, 4))
-        bar2 = tk.Frame(win, bg=T["bg_panel"])
-        bar2.pack(fill=tk.X, pady=(8, 0))
-        self._tool(bar2, "Save", save, primary=True).pack(side=tk.RIGHT)
-        self._tool(bar2, "Cancel", win.destroy).pack(side=tk.RIGHT, padx=(0, 6))
-        show()
-        st.update(add=add, move=move, remove=remove, from_transcripts=from_transcripts, save=save, lst=lst, scope=v_scope,
-                  show=show, groups=groups, ALL=ALL, select=lambda i: lst.selection_set(i))
-        st["names"] = lists[ALL]  # (kept for older callers: the project's list)
-        return win, st
+        st = SpeakersWindow(self, folder, on_saved, group)
+        return st.win, st
 
     # ================================================================== project settings
     def _project_settings_dialog(self, folder: Optional[Path] = None, on_saved=None):
@@ -558,3 +443,142 @@ class ProjectMixin:
         self._tool(bar, "Close", win.destroy).pack(side=tk.RIGHT)
         refresh()
         return win, {"plan": lambda: state["plan"], "move": move, "undo": undo, "refresh": refresh, "label": lbl}
+
+
+class SpeakersWindow(dict):
+    """Speakers of the project or of one group: the list (the project's first: their number keys come first), add,
+    reorder, remove, names from the transcripts, Save. The window's state as a dict (what the tests read: "lists",
+    "add", "save", "scope", …), its parts as methods."""
+    ALL = "Whole project (in every group)"
+
+    def __init__(self, app, folder: Path, on_saved=None, group: Optional[str] = None):
+        f = proj.find_project_file(folder)
+        if f is not None and f.parent != folder.resolve():
+            folder = f.parent  # edit the list that applies here
+        folder = folder.resolve()
+        ALL = self.ALL
+        groups = proj.groups_in(folder) if f else []
+        if group is None and app.active_doc is not None and f is not None:
+            group = proj.group_key(folder, app.active_doc.path)
+        lists = {ALL: list(proj.load_project(f)["speakers"]) if f else []}
+        for g in groups:
+            lists[g] = proj.group_speakers(folder, g)
+        super().__init__(lists=lists, changed=set())
+        self.app, self.folder, self.on_saved = app, folder, on_saved
+        T = THEME
+        bg = T["bg_panel"]
+        win = self.win = app._dialog("Speakers", pad=(14, 12))
+        app._label(win, "Project speakers appear in every group (e.g. facilitators). Group speakers only in that group's "
+                        "transcripts, on every day (its children). Number keys: the project's first, then the group's.",
+                   font="small", fg=T["fg_secondary"], bg=bg, wraplength=420, justify=tk.LEFT).pack(anchor="w")
+        self.v_scope = tk.StringVar(value=group if group in lists else ALL)
+        srow = tk.Frame(win, bg=bg)
+        srow.pack(fill=tk.X, pady=(8, 0))
+        app._label(srow, "Speakers of", font="small", fg=T["fg_secondary"], bg=bg).pack(side=tk.LEFT)
+        cmb = ttk.Combobox(srow, textvariable=self.v_scope, values=[ALL] + groups, state="readonly", width=30,
+                           font=app.f["small"])
+        cmb.pack(side=tk.LEFT, padx=(6, 0))
+        cmb.bind("<<ComboboxSelected>>", self.show)
+        lst = self.lst = tk.Listbox(win, height=10, width=40, bg=T["bg_input"], fg=T["fg_primary"], font=app.f["small"],
+                                    relief=tk.FLAT, highlightthickness=1, highlightbackground=T["border"],
+                                    exportselection=False)
+        lst.pack(fill=tk.BOTH, expand=True, pady=8)
+        self.v_new = tk.StringVar(value="")
+        row = tk.Frame(win, bg=bg)
+        row.pack(fill=tk.X)
+        ent = app._entry(row, self.v_new, font="small", width=24)
+        ent.pack(side=tk.LEFT)
+        app._tool(row, "Add", self.add).pack(side=tk.LEFT, padx=(6, 0))
+        ent.bind("<Return>", lambda e: (self.add(), "break")[-1])  # (Enter adds the name; it doesn't close the window)
+        bar = tk.Frame(win, bg=bg)
+        bar.pack(fill=tk.X, pady=(8, 0))
+        for text, cmd in (("↑", lambda: self.move(-1)), ("↓", lambda: self.move(+1)), ("Remove", self.remove),
+                          ("Add names from transcripts", self.from_transcripts)):
+            app._tool(bar, text, cmd).pack(side=tk.LEFT, padx=(0, 4))
+        bar2 = tk.Frame(win, bg=bg)
+        bar2.pack(fill=tk.X, pady=(8, 0))
+        app._tool(bar2, "Save", self.save, primary=True).pack(side=tk.RIGHT)
+        app._tool(bar2, "Cancel", win.destroy).pack(side=tk.RIGHT, padx=(0, 6))
+        self.show()
+        self.update(add=self.add, move=self.move, remove=self.remove, from_transcripts=self.from_transcripts,
+                    save=self.save, lst=lst, scope=self.v_scope, show=self.show, groups=groups, ALL=ALL,
+                    select=lambda i: lst.selection_set(i))
+        self["names"] = lists[ALL]  # (kept for older callers: the project's list)
+
+    def cur(self) -> List[str]:
+        return self["lists"][self.v_scope.get()]
+
+    def _project_rows(self) -> int:
+        """1 while a group is shown and the project has speakers: the list's first line names them."""
+        return 1 if self.v_scope.get() != self.ALL and self["lists"][self.ALL] else 0
+
+    def show(self, *_):
+        lst, lists = self.lst, self["lists"]
+        lst.delete(0, tk.END)
+        offset = 0 if self.v_scope.get() == self.ALL else len(lists[self.ALL])
+        if offset:
+            lst.insert(tk.END, f"   (1–{offset}: the project's {', '.join(lists[self.ALL])})")
+            lst.itemconfig(0, foreground=THEME["fg_dim"])
+        for i, n in enumerate(self.cur()):
+            k = offset + i + 1
+            lst.insert(tk.END, f"{k if k <= 9 else ' '}  {n}")
+
+    def index_of_selection(self) -> Optional[int]:
+        sel = self.lst.curselection()
+        if not sel:
+            return None
+        i = sel[0] - self._project_rows()
+        return i if 0 <= i < len(self.cur()) else None
+
+    def add(self, name=None):
+        n = " ".join((name if name is not None else self.v_new.get()).split())
+        scope = self.v_scope.get()
+        if n and n not in self.cur() and (scope == self.ALL or n not in self["lists"][self.ALL]):
+            self.cur().append(n)
+            self["changed"].add(scope)
+        self.v_new.set("")
+        self.show()
+
+    def move(self, d: int):
+        i = self.index_of_selection()
+        if i is None:
+            return
+        j, names = i + d, self.cur()
+        if 0 <= j < len(names):
+            names[i], names[j] = names[j], names[i]
+            self["changed"].add(self.v_scope.get())
+            self.show()
+            self.lst.selection_set(j + self._project_rows())
+
+    def remove(self):
+        i = self.index_of_selection()
+        if i is not None:
+            del self.cur()[i]
+            self["changed"].add(self.v_scope.get())
+            self.show()
+
+    def from_transcripts(self):
+        scope, folder = self.v_scope.get(), self.folder
+        for p in proj.transcripts_under(folder, skip=proj.project_settings(folder)["skip"]):
+            if scope != self.ALL and proj.group_key(folder, p) != scope:
+                continue
+            with logged(f"Reading the speakers of {p.name}"):
+                for n in TranscriptDocument.load(p).roster():
+                    if not n.startswith(proj.GENERIC_SPEAKER):
+                        self.add(n)
+
+    def save(self):
+        app, folder = self.app, self.folder
+        for scope in self["changed"]:
+            if scope == self.ALL:
+                proj.save_project(folder, self["lists"][self.ALL])
+            else:
+                proj.save_group_speakers(folder, scope, self["lists"][scope])
+        app._forget_project_cache()
+        app._append_log(f"Speakers saved for: {', '.join(sorted(self['changed'])) or 'nothing changed'}", "INFO")
+        self.win.destroy()
+        if app.active_doc is not None:
+            app._rerender()
+        if self.on_saved:
+            self.on_saved()
+

@@ -188,3 +188,22 @@ def test_one_way_to_work_in_the_background():
             if isinstance(node, ast.Attribute) and node.attr == "Thread" and getattr(node.value, "id", "") == "threading":
                 found.append(f"{mod}:{node.lineno}")
     assert not found, found
+
+
+GUI_FUNCTION_MAX_LINES = 120
+
+
+def test_gui_functions_stay_short():
+    """No function in the GUI longer than 120 lines (0.53.0: the longest is 113). The long ones were windows built in
+    one function, their parts sharing a dict of closures: hard to change safely. A window that grows goes into a class of
+    its own (HandSync, SectionsWindow, RetrievalWindow …), each part a method."""
+    long = []
+    for path, mod in _modules():
+        if not mod.startswith("condense.gui"):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                n = node.end_lineno - node.lineno + 1
+                if n > GUI_FUNCTION_MAX_LINES:
+                    long.append(f"{mod}.{node.name}: {n} lines")
+    assert not long, long
