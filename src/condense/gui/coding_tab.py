@@ -131,7 +131,7 @@ class CodingMixin:
                                wrap=tk.WORD, highlightthickness=0, cursor="xterm", spacing1=2, spacing3=2, exportselection=False,
                                selectbackground="#3b4a63", inactiveselectbackground="#3b4a63")
         csb = ttk.Scrollbar(txt_frame, orient=tk.VERTICAL, command=self.cd_text.yview)
-        self.cd_text.configure(yscrollcommand=lambda a, b: (csb.set(a, b), self._cd_draw_stripes()))
+        self.cd_text.configure(yscrollcommand=lambda a, b: (csb.set(a, b), self._cd_draw_stripes_soon()))
         csb.pack(side=tk.RIGHT, fill=tk.Y)
         self.cd_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         t = self.cd_text
@@ -163,7 +163,7 @@ class CodingMixin:
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
             t.bind(seq, self._cd_text_menu)
         self.cd_stripes.bind("<Button-1>", self._cd_stripe_click)
-        self.cd_text.bind("<Configure>", lambda e: self._cd_draw_stripes())
+        self.cd_text.bind("<Configure>", lambda e: self._cd_draw_stripes_soon())
 
         # ---- codings of this transcript ----
         lst = tk.Frame(body, bg=T["bg_panel"])
@@ -340,8 +340,8 @@ class CodingMixin:
                 self.preview_text.focus_set()
             except Exception:
                 pass
-        self.after(150, lambda: self._video_resized(self._video_screen()))  # the column changed: fit the picture again
-        self._cdt_draw()
+        # (the timeline shows the same in both modes, and the video column keeps its width: neither is drawn again —
+        # if the timeline's height changes below, its own resize draws it)
         fit = (self.__dict__.get("cdt") or {}).get("fit_h")
         if fit:  # Edit mode needs more height for the tab (the segment editor): the timeline gives it back
             self.after_idle(lambda: self._cdt_fit_height(fit))
@@ -998,6 +998,16 @@ class CodingMixin:
             t.tag_add(f"EPB{self._episode_tag(ep['type'])[3:]}", f"{head}.0", f"{end}.end+1c")
             spans.append((head, end, self._episode_color(ep["type"])))
         return spans
+
+    def _cd_draw_stripes_soon(self):
+        """Once, when Tk is next idle: a scroll or a switch sends the text's scroll position and size many times over
+        (55 margins were drawn for two switches)."""
+        if self.__dict__.get("_cd_stripes_job") is None:
+            self._cd_stripes_job = self.after_idle(self._cd_stripes_now)
+
+    def _cd_stripes_now(self):
+        self._cd_stripes_job = None
+        self._cd_draw_stripes()
 
     def _cd_draw_stripes(self):
         """The margin, for what is on screen: a line for each coding (in its code's colour, side by side where they
