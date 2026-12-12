@@ -25,6 +25,9 @@ ROLE_TITLES = (("session", "Sessions"), ("interview", "Interviews"), ("other", "
 class ProjectPanel:
     """The project panel: the study's recordings and transcripts as rows (by group or by day), each with its state, and what can be done with them. A part of the main window of its own: the app holds it as app.project_panel, and the panel reaches the rest of the app through self.app."""
 
+    OPEN = "#60a5fa"        # the strip beside the transcript that is open
+    SELECTED = "#2b3348"
+
     def __init__(self, app):
         self.app = app
 
@@ -655,10 +658,10 @@ class ProjectPanel:
         if r is None or it is None:
             return
         T = THEME
-        bg = self.app.PP_SELECTED if iid in self.sel else T["bg_card"]
+        bg = self.SELECTED if iid in self.sel else T["bg_card"]
         try:
             self.canvas.itemconfigure(r["bg"], fill=bg)
-            self.canvas.itemconfigure(r["strip"], fill=self.app.PP_OPEN if self._is_open(it) else bg)
+            self.canvas.itemconfigure(r["strip"], fill=self.OPEN if self._is_open(it) else bg)
         except tk.TclError:
             pass
 

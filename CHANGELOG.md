@@ -13,6 +13,9 @@ The project panel, a part of its own. (Components, step two.) Everything looks a
 - **The test that keeps the queue a part of its own now covers every component:** the app doesn't mix it in, no code
   outside it reaches a private name, and its attributes are looked up by name only on it. Before converting, every
   lookup by name was searched for first, so none was missed this time.
+- **A new test checks that everything a component asks of the app exists.** The panel's two colours (the open
+  transcript's strip and the selected row) were first left behind as the app's; the real-Tk check caught it on CI,
+  before release.
 
 ## 0.55.0 — 2026-12-12
 

@@ -364,3 +364,25 @@ def test_components_are_parts_of_their_own(module, cls_name, attr):
             if not mine:
                 found.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
     assert not found, found
+
+
+@pytest.mark.parametrize("module, cls_name, attr", COMPONENTS)
+def test_what_components_ask_of_the_app_exists(module, cls_name, attr):
+    """Every `self.app.<name>` a component reads is something the app has: a method, a class attribute, or an
+    attribute it sets. Moving a part out of the app can leave a name behind (0.56.0: the panel's two colours were
+    first left as app.PP_OPEN / app.PP_SELECTED, which only the real-Tk check caught)."""
+    import inspect
+    import textwrap
+    from condense.gui.app import CondenseApp
+    has = set(dir(CondenseApp))
+    for cls in CondenseApp.__mro__:
+        try:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(cls)))
+        except (TypeError, OSError):
+            continue
+        has |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+                and getattr(n.value, "id", "") == "self"}
+    tree = ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8"))
+    asked = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute)
+             and n.value.attr == "app" and getattr(n.value.value, "id", "") == "self"}
+    assert not asked - has, sorted(asked - has)
