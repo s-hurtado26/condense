@@ -1,5 +1,10 @@
 """Transcript editor: moving between segments, selecting several, keyboard shortcuts."""
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import List, Optional, Tuple
+import tkinter as tk
+from condense.core.transcript import TranscriptDocument
+from condense.gui.theme import THEME
+from condense.gui.widgets import IS_MAC
 
 
 class NavigationMixin:

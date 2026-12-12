@@ -1,6 +1,11 @@
 """Project ▸ Storage…: how much space backups, leftovers and the audio cache take, and clearing them (see core/storage.py)."""
 from condense.core import storage
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, Optional
+import tkinter as tk
+from tkinter import ttk
+from condense.gui.theme import THEME
+from condense.platform import APP_SUPPORT_DIR
 
 KEEP_CHOICES = ["10", "5", "3", "1", "none"]
 

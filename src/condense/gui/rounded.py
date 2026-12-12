@@ -83,6 +83,7 @@ _made = set()
 
 
 def _bg_of(widget) -> Optional[str]:
+    import tkinter as tk  # (here, as in photo(): the images themselves are made without Tk)
     for opt in ("bg", "background"):
         try:
             v = str(widget.cget(opt))

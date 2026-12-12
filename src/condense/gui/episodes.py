@@ -10,7 +10,17 @@ from condense.core import videolink
 from condense.core import episodes as eplib
 from condense.core import project as proj
 from condense.core.util import is_system_junk
-from condense.gui._common import *  # noqa: F401,F403
+import queue
+import time
+from pathlib import Path
+from typing import Dict, List, Optional
+import tkinter as tk
+from tkinter import ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import now_iso, short_ts
+from condense.gui.theme import THEME
+from condense.gui.widgets import IS_MAC, later
+from condense.platform import APP_SUPPORT_DIR
 from condense.media import trim as trimlib
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".mts", ".m2ts", ".webm", ".m4a", ".wav", ".mp3", ".aac", ".flac"}

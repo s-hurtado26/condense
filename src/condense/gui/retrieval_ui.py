@@ -10,7 +10,11 @@ transcripts (the codes workbook, or a code report in Word): exports are written 
 from typing import Sequence
 
 from condense.core import retrieval as rt
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional
+import tkinter as tk
+from tkinter import ttk
+from condense.gui.theme import THEME
 from condense.core.log import logged
 
 COLS = (("code", "Code", 150), ("where", "Where", 140), ("name", "Transcript", 140), ("time", "Time", 70),

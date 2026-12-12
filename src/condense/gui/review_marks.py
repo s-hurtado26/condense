@@ -1,5 +1,13 @@
 """Transcript editor: checked marks, markers, speaker chips and number keys."""
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List
+import tkinter as tk
+from tkinter import simpledialog, ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import is_blank_text, short_ts
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import SPEAKER_COLORS, THEME
+from condense.gui.widgets import IS_MAC, WIDGET_ERRORS, kbd
 
 
 class ReviewMarksMixin:

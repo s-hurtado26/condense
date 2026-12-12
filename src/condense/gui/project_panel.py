@@ -5,7 +5,18 @@ import queue as _queue
 import threading
 
 from condense.core import project as proj
-from condense.gui._common import *  # noqa: F401,F403
+import os
+import re
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import ttk
+from condense.core.util import short_ts
+from condense.gui import rounded
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import THEME, VIDEO_EXTS
+from condense.gui.widgets import IS_MAC, kbd
+from condense.platform import APP_SUPPORT_DIR
 from condense.gui.widgets import CanvasScroll
 
 ROLE_TITLES = (("session", "Sessions"), ("interview", "Interviews"), ("other", "Other recordings"))

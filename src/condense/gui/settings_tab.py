@@ -1,5 +1,13 @@
 """Settings tab and console."""
-from condense.gui._common import *  # noqa: F401,F403
+from datetime import datetime
+from typing import List, Optional
+import tkinter as tk
+from tkinter import ttk
+from condense.gui.theme import THEME, WHISPER_LANGUAGES
+from condense.gui.widgets import IS_MAC, WIDGET_ERRORS, ScrollFrame
+from condense.media.compress import GOALS as COMPRESS_GOALS, TARGETS as COMPRESS_TARGETS
+from condense.platform import (DEFAULT_BACKEND, DEFAULT_ENCODER, GPU_DIARIZATION, HW_QUALITY_NAME, IS_MAC_PLATFORM,
+                               PLATFORM, VIDEO_ENCODERS, WHISPER_BACKENDS, SecretStore, SystemProbe, default_output_dir)
 
 
 class SettingsTabMixin:

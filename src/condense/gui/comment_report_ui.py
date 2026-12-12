@@ -6,7 +6,11 @@ far; the choices the Report dialog (report_ui.py) shows for screenshots and pass
 from condense.core import comment_report as crep
 from condense.core import names as nameslib
 from condense.core import project as proj
-from condense.gui._common import *  # noqa: F401,F403
+import re
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
+import tkinter as tk
+from condense.core.transcript import TranscriptDocument
 
 FRAME_CHOICES = ((0, "none"), (1, "1 (middle)"), (2, "2 (start, end)"), (3, "3 (start, middle, end)"))
 PASSAGE_CHOICES = (("none", "none"), ("short", f"the first {crep.SHORT_TURNS} turns"), ("full", "all of it"))

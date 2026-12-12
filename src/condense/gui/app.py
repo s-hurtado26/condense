@@ -1,6 +1,21 @@
 """The main window, assembled from the GUI mixins."""
 from condense import __version__, updates
-from condense.gui._common import *  # noqa: F401,F403
+import os
+import queue
+import re
+import subprocess
+import threading
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+import tkinter.font as tkfont
+from tkinter import ttk
+from condense.core.transcript import TranscriptDocument
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import FONT_SLANTS, FONT_SPECS, MARKERS, THEME
+from condense.gui.widgets import IS_MAC, MOD, WIDGET_ERRORS, FlowFrame, Tooltip, geometry_fits, kbd, screen_rects
+from condense.pipeline.worker import PipelineWorker
+from condense.platform import IS_MAC_PLATFORM, PLATFORM, AppInstaller, MacAppInstaller, SecretStore, log_file
+from condense.settings import SettingsStore
 from condense.gui import rounded
 from condense.gui.editor import EditorMixin
 from condense.gui.history import HistoryMixin

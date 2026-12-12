@@ -1,7 +1,14 @@
 """Cutting: leave parts of a recording out (X), and export a trimmed video with a transcript timed to it."""
 from condense import __version__
 from condense.core import cuts as cutlib
-from condense.gui._common import *  # noqa: F401,F403
+import json
+import threading
+from pathlib import Path
+from typing import Dict, Optional
+import tkinter as tk
+from condense.core.util import now_iso, short_ts
+from condense.gui.theme import THEME
+from condense.gui.widgets import IS_MAC
 from condense.media import trim as trimlib
 
 

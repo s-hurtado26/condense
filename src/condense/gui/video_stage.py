@@ -16,7 +16,15 @@ from condense.core import captions as caplib
 from condense.core import pictures as piclib
 from condense.core import videolink
 from condense.gui import rounded
-from condense.gui._common import *  # noqa: F401,F403
+import time
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+import tkinter.font as tkfont
+from tkinter import ttk
+from condense.core.util import short_ts
+from condense.gui.theme import FONT_UI, THEME
+from condense.platform import IS_MAC_PLATFORM
 from condense.gui.video_decoder import Decoder
 from condense.gui.video_sources import NUDGE_S
 

@@ -1,7 +1,20 @@
 """Task queue: adding, merging, details panel, running."""
 import traceback
 
-from condense.gui._common import *  # noqa: F401,F403
+import json
+import os
+import queue
+import re
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import is_system_junk, now_iso
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import MEDIA_FILETYPES, THEME, VIDEO_EXTS
+from condense.gui.widgets import IS_MAC, kbd
+from condense.pipeline.worker import PipelineWorker
+from condense.platform import APP_SUPPORT_DIR, SecretStore, SystemProbe
 from condense.gui.task_cards import TaskCards
 from condense.gui.trim_dialog import describe_trim
 from condense.media import ff

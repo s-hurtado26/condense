@@ -2,7 +2,10 @@
 1080p), for MAXQDA and every player, when the working copy is AV1. Optional; it can always be made again."""
 import threading
 
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional
+import tkinter as tk
+from condense.gui.theme import THEME
 from condense.media import compress as complib
 from condense.media import ff
 

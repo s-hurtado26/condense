@@ -5,7 +5,6 @@ import subprocess
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-from condense.core.util import *  # noqa: F401,F403
 from condense.media import compress as complib
 from condense.media import ff
 from condense.platform import INSTALL_HINTS, SystemProbe, has_ffmpeg_vaapi, vaapi_device

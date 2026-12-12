@@ -16,7 +16,11 @@ from condense.core import commentary as cm
 from condense.core import project as proj
 from condense.core import sections as seclib
 from condense.core import timeline_export as tx
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional
+import tkinter as tk
+from tkinter import ttk
+from condense.gui.theme import THEME
 from condense.gui.widgets import FlowFrame, ScrollFrame
 
 LAYOUTS = (("entries", "One entry each (Word)"), ("code", "By code — a code report (Word)"),

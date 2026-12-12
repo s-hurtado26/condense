@@ -1,5 +1,11 @@
 """Find & replace in the open transcript (⌘F / Ctrl+F), and search or replace across all transcripts in a folder."""
-from condense.gui._common import *  # noqa: F401,F403
+import re
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import short_ts
+from condense.gui.theme import THEME
 
 
 def segment_text(seg: Dict) -> str:

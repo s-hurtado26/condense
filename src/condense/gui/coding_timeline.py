@@ -24,7 +24,16 @@ from condense.core import project as proj
 from condense.core import sections as seclib
 from condense.media import ff
 from condense.core.log import logged
-from condense.gui._common import *  # noqa: F401,F403
+import queue
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import ttk
+from condense.core.util import short_ts
+from condense.gui import rounded
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import SPEAKER_COLORS, THEME
+from condense.gui.widgets import IS_MAC, Tooltip
 
 LABEL_W = 128         # the lane names
 RULER_H = 18

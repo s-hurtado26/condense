@@ -5,7 +5,16 @@ import threading
 
 from condense.core import align
 from condense.core import gaps as gaplib
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import short_ts
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import THEME
+from condense.gui.widgets import IS_MAC, later
+from condense.platform import APP_SUPPORT_DIR
 
 
 class GapsMixin:

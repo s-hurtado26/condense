@@ -15,7 +15,18 @@ from types import SimpleNamespace
 from condense.core import cliplink as cl
 from condense.core import videolink
 from condense.core.log import logged
-from condense.gui._common import *  # noqa: F401,F403
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import simpledialog
+from condense.core.util import now_iso, short_ts
+from condense.gui.theme import MEDIA_FILETYPES
+from condense.platform import APP_SUPPORT_DIR
 from condense.media import ff
 from condense.media import trim as trimlib
 

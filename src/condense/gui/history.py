@@ -1,5 +1,15 @@
 """Transcript editor: saving changes, undo/redo, backups, resuming where you left off."""
-from condense.gui._common import *  # noqa: F401,F403
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import zlib
+from pathlib import Path
+from typing import Dict, List, Optional
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import short_ts
 
 
 class HistoryMixin:

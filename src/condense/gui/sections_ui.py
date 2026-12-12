@@ -4,7 +4,11 @@ not at all. Saved in the project file (core/sections.py); the comment report dra
 from condense.core import episodes as eplib
 from condense.core import project as proj
 from condense.core import sections as seclib
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import ttk
+from condense.gui.theme import THEME
 from condense.gui.widgets import ScrollFrame
 
 LIST_MAX_H = 300  # px: the transcripts' list scrolls beyond this (Save stays in view)

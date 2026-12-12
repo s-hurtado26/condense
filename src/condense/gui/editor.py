@@ -3,7 +3,15 @@ navigation.py, history.py and review_marks.py."""
 from condense.core import cuts as cutlib
 from condense.core import episodes as eplib
 from condense.gui import textrender
-from condense.gui._common import *  # noqa: F401,F403
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import is_blank_text, short_ts
+from condense.gui import rounded
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import MARKERS, SPEAKER_COLORS, THEME
+from condense.gui.widgets import EDIT_MOD, IS_MAC, MOD, is_shortcut, kbd
 
 
 

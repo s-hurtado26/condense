@@ -2,7 +2,11 @@
 track or burned into the picture. See media/subtitles.py."""
 import threading
 
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional
+import tkinter as tk
+from condense.core.transcript import TranscriptDocument
+from condense.gui.theme import THEME
 from condense.media import subtitles as sublib
 
 

@@ -12,7 +12,16 @@ from condense.core import coding as cod
 from condense.core import episodes as eplib
 from condense.core import project as proj
 from condense.gui import textrender
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import simpledialog, ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import is_blank_text, short_ts
+from condense.gui import rounded
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import SPEAKER_COLORS, THEME
+from condense.gui.widgets import EDIT_MOD, IS_MAC, MOD, is_shortcut
 
 STRIPE_W, STRIPE_GAP, MAX_COLS = 3, 4, 8  # code lines in the margin: thin and rounded, like the check line in Edit mode
 EP_LANE = 5  # an episode's line: next to the text, where its tint starts

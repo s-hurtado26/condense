@@ -22,7 +22,7 @@ from condense.core import cuts as cutlib
 from condense.core import episodes as eplib
 from condense.core.exports import RTFConfidenceWriter
 from condense.core.log import logged
-from condense.core.util import *  # noqa: F401,F403
+from condense.core.util import drop_empty_segments, is_blank_text, is_within, now_iso, sync_text_with_words
 
 
 def _dumps_part(v, indent: str, depth: int) -> str:

@@ -10,7 +10,7 @@ from typing import Dict, List, Optional
 from condense import __version__
 from condense.asr.runner import WHISPER_RUNNER, is_harmless_output, runner_command
 from condense.core.transcript import TranscriptDocument
-from condense.core.util import *  # noqa: F401,F403
+from condense.core.util import drop_empty_segments, is_within, now_iso, sha256_file, sync_text_with_words, tool_version
 from condense.media import ff
 from condense.platform import DEFAULT_BACKEND, GPU_DIARIZATION, MacAppInstaller, SystemProbe
 
