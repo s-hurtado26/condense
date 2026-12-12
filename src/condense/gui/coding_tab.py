@@ -323,7 +323,7 @@ class CodingMixin:
         self.settings["tx_mode"] = mode
         self._mode_buttons()
         if mode == "code":
-            self._cd_refresh()
+            self._cd_refresh(if_changed=True)  # (drawn again only if the transcript changed in Edit mode)
             if here is not None:
                 self._cd_show_word(*here)
             elif pos is not None:
@@ -471,8 +471,10 @@ class CodingMixin:
         if self._cd_visible():
             self._cd_refresh()
 
-    def _cd_refresh(self, force: bool = False):
-        """(Re)draw everything for the open transcript. Called when the tab is shown and after changes."""
+    def _cd_refresh(self, force: bool = False, if_changed: bool = False):
+        """(Re)draw everything for the open transcript. Called when the tab is shown and after changes. if_changed:
+        only if it changed since Code mode drew it (switching back from Edit mode: on the Mac the full redraw took
+        half a second or more, mostly for nothing)."""
         if not self._cd_show_state():
             return
         self._cd_fill_codebook(recount=self.__dict__.get("_cd_counts") is None)
@@ -482,7 +484,16 @@ class CodingMixin:
             self.cd_text.delete("1.0", tk.END)
             self._cd["shown_lines"] = None
             return
+        if if_changed and not force and self._cd_up_to_date(doc):
+            return
         self._cd_render(doc)
+
+    def _cd_up_to_date(self, doc) -> bool:
+        """Code mode shows doc as it is now: the same document, saved at the same moment, and Edit mode drew nothing
+        new meanwhile."""
+        return (self._cd.get("doc") is doc and self._cd.get("rendered_for") == str(doc.path)
+                and self._cd.get("rendered_updated") == doc.data.get("updated")
+                and not self.__dict__.get("_cd_stale"))
 
     # ================================================================== codebook panel
     def _cd_selected_code(self) -> Optional[str]:
@@ -889,7 +900,9 @@ class CodingMixin:
         self._cd["shown_lines"] = textrender.show_lines(t, self._cd.get("shown_lines"), out.lines)
         for tag in ("sel", "KSEL", "PLAYING", "CODED"):  # as after a full redraw; painted again below where needed
             t.tag_remove(tag, "1.0", tk.END)
-        self._cd.update(words=words, line_words=line_words, resolved=res, rendered_for=str(doc.path), starts=None)
+        self._cd.update(words=words, line_words=line_words, resolved=res, rendered_for=str(doc.path), starts=None,
+                        rendered_updated=doc.data.get("updated"))
+        self._cd_stale = False
         self._cd["wid_index"] = {w[5]: n for n, w in enumerate(words) if w[5]}
         self._cd["pos_index"] = {(w[3], w[4]): n for n, w in enumerate(words)}
         self._cd["ep_heads"] = ep_heads

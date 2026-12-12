@@ -387,6 +387,7 @@ class EditorMixin:
             self._tx_stale = True  # hidden while you code: drawn when you go back to Edit mode (it took ~0.5 s each time)
             return
         self._tx_stale = False
+        self._cd_stale = True  # (and the other way round: Code mode is drawn again when you switch to it)
         keep = None
         if self.current_span is not None and self.current_span < len(self.word_spans):
             sp = self.word_spans[self.current_span]
@@ -876,6 +877,8 @@ class EditorMixin:
             self._video_still(self.play_pos)
         if self.__dict__.get("cd_text") is not None and self._cd_visible():
             self._cd_refresh()  # the Coding tab shows the same transcript (also after undo)
+        else:
+            self._cd_stale = True  # (drawn when you switch to Code mode)
 
 
     def _select_span(self, idx: int, autoplay: bool = False, scroll: bool = True, load_editor: bool = True):
