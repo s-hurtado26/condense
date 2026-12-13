@@ -28,8 +28,14 @@ from condense import updates
 import condense.gui.app as appmod
 t_import = time.perf_counter() - t0
 updates.due = lambda settings: False
-if len(sys.argv) > 1 and sys.argv[1] == "shown":  # as before 0.62.2: shown while it is built
-    appmod.CondenseApp.withdraw = lambda self: None  # (Tk 8.6 is never hidden: there both rows are the same)
+how = sys.argv[1] if len(sys.argv) > 1 else "now"
+if how in ("shown", "0.62.1"):  # shown while it is built (Tk 8.6 is never hidden: there it is the same)
+    appmod.CondenseApp.withdraw = lambda self: None
+if how == "0.62.1":  # and the scroll frame as it was: every change at once, hidden or not
+    from condense.gui import widgets as _w
+    _w.ScrollFrame._canvas_changed = lambda self, e=None: e is not None and self.canvas.itemconfigure(self._win, width=e.width)
+    _w.ScrollFrame._inner_changed = lambda self, e=None: self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+    _w.ScrollFrame._shown = lambda self, e=None: None
 
 incl = collections.defaultdict(float)     # (caller, callee) -> inclusive seconds
 count = collections.Counter()
@@ -89,7 +95,7 @@ app.destroy()
 """
 
 
-def run_parts(how: str = "hidden") -> dict:
+def run_parts(how: str = "now") -> dict:
     env = dict(os.environ, HOME=str(HOME), PYTHONUTF8="1")
     out = subprocess.run([sys.executable, "-c", PARTS, how], capture_output=True, text=True, env=env, timeout=300)
     line = next((ln for ln in reversed(out.stdout.splitlines()) if ln.startswith("{")), None)
@@ -136,14 +142,14 @@ def main():
     print("    the largest at the top two levels (with what they import):")
     for s, c, d, name in tops:
         print(f"    {c / 1000:8.1f} ms  {'  ' * d}{name}")
-    hidden, shown = [], []
+    runs = {"now": [], "shown": [], "0.62.1": []}
     for _ in range(3):  # alternating, in the same run: the runners vary too much from run to run
-        hidden.append(run_parts("hidden"))
-        shown.append(run_parts("shown"))
-    best = min(hidden, key=lambda r: r["total"])
-    old = min(shown, key=lambda r: r["total"])
-    print(f"\n[0] hidden while built (now) against shown while built (before 0.62.2), the best of 3 each:")
-    for name, r in (("hidden", best), ("shown", old)):
+        for how in runs:
+            runs[how].append(run_parts(how))
+    bests = {how: min(rs, key=lambda r: r["total"]) for how, rs in runs.items()}
+    best = bests["now"]
+    print(f"\n[0] now, against shown while built (the scroll frame as now), and 0.62.1 (both as before); best of 3 each:")
+    for name, r in bests.items():
         print(f"    {name:7} making the window {r['made'] * 1000:5.0f} ms · first layout {r['idle'] * 1000:5.0f} ms · "
               f"first draw {r['update'] * 1000:5.0f} ms · on screen after {r['total'] * 1000:5.0f} ms")
     print(f"\n[2] the window (the fastest of 3 runs; timing every method adds a little):")
