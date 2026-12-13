@@ -71,15 +71,15 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 app.editor.render_doc(TD.load(d.path))
-assert app._video_media() is None
-app._video_still(0.0)
-assert app._link_btn_shown and "Link the recording's video" in app.video_label.cget("text"), app.video_label.cget("text")
+assert app.video.media() is None
+app.video.still(0.0)
+assert app.video.link_btn_shown and "Link the recording's video" in app.video.label.cget("text"), app.video.label.cget("text")
 ok("the empty video panel offers 'Link a video…'")
 stub_tk2.fd._next = str(src)
-app._link_video_dialog(wait=True)
+app.video.link_video_dialog(wait=True)
 dd = TD.load(d.path)
 assert dd.media_path("video") == src.resolve() and len(dd.video_pieces()) == 3, dd.data.get("video_link")
-assert app._video_media() == src.resolve() and "3 pieces" in app.lbl_status.cget("text"), app.lbl_status.cget("text")
+assert app.video.media() == src.resolve() and "3 pieces" in app.lbl_status.cget("text"), app.lbl_status.cget("text")
 assert app._trim_source() == play, "a trimmed export must not cut the original on the transcript's times"
 ok(f"linked and saved: {app.lbl_status.cget('text')}")
 
@@ -95,12 +95,12 @@ class FakeProc:
     def terminate(self): self.alive = False
 pipe.subprocess.Popen = popen
 
-app._video_img = None
-app._video_still(15.0)
+app.video.img = None
+app.video.still(15.0)
 deadline = time.time() + 15
-while time.time() < deadline and app._video_img is None:
-    app._video_pump(); time.sleep(0.1)
-assert app._video_img is not None and not app._link_btn_shown
+while time.time() < deadline and app.video.img is None:
+    app.video.pump(); time.sleep(0.1)
+assert app.video.img is not None and not app.video.link_btn_shown
 ok("paused at 0:15 of the transcript: the frame is taken from the original at its matching time")
 
 clock = [1000.0]
@@ -113,17 +113,17 @@ first = next(c for c in grabbed if "-t" in c)
 assert abs(float(first[first.index("-ss") + 1]) - (link["pieces"][0][1] + b - 0.5)) < 0.01 and abs(float(first[first.index("-t") + 1]) - 0.5) < 0.01, first
 clock[0] += 0.5 + app.PLAYER_LATENCY_S + 0.2  # 0.2 s past the cut
 now = app._current_pos()
-app._video_pump()
+app.video.pump()
 second = [c for c in grabbed if "-t" in c][-1]
 assert second is not first and abs(float(second[second.index("-ss") + 1]) - (link["pieces"][1][1] + now - b)) < 0.01, (now, second)
-assert abs(app._video_seg_end - link["pieces"][2][0]) < 0.01
+assert abs(app.video.seg_end - link["pieces"][2][0]) < 0.01
 app._player_pause()
 pipe.subprocess.Popen = REAL_POPEN
 ok("playing over a LosslessCut cut: the video stream jumps to the next kept part of the original")
 
-app._unlink_video()
+app.video.unlink_video()
 dd = TD.load(d.path)
-assert dd.media_path("video") is None and "video_link" not in dd.data and app._video_media() is None
+assert dd.media_path("video") is None and "video_link" not in dd.data and app.video.media() is None
 app._undo()
 assert TD.load(d.path).video_pieces() and app.active_doc.video_pieces()
 ok("unlink (the file stays), and undo brings the link back")
@@ -137,37 +137,37 @@ for i, (s, e) in enumerate(rec["segments_s"]):
     ff("-ss", s, "-to", e, "-i", src, "-c", "copy", "-avoid_negative_ts", "make_zero", pp)
 (W / "list.txt").write_text("".join(f"file '{pp}'\n" for pp in parts))
 ff("-f", "concat", "-safe", "0", "-i", W / "list.txt", "-c", "copy", same)
-app._link_video_dialog(str(same), wait=True)
-assert app._video_media() == same.resolve() and app.active_doc.video_pieces() is None
+app.video.link_video_dialog(str(same), wait=True)
+assert app.video.media() == same.resolve() and app.active_doc.video_pieces() is None
 assert app._trim_source() == same.resolve() and "on the transcript's timeline" in app.lbl_status.cget("text")
 ok("a moved copy of the trimmed video: recognised as the same timeline (and usable for trimmed exports)")
 
 late = W / "late camera.mp4"
 ff("-ss", 12, "-i", play, "-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=20", "-t", 20,
    "-map", "1:v", "-map", "0:a", "-c:v", "libx264", "-c:a", "aac", "-shortest", late)
-app._link_video_dialog(str(late), wait=True)
+app.video.link_video_dialog(str(late), wait=True)
 pcs = app.active_doc.video_pieces()
 assert pcs and len(pcs) == 1 and abs(pcs[0][0] - 12) < 0.1 and pcs[0][1] == 0.0, pcs
 assert "after the transcript" in app.lbl_status.cget("text"), app.lbl_status.cget("text")
-app._video_still(5.0)
-assert "no picture for this moment" in app.video_label.cget("text")
+app.video.still(5.0)
+assert "no picture for this moment" in app.video.label.cget("text")
 ok(f"a camera that started 12 s later: {app.lbl_status.cget('text')}; before it, 'no picture for this moment'")
 
 other = media / "Interview O'Brien.mp4"
 stub_tk2.mb.askyesno = lambda *a, **k: False
-app._link_video_dialog(str(other), wait=True)
-assert app._video_media() == late.resolve()
+app.video.link_video_dialog(str(other), wait=True)
+assert app.video.media() == late.resolve()
 asked = []
 stub_tk2.mb.askyesno = lambda *a, **k: asked.append(a) or True
-app._link_video_dialog(str(other), wait=True)
-assert asked and "could not find" in asked[0][1] and app._video_media() == other.resolve() and app.active_doc.video_pieces() is None
+app.video.link_video_dialog(str(other), wait=True)
+assert asked and "could not find" in asked[0][1] and app.video.media() == other.resolve() and app.active_doc.video_pieces() is None
 ok("a video that doesn't match: asks first; 'No' keeps the current link, 'Yes' links it from the start")
 
 errs = []
 pipe.messagebox.showerror = lambda *a, **k: errs.append(a)
 audio_only = W / "audio.m4a"
 ff("-i", play, "-c", "copy", audio_only)
-app._link_video_dialog(str(audio_only), wait=True)
+app.video.link_video_dialog(str(audio_only), wait=True)
 assert errs and "has no picture" in errs[0][1]
 ok("an audio file is refused (no picture)")
 
@@ -185,18 +185,18 @@ def slow_find(*a, stop=None, on_progress=None, **k):
 vl.find_link = slow_find
 asked = []
 stub_tk2.mb.askyesno = lambda *a, **k: asked.append(a) or False
-app._link_video_dialog(str(late))               # (in the background, as when you click it)
-assert started.wait(5) and app._video_linking
-app._link_video_dialog()                         # clicked again: was silently nothing
+app.video.link_video_dialog(str(late))               # (in the background, as when you click it)
+assert started.wait(5) and app.video.linking
+app.video.link_video_dialog()                         # clicked again: was silently nothing
 assert asked and "Still lining up late camera.mp4" in asked[-1][1] and "40%" in asked[-1][1], asked
-assert app._video_linking and not stopped        # "No": it goes on
+assert app.video.linking and not stopped        # "No": it goes on
 stub_tk2.mb.askyesno = lambda *a, **k: asked.append(a) or True
 vl.find_link = real_find
-app._link_video_dialog(str(same), wait=True)     # "Yes": stopped, and the other video linked
+app.video.link_video_dialog(str(same), wait=True)     # "Yes": stopped, and the other video linked
 deadline = time.time() + 5
 while not stopped and time.time() < deadline:
     time.sleep(0.02)
-assert stopped and not app._video_linking and app._video_media() == same.resolve(), (stopped, app._video_media())
+assert stopped and not app.video.linking and app.video.media() == same.resolve(), (stopped, app.video.media())
 ok("still running: says so (40% read) and offers to stop; stopping links the next video")
 
 print("[8] an ffmpeg that writes a lot of messages doesn't stall the line-up")

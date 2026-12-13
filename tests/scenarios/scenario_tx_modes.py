@@ -42,7 +42,7 @@ print("[1] one tab, two modes")
 assert "tab_coding" not in app.__dict__                     # the Coding tab is gone
 assert app.tx_mode == "edit" and not app.code_mode.visible()
 assert app.btn_mode_edit.cget("style") == "SegOn.TButton" and app.btn_mode_code.cget("style") == "Seg.TButton"
-assert set(app._video_screens) <= {"tx", "pop"}               # one video screen in the tab (and the pop-out)
+assert set(app.video.screens) <= {"tx", "pop"}               # one video screen in the tab (and the pop-out)
 ok("Edit mode first; no Coding tab, one video screen")
 
 print("[2] Edit → Code: the same place")

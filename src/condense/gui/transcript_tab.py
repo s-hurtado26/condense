@@ -22,7 +22,7 @@ class TranscriptTabMixin:
         self._build_info_row(tab)
         frame = self._build_tx_area(tab)
         self.editor.build_segment_editor(frame)
-        self._build_video_panel()
+        self.video.build_video_panel()
         self.editor.build_transcript_text(frame)
         self.editor.bind_transcript_keys(self.editor.preview_text)
         self._init_player_state()

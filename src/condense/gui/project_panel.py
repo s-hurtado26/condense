@@ -180,7 +180,7 @@ class ProjectPanel:
             self.app.lbl_status.config(text="Open the session's transcript first, then add the video.")
             return None
         paths = [str(it["media"]) for it in items if it.get("media") and self.on_session(it) is None]
-        self.app._add_session_videos(paths, wait=wait, then=(lambda: self.refresh(background=not wait)))
+        self.app.video.add_session_videos(paths, wait=wait, then=(lambda: self.refresh(background=not wait)))
         return paths
 
     def _is_doc(self, it: Dict) -> bool:
@@ -203,7 +203,7 @@ class ProjectPanel:
         v = next((x for x in doc.videos() if doc.video_file(x) is not None and str(doc.video_file(x).resolve()) == mine), None)
         if v is None:
             return False
-        self.app._remove_video(v["id"])
+        self.app.video.remove_video(v["id"])
         self.refresh()
         return True
 
@@ -829,7 +829,7 @@ class ProjectPanel:
                           command=lambda: self.compress(videos))
         if first:
             target = first.get("media") or first.get("transcript")
-            m.add_command(label="Show in Folder", command=lambda: self.app._open_externally(Path(target).parent))
+            m.add_command(label="Show in Folder", command=lambda: self.app.video.open_externally(Path(target).parent))
         group = None
         if first and (first.get("media") or first.get("transcript")):
             project = self.app._project_dir()

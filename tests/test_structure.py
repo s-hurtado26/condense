@@ -325,8 +325,10 @@ COMPONENTS = [  # (module file, class, the app's attribute for it)
     ("editor.py", "TranscriptEditor", "editor"),
     ("coding_tab.py", "CodeMode", "code_mode"),
     ("coding_timeline.py", "Timeline", "timeline"),
+    ("video.py", "VideoArea", "video"),
 ]
-PARTS_OF = {"editor.py": ["segments.py", "navigation.py", "review_marks.py"]}  # a component's other modules
+PARTS_OF = {"editor.py": ["segments.py", "navigation.py", "review_marks.py"],
+            "video.py": ["video_stage.py", "video_sources.py"]}  # a component's other modules
 
 
 def component_files(module):
@@ -446,7 +448,12 @@ def test_what_components_ask_of_the_app_exists(module, cls_name, attr):
     trees = [ast.parse((ROOT / "src/condense/gui" / f).read_text(encoding="utf-8")) for f in component_files(module)]
     asked = {n.attr for t in trees for n in ast.walk(t) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute)
              and n.value.attr == "app" and getattr(n.value.value, "id", "") == "self"}
-    assert not asked - has, sorted(asked - has)
+    tk_own = ("winfo_", "after", "bind", "unbind", "event_", "focus", "grab_", "wm_", "tk_", "update", "option_",
+              "clipboard_", "selection_", "wait_", "nametowidget", "register", "call", "configure", "config", "cget",
+              "destroy", "quit", "title", "geometry", "protocol", "attributes", "lift", "lower", "iconify",
+              "deiconify", "withdraw", "resizable", "minsize", "maxsize", "createcommand", "eval")  # tk.Tk's own
+    missing = sorted(n for n in asked - has if not n.startswith(tk_own))
+    assert not missing, missing
 
 
 def test_no_name_in_two_mixins():

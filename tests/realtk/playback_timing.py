@@ -50,7 +50,7 @@ def settle(app, seconds=0.8):
 def play(app, start: float, seconds: float):
     shown = [0]
     py = [0.0, 0]
-    real_show, real_pump = app._show_frame, app._video_pump
+    real_show, real_pump = app.video.show_frame, app.video.pump
 
     def counting(pos, frame):
         shown[0] += 1
@@ -63,11 +63,11 @@ def play(app, start: float, seconds: float):
         finally:
             py[0] += time.perf_counter() - t
             py[1] += 1
-    app._show_frame = counting
-    app._video_pump = timed_pump
+    app.video.show_frame = counting
+    app.video.pump = timed_pump
     app.playing = True
     app._play_from, app._play_t0, app._play_speed, app._play_until = start, time.monotonic(), 1.0, None
-    app._video_start(start)
+    app.video.start(start)
     t_end = time.perf_counter() + seconds
     busy = 0.0
     worst = 0.0
@@ -82,9 +82,9 @@ def play(app, start: float, seconds: float):
             time.sleep(0.002)
     app.playing = False
     app.play_pos = start + seconds
-    app._video_stop()
-    del app._show_frame
-    del app._video_pump
+    app.video.stop()
+    del app.video.show_frame
+    del app.video.pump
     settle(app, 0.3)
     if errors:
         print("".join(errors[0]), file=sys.stderr)
@@ -109,7 +109,7 @@ def main():
     settle(app, 0.5)
     doc = app.active_doc
     talk = next(float(s["start"]) for s in doc.segments if float(s["start"]) > 20.0)
-    scr = app._video_screens["tx"]
+    scr = app.video.screens["tx"]
     print(f"Tk {app.tk.call('info', 'patchlevel')} {app.tk.call('tk', 'windowingsystem')}; the column "
           f"{scr.frame.winfo_width()}×{scr.frame.winfo_height()}, the picture {scr.label.winfo_width()}×{scr.label.winfo_height()}",
           flush=True)
@@ -124,21 +124,21 @@ def main():
             for v in list(doc.videos()):
                 doc.remove_video(v["id"])
             app._commit("(demo) no iPad")
-        app._stage_update(force=True)
-        screen = app._video_screen()
+        app.video.stage_update(force=True)
+        screen = app.video.screen()
         if not chips:
-            app._stage_overlay_visible = lambda s: None
+            app.video.stage_overlay_visible = lambda s: None
             screen.chips.place_forget()
             screen.chips_shown = False
         else:
-            app.__dict__.pop("_stage_overlay_visible", None)
-        app._set_subtitles(cc)
+            app.video.__dict__.pop("stage_overlay_visible", None)
+        app.video.set_subtitles(cc)
         settle(app, 0.5)
         r = play(app, talk, SECONDS)
         results[name] = r
         print(f"  {name:<40} {r['frames']:4d} frames · Condense {r['py_ms']:5.1f} ms a tick ({r['ticks']} ticks) · "
               f"Tk {r['tk_ms_s']:6.0f} ms a second · busy {r['busy_pct']:5.1f} % · longest event {r['worst_ms']:6.1f} ms · "
-              f"{app._video_fps()} fps ({app.__dict__.get('_fps_changes', 0)} changes)", flush=True)
+              f"{app.video.fps()} fps ({app.video.__dict__.get('_fps_changes', 0)} changes)", flush=True)
 
     variant("column: one video")
     variant("column: one video, no chips", chips=False)
@@ -146,12 +146,12 @@ def main():
     variant("column: + the iPad, no chips", tiles=True, chips=False)
     variant("column: + the iPad, subtitles", tiles=True, cc=True)
     variant("column: one video, subtitles", cc=True)
-    pop = app._video_pop_out()
+    pop = app.video.pop_out()
     pop.win.geometry("1280x800+40+40")
     settle(app, 1.0)
     variant("window: one video")
     variant("window: + the iPad, subtitles", tiles=True, cc=True)
-    app._video_pop_in()
+    app.video.pop_in()
     app.destroy()
     import json
     (WORK / "playback.json").write_text(json.dumps(results, indent=1), encoding="utf-8")  # (for baseline.py)

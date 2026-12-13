@@ -77,23 +77,23 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 app.editor.render_doc(TD.load(d.path))
-app._video_still(0.0)
-scr = app._video_screens["tx"]
+app.video.still(0.0)
+scr = app.video.screens["tx"]
 assert not scr.tiles  # one video: nothing small below it
-app._add_video_dialog(str(ipad), wait=True, label="iPad screen")
+app.video.add_video_dialog(str(ipad), wait=True, label="iPad screen")
 dd = TD.load(d.path)
 vids = dd.videos()
 assert len(vids) == 1 and vids[0]["label"] == "iPad screen" and vids[0]["method"] == "matched by sound", vids
 assert abs(vids[0]["pieces"][0][0] - 20.0) < 0.1
 assert dd.find_video() == room.resolve() or dd.find_video() == room, "the main video stays the transcript's"
-assert app._selected_video()["id"] == vids[0]["id"] and app._preview_media() == ipad.resolve() or app._preview_media() == ipad
+assert app.video.selected_video()["id"] == vids[0]["id"] and app.video.preview_media() == ipad.resolve() or app.video.preview_media() == ipad
 assert list(scr.tiles) == [""] and scr.caption.cget("text") == "iPad screen ▾"  # the iPad big, the room's video small
 assert "starts 0:00:20 after the transcript" in app.lbl_status.cget("text") or "0:00:20 after" in app.lbl_status.cget("text"), \
     app.lbl_status.cget("text")
 ok(f"{app.lbl_status.cget('text')}")
-app._video_still(10.0)
-assert "has no picture for this moment" in app.video_label.cget("text"), app.video_label.cget("text")
-assert app._video_map(30.0)[0] is not None and abs(app._video_map(30.0)[0] - 10.0) < 0.15
+app.video.still(10.0)
+assert "has no picture for this moment" in app.video.label.cget("text"), app.video.label.cget("text")
+assert app.video.map(30.0)[0] is not None and abs(app.video.map(30.0)[0] - 10.0) < 0.15
 ok("before the iPad started: 'no picture for this moment'; at 0:30 it shows its 10th second")
 items = app.timeline.items()
 lanes = app.timeline.state["video_lanes"]
@@ -104,12 +104,12 @@ ok("the timeline: a lane per video, the shown one marked")
 
 print("[4b] the sound: the transcript's audio, or the iPad's where it recorded (and back at its edges)")
 ipad_id = vids[0]["id"]
-assert app._sound_source(30.0)[0] in (play, play.resolve()) and app._sound_choice() == ""
-app._set_sound_choice(ipad_id)
+assert app.video.sound_source(30.0)[0] in (play, play.resolve()) and app.video.sound_choice() == ""
+app.video.set_sound_choice(ipad_id)
 assert TD.load(d.path).data["sound_from"] == ipad_id
-f, at, sw = app._sound_source(30.0)
+f, at, sw = app.video.sound_source(30.0)
 assert f.resolve() == ipad.resolve() and abs(at - 10.0) < 0.15 and abs(sw - (20.0 + 30.0)) < 0.2, (f, at, sw)
-f, at, sw = app._sound_source(10.0)                    # before it started: the transcript's, until it starts
+f, at, sw = app.video.sound_source(10.0)                    # before it started: the transcript's, until it starts
 assert f.resolve() == play.resolve() and at == 10.0 and abs(sw - 20.0) < 0.15, (f, at, sw)
 started = []
 real_start, real_pos = app._player_start, app._current_pos
@@ -119,41 +119,41 @@ app._current_pos = lambda: 20.05
 app._player_tick()
 assert started == [20.05], started                     # the iPad's stretch began: the player switches over
 app._player_start, app._current_pos, app.playing = real_start, real_pos, False
-app._set_sound_choice("shown")
-app._select_video(None)
-assert app._sound_source(30.0)[0].resolve() == play.resolve()  # the main video shown: the transcript's audio
-app._select_video(ipad_id)
-assert app._sound_source(30.0)[0].resolve() == ipad.resolve()
-app._set_sound_choice("")
+app.video.set_sound_choice("shown")
+app.video.select_video(None)
+assert app.video.sound_source(30.0)[0].resolve() == play.resolve()  # the main video shown: the transcript's audio
+app.video.select_video(ipad_id)
+assert app.video.sound_source(30.0)[0].resolve() == ipad.resolve()
+app.video.set_sound_choice("")
 ok("♪ from the iPad at 0:30 (its 0:10); the transcript's before 0:20, switching there; 'the video shown big' follows the big one")
 
 print("[5] switching: a small video, or a video's lane on the timeline, shows it big")
-app._select_video(None)
-assert app._selected_video() is None and app._preview_media() in (room, room.resolve())
-assert app._video_map(10.0)[0] == 10.0
+app.video.select_video(None)
+assert app.video.selected_video() is None and app.video.preview_media() in (room, room.resolve())
+assert app.video.map(10.0)[0] == 10.0
 r = app.timeline.state["rows"]["videos"]
 ev = type("E", (), {"x": 2, "y": r[0] + 1 * 11 + 3})()
 app.timeline.items()
-assert app.timeline.press(ev) == "video" and app._selected_video() is not None
+assert app.timeline.press(ev) == "video" and app.video.selected_video() is not None
 ok("a click on a video's lane shows that video big")
-app._select_video(None)
-app._stage_update(force=True)
+app.video.select_video(None)
+app.video.stage_update(force=True)
 assert list(scr.tiles) == [ipad_id] and scr.tiles[ipad_id].status.cget("text") == "● synced"
 scr.tiles[ipad_id].img._binds["<Button-1>"](None)
-assert app._selected_video()["id"] == ipad_id and list(scr.tiles) == [""]
+assert app.video.selected_video()["id"] == ipad_id and list(scr.tiles) == [""]
 ok("a click on the small iPad video shows it big (and the room's goes small)")
 
 print("[6] nudging: 0.1 s steps, saved as one change once you stop")
-p_before = app._selected_video()["pieces"][0]
+p_before = app.video.selected_video()["pieces"][0]
 off_before = p_before[1] - p_before[0]
-app._nudge_video(+0.1)
-save = app._nudge_video(+0.1)
+app.video.nudge_video(+0.1)
+save = app.video.nudge_video(+0.1)
 assert TD.load(d.path).videos()[0]["pieces"][0] == [round(x, 3) for x in p_before], "saved before you stopped"
 save()  # (the stub runs no timers: what the 0.9 s pause would do)
 dd = TD.load(d.path)
 p0 = dd.videos()[0]["pieces"][0]
 assert abs((p0[1] - p0[0]) - (off_before - 0.2)) < 1e-6, (p_before, p0)  # the same picture 0.2 s later
-assert abs(app._video_map(30.0)[0] - (30.0 + off_before - 0.2)) < 1e-6
+assert abs(app.video.map(30.0)[0] - (30.0 + off_before - 0.2)) < 1e-6
 ok(f"two ▸ nudges: picture 0.2 s later → piece {p0}")
 
 print("[7] an iPad recording without sound: asks, then sync by hand")
@@ -161,27 +161,27 @@ asked = []
 stub_tk2.mb.askyesno = lambda *a, **k: asked.append(a) or True
 app.editor.render_doc(TD.load(d.path))
 app.play_pos = 40.0
-app._add_video_dialog(str(silent), wait=True, label="iPad (no mic)")
+app.video.add_video_dialog(str(silent), wait=True, label="iPad (no mic)")
 assert asked and "Sync it by hand" in asked[-1][1], asked
-st = app._hand_sync
+st = app.video.hand_sync
 assert st["t"] == 40.0
 st["set_to"](12.5)       # the moment in the silent recording that matches 0:40 of the transcript
 st["use"]()
 dd = TD.load(d.path)
 v2 = next(v for v in dd.videos() if v["label"] == "iPad (no mic)")
 assert v2["method"] == "synced by hand" and abs(v2["pieces"][0][0] - 27.5) < 1e-6 and v2["pieces"][0][1] == 0.0, v2
-assert abs(app._video_map(40.0)[0] - 12.5) < 1e-6
+assert abs(app.video.map(40.0)[0] - 12.5) < 1e-6
 ok(f"its 0:12.5 matched to the transcript's 0:40 → it starts at 0:27.5: {v2['pieces']}")
 app.play_pos = 50.0
 app.HAND_SYNC_APART_S = 5.0  # (the test's clip is 25 s long: two moments 10 s apart)
-st2 = app._sync_by_hand_dialog(v2["id"])
+st2 = app.video.sync_by_hand_dialog(v2["id"])
 st2["set_to"](22.6)      # at the transcript's 0:50 it shows its 0:22.6: its clock runs 1 % fast
 st2["use"]()
 v2b = next(v for v in TD.load(d.path).videos() if v["id"] == v2["id"])
 assert v2b["method"] == "synced by hand at two moments" and len(v2b["anchors"]) == 2 and len(v2b["pieces"]) > 1, v2b
-assert abs(app._video_map(45.0)[0] - 17.55) < 0.06  # (between the two: the drift followed)
+assert abs(app.video.map(45.0)[0] - 17.55) < 0.06  # (between the two: the drift followed)
 for t, want in ((40.0, 12.5), (50.0, 22.6)):
-    got = app._video_map(t)[0]
+    got = app.video.map(t)[0]
     assert abs(got - want) < 0.06, (t, got, want)
 ok(f"a second moment by hand (0:50 ↔ its 0:22.6): the drift between them is followed, {len(v2b['pieces'])} pieces")
 
@@ -189,9 +189,9 @@ print("[8] rename, remove, undo")
 stub_tk2.sd = getattr(stub_tk2, "sd", None)
 from condense.gui import video_sources as vs_mod
 vs_mod.simpledialog.askstring = lambda *a, **k: "Tablet"
-app._rename_video(v2["id"])
+app.video.rename_video(v2["id"])
 assert any(v["label"] == "Tablet" for v in TD.load(d.path).videos())
-app._remove_video(v2["id"])
+app.video.remove_video(v2["id"])
 assert not any(v["label"] == "Tablet" for v in TD.load(d.path).videos()) and v2["id"] not in [v["id"] for v in app.active_doc.videos()]
 assert (silent).exists()
 app._undo()

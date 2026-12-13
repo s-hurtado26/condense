@@ -42,8 +42,8 @@ class HandSync(dict):
             mapped, _ = videolink.to_video_time(v.get("pieces"), t_now)
         else:  # not synced: its start (the transcript's time may be past its end)
             mapped = t_now if t_now < vdur - 1.0 else 0.0
-        self.main_media = app._video_media()
-        self.main_pieces = app._video_pieces()
+        self.main_media = app.video.media()
+        self.main_pieces = app.video.pieces()
         self.first = next((a for a in (v.get("anchors") or []) if abs(a[0] - t_now) > apart), None)
         main_info = trimlib.probe(self.main_media) if self.main_media is not None and self.main_media.exists() else {}
         win = self.win = app._dialog(f"Sync {v['label']} by hand", bg=self.bg, pad=(14, 10))
@@ -80,7 +80,7 @@ class HandSync(dict):
         self["steps"].pack(fill=tk.X, pady=(0, 8))
         self.cols = tk.Frame(win, bg=bg)
         self.cols.pack()
-        main_name = app._main_video_label() if self.main_media is not None else "The transcript"
+        main_name = app.video.main_video_label() if self.main_media is not None else "The transcript"
 
         left = self.side(0, f"{main_name} (the transcript's)", self.tdur, self.move_left, fine_steps(self["frame_l"]))
         self["words"] = self._note(left, "")
@@ -138,7 +138,7 @@ class HandSync(dict):
             row.pack(pady=(pady, 0))
             for d, txt in steps:
                 app._tool(row, txt, lambda d=d: on_move(None, False, d)).pack(side=tk.LEFT, padx=1)
-        box.listen = app._tool(row, "▶ Listen", lambda: app._hand_sync_listen(self, "left" if col == 0 else "right"),
+        box.listen = app._tool(row, "▶ Listen", lambda: app.video.hand_sync_listen(self, "left" if col == 0 else "right"),
                                tip="Its sound from here, 4 s")
         box.listen.pack(side=tk.LEFT, padx=(8, 0))
         note = self._note(box, "", fg=THEME["warn"])
@@ -170,7 +170,7 @@ class HandSync(dict):
         for c in btns.winfo_children():
             c.destroy()
         app._tool(btns, "Match these two moments", lambda: self.use(), primary=True).pack(side=tk.RIGHT)
-        both = app._tool(btns, "▶ Both together (4 s)", lambda: app._hand_sync_listen(self, "both"),
+        both = app._tool(btns, "▶ Both together (4 s)", lambda: app.video.hand_sync_listen(self, "both"),
                          tip="The two sounds at once, from the two moments: one sound when they are in step, an echo "
                              "when not")
         both.pack(side=tk.LEFT)
@@ -317,7 +317,7 @@ class HandSync(dict):
     # ----- matching, closing, the pictures coming in -----
     def use(self, only: bool = False) -> bool:
         app = self.app
-        if not app._apply_hand_sync(self.vid, self["vt"], self["t"], self.vdur, only=only):
+        if not app.video.apply_hand_sync(self.vid, self["vt"], self["t"], self.vdur, only=only):
             return False
         self["matched"] += 1
         nv = next((x for x in app.active_doc.videos() if x["id"] == self.vid), None)
@@ -340,7 +340,7 @@ class HandSync(dict):
     def close(self):
         self["dec_l"].cancel_still()
         self["dec_r"].cancel_still()
-        self.app._hand_sync_quiet(self)
+        self.app.video.hand_sync_quiet(self)
         for wav in self.get("wavs") or []:
             try:
                 wav.unlink()

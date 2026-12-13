@@ -37,9 +37,7 @@ from condense.gui.episodes import EpisodesMixin
 from condense.gui.project_panel import ProjectPanel
 from condense.gui.coding_tab import CodeMode
 from condense.gui.coding_timeline import Timeline
-from condense.gui.video import VideoMixin
-from condense.gui.video_sources import VideoSourcesMixin
-from condense.gui.video_stage import VideoStageMixin
+from condense.gui.video import VideoArea
 from condense.gui.pictures_ui import PicturesMixin
 from condense.gui.transcript_picker import TranscriptPickerMixin
 from condense.gui.videos_window import VideosWindowMixin
@@ -58,7 +56,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -83,6 +81,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self.project_panel = ProjectPanel(self)  # the study's recordings and transcripts (gui/project_panel.py)
         self.code_mode = CodeMode(self)  # Code mode: the codebook, the coded transcript, the codings (gui/coding_tab.py)
         self.timeline = Timeline(self)  # the recording in time, under the transcript (gui/coding_timeline.py)
+        self.video = VideoArea(self)  # the video beside the transcript (gui/video.py and its parts)
         self.editor = TranscriptEditor(self)  # Edit mode: the transcript, the segment editor (gui/editor.py and its parts)
         self._persist: Dict[str, object] = {}
         self._combo_values: Dict[str, List[str]] = {}
@@ -686,7 +685,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         v.add_checkbutton(label="Show % on Uncertain Words", variable=self.var_show_pct, command=self.editor.rerender)
         self.var_show_video = tk.BooleanVar(value=True)
         self.var_side_panel = tk.BooleanVar(value=not self.settings.get("side_collapsed"))
-        v.add_checkbutton(label="Show Video Preview", variable=self.var_show_video, command=self._toggle_video_panel)
+        v.add_checkbutton(label="Show Video Preview", variable=self.var_show_video, command=self.video.toggle_video_panel)
         v.add_checkbutton(label="Show Tasks & Project Panel", variable=self.var_side_panel, accelerator=f"{acc}B",
                           command=lambda: self._toggle_side_panel(bool(self.var_side_panel.get())))
         v.add_separator()
@@ -1078,7 +1077,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             self.left_tabs.select(self.tab_tasks if show == "tasks" else self.tab_project)
         self.var_side_panel.set(not self.side_collapsed)
         self.settings["side_collapsed"] = self.side_collapsed
-        self.after(150, lambda: self._video_resized(self._video_screen()))  # more room: fit the picture again
+        self.after(150, lambda: self.video.resized(self.video.screen()))  # more room: fit the picture again
         return not self.side_collapsed
 
     def _side_switch_shown(self):
@@ -1157,7 +1156,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self._save_settings()
         self.queue.save()
         self._player_pause()
-        self._video_stop()
+        self.video.stop()
         proc = self.__dict__.get("_rerun_proc")
         if proc is not None and proc.poll() is None:
             proc.terminate()

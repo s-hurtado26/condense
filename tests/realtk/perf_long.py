@@ -93,7 +93,7 @@ def scroll_ablation(app, pt):
     for tg in extra:
         o = {k: v[-1] for k, v in pt.tag_configure(tg).items() if v[-1] not in ("", None)}
         print(f"      {tg}: {len(pt.tag_ranges(tg)) // 2} range(s) {o}", flush=True)
-    for name, wdg in (("the timeline", getattr(app.timeline, "canvas", None)), ("the video", getattr(app, "video_frame", None)),
+    for name, wdg in (("the timeline", getattr(app.timeline, "canvas", None)), ("the video", getattr(app.video, "frame", None)),
                       ("the check bar", getattr(app.editor, "check_bar", None))):
         if wdg is not None:
             print(f"    ({name}: {wdg.winfo_width()}×{wdg.winfo_height()}, in {wdg.winfo_manager() or '-'} of "
@@ -122,10 +122,10 @@ def scroll_ablation(app, pt):
     print(f"    with every canvas emptied (timeline, overview, video, bars)   {_wheel(app, pt):6.1f}", flush=True)
     app.timeline.draw()
     try:
-        app._video_resized(app._video_screen())
+        app.video.resized(app.video.screen())
     except Exception:
         pass
-    vf = getattr(app, "video_frame", None)
+    vf = getattr(app.video, "frame", None)
     pw = vf.master if vf is not None else None
     if pw is not None and vf.winfo_manager() == "panedwindow":
         pw.paneconfigure(vf, hide=True) if hasattr(pw, "paneconfigure") else None
@@ -199,13 +199,13 @@ def profiled(app, label, fn, top=14):
 def responsiveness(app, label, seconds=4.0):
     """While something runs: how late a 20 ms timer fires (the window's lag), and how many frames were shown."""
     lags, state = [], {"t": None, "frames": 0}
-    orig = app._show_frame
+    orig = app.video.show_frame
 
     def counted(*a, **k):
         state["frames"] += 1
         return orig(*a, **k)
 
-    app._show_frame = counted
+    app.video.show_frame = counted
 
     def tick():
         now = time.perf_counter()
@@ -219,7 +219,7 @@ def responsiveness(app, label, seconds=4.0):
     pump(app, seconds)
     state["stop"] = True
     pump(app, 0.1)
-    app._show_frame = orig
+    app.video.show_frame = orig
     lags.sort()
     p95 = lags[int(len(lags) * 0.95)] if lags else 0.0
     worst = lags[-1] if lags else 0.0
@@ -407,7 +407,7 @@ def main():
 
     print("\nPlaying the video while coding", flush=True)
     app.var_show_video.set(True)
-    app._toggle_video_panel()
+    app.video.toggle_video_panel()
     pump(app, 0.5)
     responsiveness(app, "idle, Code mode open", 2.0)
     app.play_pos = 20.0
@@ -415,13 +415,13 @@ def main():
     pump(app, 0.5)
     proc = app.__dict__.get("_play_proc")
     print(f"  (player: playing={app.playing}, audio process={'running' if proc is not None and proc.poll() is None else proc and proc.poll()}, "
-          f"video stream={'on' if app.__dict__.get('_video_proc') is not None else 'off'}, media={app._preview_media()}, "
-          f"screen={app._video_size()})", flush=True)
+          f"video stream={'on' if app.video.proc is not None else 'off'}, media={app.video.preview_media()}, "
+          f"screen={app.video.size()})", flush=True)
     responsiveness(app, "playing, video in the tab", 4.0)
     app._player_pause()
     pump(app, 0.3)
-    app._video_pop_out()
-    pop = app._video_popout
+    app.video.pop_out()
+    pop = app.video.popout_window
     pop.win.geometry("1400x850+60+60")
     pump(app, 1.0)
     app._player_start(30.0)
@@ -430,7 +430,7 @@ def main():
     app._player_pause()
     pump(app, 0.3)
     timed(app, "jump while paused (still frame)", lambda: (app.timeline.seek(50.0), pump(app, 0.4)))
-    app._video_pop_in()
+    app.video.pop_in()
     pump(app, 0.3)
 
     if errors:

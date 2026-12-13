@@ -48,35 +48,35 @@ def check_video_picture(app, pos=20.0):
     """The video column shows a picture — still and playing — and when not, what ffmpeg said."""
     import queue as _queue
     import subprocess as _sp
-    media = app._preview_media()
+    media = app.video.preview_media()
     assert media is not None, "no video for the open transcript"
 
     def why(single):
-        vpos, _ = app._video_map(pos)
+        vpos, _ = app.video.map(pos)
         cmd = app._video_ffmpeg(media, vpos if vpos is not None else pos, single=single, duration=1.0)
         r = _sp.run(cmd, capture_output=True, timeout=30)
         return f"{' '.join(cmd)}\n→ exit {r.returncode}, {len(r.stdout)} bytes, {r.stderr.decode(errors='replace')[-800:]}"
-    app._video_img = None
-    app._video_still(pos)
+    app.video.img = None
+    app.video.still(pos)
     for _ in range(80):
         pump(app, 0.1)
-        if app._video_img is not None:
+        if app.video.img is not None:
             break
-    assert app._video_img is not None, "no still picture: " + why(True)
-    assert str(app._video_target().label.cget("image")), "the picture isn't on the screen"
-    app._video_start(pos)
+    assert app.video.img is not None, "no still picture: " + why(True)
+    assert str(app.video.target().label.cget("image")), "the picture isn't on the screen"
+    app.video.start(pos)
     got = None
     for _ in range(80):
         try:
-            got = app._big.q.get(timeout=0.1)
+            got = app.video.big.q.get(timeout=0.1)
             break
         except _queue.Empty:
             pump(app, 0.02)
-    app._video_stop()
+    app.video.stop()
     assert got is not None, "no frames while playing: " + why(False)
     w, h, data = got[2]
     assert w > 40 and h > 40 and len(data) == w * h * 3, (w, h, len(data))
-    app._show_frame(pos, got[2])
+    app.video.show_frame(pos, got[2])
     pump(app, 0.1)
     print(f"video picture: still and playing ({w}×{h}) from {media.name}", flush=True)
 
@@ -100,16 +100,16 @@ def check_video_sources(app):
             check=True, timeout=120)
     _sp.run(ff + ["-f", "lavfi", "-i", "testsrc2=size=240x320:rate=30:duration=15", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                   str(silent)], check=True, timeout=120)
-    app._select_video(None)
-    app._add_video_dialog(str(ipad), wait=True, label="iPad screen")
-    v = app._selected_video()
+    app.video.select_video(None)
+    app.video.add_video_dialog(str(ipad), wait=True, label="iPad screen")
+    v = app.video.selected_video()
     assert v is not None and v["method"] == "matched by sound" and abs(v["pieces"][0][0] - 12.0) < 0.2, v
-    scr = app._video_screens["tx"]
+    scr = app.video.screens["tx"]
     app.play_pos = 18.0
-    app._video_still(18.0)
+    app.video.still(18.0)
     for _ in range(60):
         pump(app, 0.1)
-        if app._video_img is not None:
+        if app.video.img is not None:
             break
     pump(app, 0.3)
     mode = "compact" if scr.strip_compact else "beside" if scr.strip_beside else "below"
@@ -122,12 +122,12 @@ def check_video_sources(app):
                                                       scr.head.winfo_reqheight(), scr.stage.winfo_height(),
                                                       scr.strip.winfo_reqheight(), scr.strip.winfo_ismapped())
     assert scr.caption.cget("text") == "iPad screen ▾"
-    assert app._video_img is not None, "no picture from the iPad video"
+    assert app.video.img is not None, "no picture from the iPad video"
     # a long name and an unsynced video must not push the big picture away (it did, in 0.41.1)
     v_long = app.active_doc.add_video(str(ipad), "RPReplay_Final1786609650_a_very_long_name", {"pieces": [], "method": "x"})
     app._commit("(test) a video with a long name")
     for _ in range(4):
-        app._stage_update(force=True)
+        app.video.stage_update(force=True)
         pump(app, 0.2)
     pump(app, 0.4)
     cw, ch = scr.frame.winfo_width(), scr.frame.winfo_height()  # (CI's Mac has a tiny screen: shares, not sizes)
@@ -152,11 +152,11 @@ def check_video_sources(app):
     real = _mb.askyesno
     messagebox.askyesno = lambda *a, **k: asked.append(a) or True
     try:
-        app._add_video_dialog(str(silent), wait=True, label="iPad (no mic)")
+        app.video.add_video_dialog(str(silent), wait=True, label="iPad (no mic)")
     finally:
         messagebox.askyesno = real
     assert asked and "Sync it by hand" in asked[-1][1], asked
-    st = app._hand_sync
+    st = app.video.hand_sync
     st["set_to"](4.0)
     for _ in range(60):
         pump(app, 0.1)
@@ -193,9 +193,9 @@ def check_video_sources(app):
     app.active_doc.remove_episode(ep_id)
     app._commit("Removed the test episode")
     for x in list(app.active_doc.videos()):
-        app._remove_video(x["id"])
+        app.video.remove_video(x["id"])
     pump(app, 0.2)
-    assert not scr.tiles and app._selected_video() is None
+    assert not scr.tiles and app.video.selected_video() is None
     print("video sources: an iPad clip lined up by its sound, a silent one by hand; chips, lanes; removed", flush=True)
 
 
@@ -212,7 +212,7 @@ def check_pictures(app):
         ex[271], ex[272] = "Leica Camera AG", "LEICA Q2"
         ex.get_ifd(0x8769)[36867] = f"2025:06:12 10:00:{i * 15:02d}"
         im.save(tmp / f"L10001{i:02d}.JPG", exif=ex.tobytes())
-    app._select_video(None)
+    app.video.select_video(None)
     app.play_pos = 8.0
     p1 = app._picture_now(title="First sketch")
     assert p1, app.lbl_status.cget("text")
@@ -1285,10 +1285,10 @@ def main():
     check_video_sources(app)
     check_pictures(app)
     # the video in a window of its own is not tied to the main window (on macOS a tied window can't go to another screen)
-    pop = app._video_pop_out()
+    pop = app.video.pop_out()
     pump(app, 0.5)
     assert str(app.tk.call("wm", "transient", pop.win._w)) == "", "the video window is transient"
-    app._video_pop_in()
+    app.video.pop_in()
     pump(app, 0.2)
     app.timeline.clear_mark()
     app._toggle_side_panel(True)

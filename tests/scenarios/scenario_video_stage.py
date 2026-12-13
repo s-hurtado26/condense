@@ -57,8 +57,8 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 app.editor.render_doc(TD.load(d.path))
-app._video_still(5.0)
-scr = app._video_screens["tx"]
+app.video.still(5.0)
+scr = app.video.screens["tx"]
 for s in (scr,):
     s.label.winfo_width = lambda: 480
     s.label.winfo_height = lambda: 270
@@ -67,18 +67,18 @@ for s in (scr,):
 def pump_until(cond, timeout=20):
     t_end = time.time() + timeout
     while time.time() < t_end and not cond():
-        big = app._big
+        big = app.video.big
         big.still_busy = False if big.still_q.empty() and big.still_pending is None else big.still_busy
-        app._video_pump()
+        app.video.pump()
         app._poll_queue()  # (background work comes back through the app's messages: the reference picture)
         time.sleep(0.05)
     return cond()
 
 
 print("[2] one video: big, nothing small below it; its name, ♪ on it")
-assert pump_until(lambda: app._video_img is not None)
+assert pump_until(lambda: app.video.img is not None)
 assert not scr.tiles and scr.caption.cget("text") == "GoPro room ▾"
-app._stage_overlay_visible(scr)
+app.video.stage_overlay_visible(scr)
 assert scr.chips_shown and scr.snd_chip.cget("text") == "♪ Sound"  # the transcript's audio is the main video's
 ok("the room's video big, its name (its menu) and ♪ on it")
 
@@ -87,46 +87,46 @@ doc = app.active_doc
 v_ipad = doc.add_video(str(ipad), "iPad screen", {"pieces": [[5.0, 0.0, 30.0]], "method": "by hand"})
 v_phone = doc.add_video(str(phone), "Phone (Robin)", {"pieces": [], "method": "not synced yet"})
 app._commit("two videos")
-app._stage_update(force=True)
+app.video.stage_update(force=True)
 assert list(scr.tiles) == [v_ipad, v_phone] and not any(t.cell for t in scr.tiles.values())
 assert scr.tiles[v_ipad].status.cget("text") == "● synced" and scr.tiles[v_phone].sync.cget("text") == "Not synced ▾"
-app._tiles_still(12.0)
+app.video.tiles_still(12.0)
 assert pump_until(lambda: scr.tiles[v_ipad].image is not None)
 img = scr.tiles[v_ipad].image
 assert img.w <= 148 and img.h <= 84 and img.w < 100, (img.w, img.h)  # the iPad is upright: fitted into the small box
 assert "not synced" in scr.tiles[v_phone].img.cget("text")
-app._tiles_still(1.0)  # before the iPad started
+app.video.tiles_still(1.0)  # before the iPad started
 assert "no picture for this moment" in scr.tiles[v_ipad].img.cget("text")
 ok("the iPad (synced) and the phone (not yet) small below; the iPad's frame at 0:12 from its own ffmpeg; none before it started")
 app.playing = True
 app._play_from, app._play_t0, app._play_speed = 10.0, time.monotonic(), 1.0
-app._tiles_start(10.0)
+app.video.tiles_start(10.0)
 assert scr.tiles[v_ipad].dec.proc is not None and scr.tiles[v_ipad].dec.fps == 8
 assert pump_until(lambda: scr.tiles[v_ipad].dec.next is not None or scr.tiles[v_ipad].image is not img, timeout=10)
-app._tiles_stop()
+app.video.tiles_stop()
 app.playing = False
 assert scr.tiles[v_ipad].dec.proc is None
 ok("playing: the small iPad video streams (8 frames a second), stopped with the big one")
 
 print("[4] a click on a small video shows it big; ♪ on it plays its sound; ‹ › on it")
 scr.tiles[v_ipad].img._binds["<Button-1>"](None)
-assert app._stage_big() == v_ipad and list(scr.tiles) == ["", v_phone] and scr.caption.cget("text") == "iPad screen ▾"
+assert app.video.stage_big() == v_ipad and list(scr.tiles) == ["", v_phone] and scr.caption.cget("text") == "iPad screen ▾"
 assert scr.tiles[""].name.cget("text") == "GoPro room"
-app._toggle_sound_of(v_ipad)
-assert app._sound_choice() == v_ipad and app._sound_is(v_ipad)
-app._stage_update(force=True)
+app.video.toggle_sound_of(v_ipad)
+assert app.video.sound_choice() == v_ipad and app.video.sound_is(v_ipad)
+app.video.stage_update(force=True)
 assert scr.snd_chip.cget("text") == "♪ Sound"
-app._toggle_sound_of(v_ipad)
-assert app._sound_choice() == ""
+app.video.toggle_sound_of(v_ipad)
+assert app.video.sound_choice() == ""
 from condense.core import videolink as vl
 before = [list(p) for p in app.active_doc.videos()[0]["pieces"]]
-app._nudge_big(+1)
+app.video.nudge_big(+1)
 assert app.active_doc.videos()[0]["pieces"] == vl.shift_pieces(before, 0.1)
 ok("the iPad big (the room's video small); ♪ on it: its sound, again: the transcript's; › moves its picture 0.1 s")
-app._select_video(None)
+app.video.select_video(None)
 
 made, gone = [], []
-real_make_ref = app._make_ref_tile
+real_make_ref = app.video.make_ref_tile
 
 
 def tracked(scr_, width=148):
@@ -134,38 +134,38 @@ def tracked(scr_, width=148):
     ref.frame.destroy = lambda f=ref.frame: gone.append(f)
     made.append(ref.frame)
     return ref
-app._make_ref_tile = tracked
+app.video.make_ref_tile = tracked
 for _ in range(4):
-    app._stage_update(force=True)
-del app._make_ref_tile
+    app.video.stage_update(force=True)
+del app.video.make_ref_tile
 assert len(made) == 4 and gone == made[:3], (len(made), len(gone))
 ok("laid out again and again: one “+ Reference picture”, the old ones removed")
 
 print("[5] layouts: one big · side by side · grid (kept)")
-app._set_video_layout("side")
+app.video.set_video_layout("side")
 assert [k for k, t in scr.tiles.items() if t.cell] == [v_ipad] and [k for k, t in scr.tiles.items() if not t.cell] == [v_phone]
 assert scr.layout_btn.cget("text") == "Side by side ▾"
-app._set_video_layout("grid")
+app.video.set_video_layout("grid")
 assert all(t.cell for t in scr.tiles.values()) and len(scr.tiles) == 2 and app.settings["video_layout"] == "grid"
 assert scr.tiles[v_ipad].dec.fps == 12
-app._set_video_layout("big")
+app.video.set_video_layout("big")
 assert not any(t.cell for t in scr.tiles.values())
 ok("side by side: the iPad beside the big one, the phone small; grid: both beside it (12 frames a second); kept")
 
 print("[5a] two big: the one you choose beside the big one")
-app._show_beside(v_phone)
-assert app._video_layout() == "side" and [k for k, t in scr.tiles.items() if t.cell] == [v_phone]
-assert app._video_beside_now() == v_phone
+app.video.show_beside(v_phone)
+assert app.video.layout() == "side" and [k for k, t in scr.tiles.items() if t.cell] == [v_phone]
+assert app.video.beside_now() == v_phone
 
-app._set_video_layout("big")
+app.video.set_video_layout("big")
 ok("Show it big beside …: the phone beside the big one (Side by side), chosen for this transcript")
-app._stage_update(force=True)
-assert scr.tiles[v_phone].sync.cget("text") == "Not synced ▾" and len(app._sync_menu_popup(v_phone)._items if hasattr(app._sync_menu_popup(v_phone), "_items") else [1, 2]) == 2
+app.video.stage_update(force=True)
+assert scr.tiles[v_phone].sync.cget("text") == "Not synced ▾" and len(app.video.sync_menu_popup(v_phone)._items if hasattr(app.video.sync_menu_popup(v_phone), "_items") else [1, 2]) == 2
 ok("“Not synced ▾” under the phone's video: by its sound, or by hand")
 
 print("[5c] sync by hand: the transcript's picture and the phone's side by side")
 app.play_pos = 12.0
-hs = app._sync_by_hand_dialog(v_phone)
+hs = app.video.sync_by_hand_dialog(v_phone)
 assert hs["steps"].cget("text").startswith("1. Find a moment you can see in both")
 assert hs["tdoc_r"] is None and hs["list_left"].size() >= 2  # (the session's words; the phone has none yet)
 queued = []
@@ -207,15 +207,15 @@ while time.time() < end and (hs["img_left"] is None or hs["img"] is None):
 assert hs["img_left"] is not None and hs["img"] is not None, "no pictures in the sync-by-hand window"
 assert "Robin" in hs["words"].cget("text") or "nobody" in hs["words"].cget("text")
 assert "started 0:00:08" in hs["result"].cget("text") and "after it" in hs["result"].cget("text"), hs["result"].cget("text")
-app._snippet_player = lambda wav: ["true", str(wav)]  # (a player that plays nothing)
+app.video.snippet_player = lambda wav: ["true", str(wav)]  # (a player that plays nothing)
 try:
-    got = app._hand_sync_listen(hs, "both")
+    got = app.video.hand_sync_listen(hs, "both")
     assert len(got) == 1, app.lbl_status.cget("text")  # one sound: the two, cut and mixed (they start at once)
 finally:
-    del app._snippet_player
+    del app.video.snippet_player
 cmds = [p.args for p in hs["procs"]]
 assert cmds[0][-1] == str(hs["wav"]) and hs["wav"].stat().st_size > 100_000  # (4 s of 48 kHz stereo)
-both = app._snippet_extract_cmd([(room, 14.0), (phone, 6.0)], 4.0, Path("/tmp/x.wav"))
+both = app.video.snippet_extract_cmd([(room, 14.0), (phone, 6.0)], 4.0, Path("/tmp/x.wav"))
 assert both.index("-ss") < both.index("-i") and "amix=inputs=2" in " ".join(both)
 # to the sample: a beep at exactly 5.0 s in a video with a keyframe only every 10 s (a player's own seek starts at 0 s)
 beep = W / "beep.mp4"
@@ -223,79 +223,79 @@ ff("-f", "lavfi", "-i", "testsrc=size=160x90:rate=25:duration=12", "-f", "lavfi"
    "sine=f=1000:d=12,volume='if(gte(t,5),1,0)':eval=frame", "-c:v", "libx264", "-g", "250", "-pix_fmt", "yuv420p",
    "-c:a", "aac", "-shortest", beep)
 cut = W / "cut.wav"
-subprocess.run(app._snippet_extract_cmd([(beep, 4.5)], 2.0, cut), check=True)
+subprocess.run(app.video.snippet_extract_cmd([(beep, 4.5)], 2.0, cut), check=True)
 log = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(cut), "-af", "silencedetect=n=-30dB:d=0.1", "-f", "null", "-"],
                      capture_output=True, text=True).stderr
 starts = [float(x.split("silence_end: ")[1].split()[0]) for x in log.splitlines() if "silence_end" in x]
 assert starts and abs(starts[0] - 0.5) < 0.03, (starts, log[-400:])
 ok("Listen cuts the sound to the sample: from 4.5 s, the beep at 5.0 s is heard 0.5 s in (keyframes 10 s apart)")
 assert hs["listened"][0][1] == 14.0 and hs["listened"][1] == (str(phone), 6.0), hs["listened"]
-assert hs["procs"] and (app._hand_sync_quiet(hs) or not hs["procs"])
+assert hs["procs"] and (app.video.hand_sync_quiet(hs) or not hs["procs"])
 assert hs["use"]()
 pv = next(x for x in app.active_doc.videos() if x["id"] == v_phone)
 assert pv["method"] == "synced by hand" and abs(pv["pieces"][0][0] - 8.0) < 1e-6, pv
-assert app._stage_big() == v_phone  # (shown big once synced)
+assert app.video.stage_big() == v_phone  # (shown big once synced)
 ok("both pictures, the words said there, ▶ Both together (the two sounds from the two moments), “it started 0:00:08 after it”; Match: the phone synced by hand, shown big")
-app._select_video(None)
+app.video.select_video(None)
 
 print("[5a2] side by side beside the transcript: one above the other; a small one clicked goes beside")
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 1000)
 scr.head.winfo_reqheight = lambda: 30
-app._show_beside(v_ipad)
+app.video.show_beside(v_ipad)
 assert scr.side_stacked and [k for k, t in scr.tiles.items() if t.cell] == [v_ipad]
 assert int(scr.stage.cget("height")) == 2 * (500 * 9 // 16) + 30
 scr.tiles[v_phone].img._binds["<Button-1>"](None)
-assert app._video_beside_now() == v_phone and app._stage_big() == "" and [k for k, t in scr.tiles.items() if t.cell] == [v_phone]
+assert app.video.beside_now() == v_phone and app.video.stage_big() == "" and [k for k, t in scr.tiles.items() if t.cell] == [v_phone]
 cell = scr.tiles[v_phone]
 cell.box.winfo_width, cell.box.winfo_height = (lambda: 500), (lambda: 281)
 cell.size = (148, 82)
-app._tile_resized(cell)
+app.video.tile_resized(cell)
 cell.resize_settle()  # (what the timer does once the size settles)
 assert cell.size == (500, 280), cell.size  # its pictures again at the cell's size
-app._set_video_layout("big")
+app.video.set_video_layout("big")
 ok("a tall column: the two one above the other, each the column's width; a click on a small one puts it beside; "
    "a cell that grew gets its pictures at its size")
 
 print("[5b] a short, wide column: the small videos beside the big one")
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
 scr.head.winfo_reqheight = lambda: 30
-app._stage_fit(scr)
+app.video.stage_fit(scr)
 assert not scr.strip_beside and int(scr.stage.cget("height")) == 500 * 9 // 16
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 900), (lambda: 420)
-app._stage_fit(scr)
+app.video.stage_fit(scr)
 assert scr.strip_beside and list(scr.tiles) == [v_ipad, v_phone] and all(t.box.cget("width") == 148 for t in scr.tiles.values())
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 900), (lambda: 340)
-app._stage_fit(scr)
-app._stage_update()
+app.video.stage_fit(scr)
+app.video.stage_update()
 assert scr.strip_beside and all(t.box.cget("width") < 148 for t in scr.tiles.values())  # (smaller: they fit its height)
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 287), (lambda: 340)  # (narrow: one per row would be 3 rows)
-app._stage_fit(scr)
+app.video.stage_fit(scr)
 assert scr.strip_compact
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 287), (lambda: 164)  # (CI's Mac)
-app._stage_fit(scr)
+app.video.stage_fit(scr)
 assert scr.strip_compact and not scr.strip_beside and not scr.tiles and scr.compact_items == 3
 scr.frame.winfo_width, scr.frame.winfo_height = (lambda: 520), (lambda: 900)
-app._stage_fit(scr)
+app.video.stage_fit(scr)
 assert not scr.strip_beside and not scr.strip_compact and len(scr.tiles) == 2
 ok("a 520×900 column: under the big one; 900×420: beside it (smaller at 900×340, to fit); 287×164: only their names; tall again: under it")
 
 print("[6] subtitles on the big video")
-app._video_img = None
-app._big.still_busy = False
-app._video_still(4.1)
-assert pump_until(lambda: app._video_img is not None)
-assert app._subtitles_update(4.1, force=True) is None and not scr.sub_shown  # off unless asked
-app._set_subtitles(True)
+app.video.img = None
+app.video.big.still_busy = False
+app.video.still(4.1)
+assert pump_until(lambda: app.video.img is not None)
+assert app.video.subtitles_update(4.1, force=True) is None and not scr.sub_shown  # off unless asked
+app.video.set_subtitles(True)
 assert app.var_subtitles.get() and app.settings["video_subtitles"]
-cap = app._subtitles_update(4.1, force=True)
-said = app._subtitle_text(scr)
+cap = app.video.subtitles_update(4.1, force=True)
+said = app.video.subtitle_text(scr)
 assert cap is not None and scr.sub_shown and said.startswith("Robin  we built") and "sticks" in said, said
 assert scr.sub_lines[0]["cur"].cget("text") == "sticks"  # (the word now: its own label, underlined)
 key = scr.sub_key
-assert app._subtitles_update(4.12) is None and scr.sub_key == key  # (looked up at most 12 times a second)
-app._subtitles_update(15.0, force=True)
+assert app.video.subtitles_update(4.12) is None and scr.sub_key == key  # (looked up at most 12 times a second)
+app.video.subtitles_update(15.0, force=True)
 assert not scr.sub_shown  # nobody speaks
-app._set_subtitles(False)
+app.video.set_subtitles(False)
 ok("CC: Robin's words on the big picture while she speaks, gone in the pause; off again")
 
 print("[7] the reference picture: one of the timeline's, the latest before the playhead, or a photo")
@@ -303,28 +303,28 @@ doc = app.active_doc
 p1 = piclib.add_frame(doc, 3.0, title="Raft, first try")
 p2 = piclib.add_frame(doc, 21.0, title="Raft floats")
 app._commit("pictures")
-assert app._reference() == {} and scr.ref is not None and getattr(scr.ref, "button", None) is not None  # + Reference picture
-items = [it[0].strip() for it in app._reference_menu_items() if it[0] != "-"]
+assert app.video.reference() == {} and scr.ref is not None and getattr(scr.ref, "button", None) is not None  # + Reference picture
+items = [it[0].strip() for it in app.video.reference_menu_items() if it[0] != "-"]
 assert items[0] == "● None" and "Raft floats" in " ".join(items) and items[-1] == "A photo from a folder…"
-app._set_reference({"follow": True})
-assert app._reference_now(10.0)[1]["id"] == p1 and app._reference_now(25.0)[1]["id"] == p2 and app._reference_now(1.0)[0] is None
+app.video.set_reference({"follow": True})
+assert app.video.reference_now(10.0)[1]["id"] == p1 and app.video.reference_now(25.0)[1]["id"] == p2 and app.video.reference_now(1.0)[0] is None
 app.play_pos = 10.0
-app._reference_refresh(scr, force=True)
+app.video.reference_refresh(scr, force=True)
 assert pump_until(lambda: scr.ref_img is not None) and scr.ref.name.cget("text") == "Raft, first try"
-app._set_reference({"pid": p2})
-assert app._reference_now(1.0)[1]["id"] == p2
-app._set_reference({"file": str(photo)})
-app._reference_refresh(scr, force=True)
+app.video.set_reference({"pid": p2})
+assert app.video.reference_now(1.0)[1]["id"] == p2
+app.video.set_reference({"file": str(photo)})
+app.video.reference_refresh(scr, force=True)
 assert pump_until(lambda: scr.ref_img is not None and scr.ref.name.cget("text").startswith("Raft prototy"))  # (shortened to fit)
 opened = []
-app._open_externally = lambda p: opened.append(Path(p)) or True
-app._reference_open()
+app.video.open_externally = lambda p: opened.append(Path(p)) or True
+app.video.reference_open()
 assert opened == [photo]
 assert TD.load(d.path).data.get("reference") is None  # (kept with Condense's settings, not written into the transcript)
 ok("the latest before the playhead (it follows), one pinned, or a photo from a folder; click: open it")
 
 print("[8] one place for the video window's things; Playback ▾ for playing")
-labels = [it[0] if it[0] not in ("check", "cascade") else it[1] for it in app._video_menu_items() if it[0] != "-"]
+labels = [it[0] if it[0] not in ("check", "cascade") else it[1] for it in app.video.menu_items() if it[0] != "-"]
 for want in ("Add a video from another device…", "Videos & clips of this transcript…", "Link a video…", "Sound from",
              "Subtitles", "Reference picture", "Picture of this moment (P)", "Add photos to place on the timeline…",
              "Sharper preview: from the original recording"):
@@ -341,44 +341,44 @@ clock = [1000.0]
 real_monotonic = video_mod.time.monotonic
 video_mod.time.monotonic = lambda: clock[0]
 starts = []
-app._video_start = lambda pos: starts.append(pos)
+app.video.start = lambda pos: starts.append(pos)
 try:
     app.playing = True
-    app._big.proc = object()
-    app._pump_last = None
-    assert app._video_fps() == 15
+    app.video.big.proc = object()
+    app.video.pump_last = None
+    assert app.video.fps() == 15
     for _ in range(30):  # 2.4 s of ticks 80 ms apart (asked for every 40 ms)
         clock[0] += 0.08
-        app._video_load_check(True)
-    assert app._video_fps() == 10 and len(starts) == 1, (app._video_fps(), starts)
+        app.video.load_check(True)
+    assert app.video.fps() == 10 and len(starts) == 1, (app.video.fps(), starts)
     for _ in range(30):
         clock[0] += 0.08
-        app._video_load_check(True)
-    assert app._video_fps() == 7
+        app.video.load_check(True)
+    assert app.video.fps() == 7
     for _ in range(600):  # 24 s on time again
         clock[0] += 0.04
-        app._video_load_check(True)
-    assert app._video_fps() == 10
+        app.video.load_check(True)
+    assert app.video.fps() == 10
 finally:
     video_mod.time.monotonic = real_monotonic
-    del app._video_start
-    app._big.proc = None
+    del app.video.start
+    app.video.big.proc = None
     app.playing = False
-    app._fps_by_screen = {}
+    app.video.fps_by_screen = {}
 ok("ticks 80 ms apart for 2 s: 15 → 10, then 7 frames a second; on time for 20 s: back to 10")
 
 print("[9] its own window: the same stage, with a player bar")
-pop = app._video_pop_out()
+pop = app.video.pop_out()
 pop.label.winfo_width = lambda: 960
 pop.label.winfo_height = lambda: 540
 assert pop.window and set(pop.layout_btns) == {"big", "side", "grid"} and list(pop.tiles) == [v_ipad, v_phone]
 pop.progress.winfo_width = lambda: 1000
 app.play_pos = 21.0
-app._stage_transport_update(21.0, False)
+app.video.stage_transport_update(21.0, False)
 assert pop.time_lbl.cget("text").startswith("0:00:21")
-t = app._stage_seek_click(pop, 250)
+t = app.video.stage_seek_click(pop, 250)
 assert abs(t - app._duration() / 4) < 0.01 and abs(app.play_pos - t) < 0.01
-app._video_pop_in()
-assert "pop" not in app._video_screens
+app.video.pop_in()
+assert "pop" not in app.video.screens
 ok("⤢: the layouts as a switch, the same small videos, a player bar (time, click to go there)")
 print("\nALL TESTS PASSED")

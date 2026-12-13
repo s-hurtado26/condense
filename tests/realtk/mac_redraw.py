@@ -229,7 +229,7 @@ def main():
     profiled("the window 1 px narrower, Edit mode", lambda: (app.geometry("1499x950"), app.update_idletasks(), app.update(),
                                                             app.geometry("1500x950")))
     hides = []
-    vf = app.video_frame if app.__dict__.get("_video_panel_shown") else None
+    vf = app.video.frame if app.video.__dict__.get("panel_shown") else None
     if vf is not None:
         hides.append(("the video column", lambda: app.tx_paned.paneconfigure(vf, hide=True),
                       lambda: app.tx_paned.paneconfigure(vf, hide=False)))

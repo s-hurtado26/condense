@@ -740,7 +740,7 @@ class QueuePanel:
             p = Path(self.app.var_output_dir.get()).expanduser()
         while not p.exists() and p != p.parent:
             p = p.parent
-        self.app._open_externally(p)
+        self.app.video.open_externally(p)
 
     def _open_selected_transcript(self):
         task = self.selected_task()

@@ -77,7 +77,7 @@ class CommentReportMixin:
                  + (f" and {Path(sheet).name}" if sheet else "")
                  + (f"; {len(res['images'])} picture(s) full size in {Path(images_dir).name}" if images_dir else ""))
             if open_after:
-                self._open_externally(Path(target))
+                self.video.open_externally(Path(target))
             return res
 
         def failed(exc):  # e.g. the file is open in Word (Windows locks it)

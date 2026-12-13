@@ -37,7 +37,8 @@ STRIP_TILE_W = {"tx": 148, "pop": 214}
 REF_EVERY_S = 0.5     # how often "the latest picture before the playhead" is looked up while playing
 
 
-class VideoStageMixin:
+class StagePart:
+    """Part of the VideoArea (app.video): the video window — one video big, the others small, layouts, the reference picture and subtitles on the big one."""
     # ================================================================== building a screen
     def _build_stage(self, scr: SimpleNamespace):
         """The parts of a video screen around its picture (scr.label): header, stage, the small videos, the reference,
@@ -65,11 +66,11 @@ class VideoStageMixin:
         # on the big picture: its name (its menu), ♪, ‹ ›; the subtitles
         scr.chips = tk.Frame(scr.frame, bg=CHIP_BG)
         scr.chips_shown = False
-        scr.caption = self._chip(scr.chips, "", lambda: self._video_source_menu(vid=self._stage_big(), at=scr.caption))
+        scr.caption = self._chip(scr.chips, "", lambda: self._source_menu(vid=self.stage_big(), at=scr.caption))
         scr.caption.pack(side=tk.LEFT)
-        scr.snd_chip = self._chip(scr.chips, "♪", lambda: self._toggle_sound_of(self._stage_big()))
+        scr.snd_chip = self._chip(scr.chips, "♪", lambda: self.toggle_sound_of(self.stage_big()))
         scr.snd_chip.pack(side=tk.LEFT, padx=(4, 0))
-        scr.nudge_chips = [self._chip(scr.chips, "‹", lambda: self._nudge_big(-1)), self._chip(scr.chips, "›", lambda: self._nudge_big(+1))]
+        scr.nudge_chips = [self._chip(scr.chips, "‹", lambda: self.nudge_big(-1)), self._chip(scr.chips, "›", lambda: self.nudge_big(+1))]
         # subtitles: a few plain labels (speaker, the words before, the word now, after) on a line or two — cheap to
         # draw over a picture that changes 25 times a second (a Text there made playing lag on the Mac)
         scr.sub_font = tkfont.Font(family=FONT_UI, size=13)
@@ -80,7 +81,7 @@ class VideoStageMixin:
         for n in range(2):
             line = tk.Frame(scr.sub, bg=CHIP_BG)
             parts = {"frame": line}
-            for name, font, fg in (("spk", self.f["small"], T["fg_secondary"]), ("pre", scr.sub_font, "#e5e7eb"),
+            for name, font, fg in (("spk", self.app.f["small"], T["fg_secondary"]), ("pre", scr.sub_font, "#e5e7eb"),
                                    ("cur", scr.sub_font_cur, "#ffffff"), ("post", scr.sub_font, "#e5e7eb")):
                 parts[name] = tk.Label(line, text="", font=font, bg=CHIP_BG, fg=fg, bd=0, padx=0, pady=0)
                 parts[name].pack(side=tk.LEFT)
@@ -102,11 +103,11 @@ class VideoStageMixin:
         self._stage_header(scr)
         if window:
             self._stage_transport(scr)
-        scr.frame.bind("<Configure>", lambda e, scr=scr: self._stage_fit(scr), add="+")
+        scr.frame.bind("<Configure>", lambda e, scr=scr: self.stage_fit(scr), add="+")
 
     def _chip(self, parent, text: str, cmd, on: bool = False):
         """A small label-button on the picture (white on black; the accent when on)."""
-        lbl = tk.Label(parent, text=text, font=self.f["small"], bg=THEME["accent"] if on else CHIP_BG, fg="#ffffff",
+        lbl = tk.Label(parent, text=text, font=self.app.f["small"], bg=THEME["accent"] if on else CHIP_BG, fg="#ffffff",
                        padx=8, pady=3, cursor="hand2")
         lbl.bind("<Button-1>", lambda e: cmd())
         lbl.cmd = cmd
@@ -121,31 +122,31 @@ class VideoStageMixin:
             c.destroy()
         T = THEME
         bg = T["bg_panel"]
-        lay = self._video_layout()
+        lay = self.layout()
         if scr.window:
             seg = tk.Frame(scr.head, bg=T["bg_card"])
             seg.pack(side=tk.LEFT)
             scr.layout_btns = {}
             for key, label in LAYOUTS:
-                b = self._seg(seg, label, key == lay, lambda k=key: self._set_video_layout(k))
+                b = self._seg(seg, label, key == lay, lambda k=key: self.set_video_layout(k))
                 b.pack(side=tk.LEFT, padx=2, pady=2)
                 scr.layout_btns[key] = b
-            self._tool(scr.head, "Full screen", self._video_fullscreen, tip="F, or double-click the picture").pack(side=tk.RIGHT)
-            self._tool(scr.head, "Back into the window", self._video_pop_in).pack(side=tk.RIGHT, padx=(0, 6))
-            more = self._tool(scr.head, "⋯", lambda: None, tip="Add or link videos, pictures, subtitles, the reference")
-            more.configure(command=lambda b=more: self._video_menu_popup(b))
+            self.app._tool(scr.head, "Full screen", self._fullscreen, tip="F, or double-click the picture").pack(side=tk.RIGHT)
+            self.app._tool(scr.head, "Back into the window", self.pop_in).pack(side=tk.RIGHT, padx=(0, 6))
+            more = self.app._tool(scr.head, "⋯", lambda: None, tip="Add or link videos, pictures, subtitles, the reference")
+            more.configure(command=lambda b=more: self._menu_popup(b))
             more.pack(side=tk.RIGHT, padx=(0, 6))
-            self._tool(scr.head, "+ Reference picture", lambda: self._reference_menu_popup(),
+            self.app._tool(scr.head, "+ Reference picture", lambda: self._reference_menu_popup(),
                        tip="A picture to keep in view: one on the timeline, the latest before the playhead, or a photo").pack(side=tk.RIGHT, padx=(0, 6))
-            self._tool(scr.head, "+ Video", lambda: self._add_video_dialog(),
+            self.app._tool(scr.head, "+ Video", lambda: self.add_video_dialog(),
                        tip="Another video of this session (an iPad's screen, a phone, a second camera)").pack(side=tk.RIGHT, padx=(0, 6))
         else:
-            self._heading(scr.head, "Video", bg=bg).pack(side=tk.LEFT)
-            self._tool(scr.head, "⤢", self._video_pop_out, tip="The video in a window of its own").pack(side=tk.RIGHT)
-            more = self._tool(scr.head, "⋯", lambda: None, tip="Add or link videos, pictures, subtitles, the reference")
-            more.configure(command=lambda b=more: self._video_menu_popup(b))
+            self.app._heading(scr.head, "Video", bg=bg).pack(side=tk.LEFT)
+            self.app._tool(scr.head, "⤢", self.pop_out, tip="The video in a window of its own").pack(side=tk.RIGHT)
+            more = self.app._tool(scr.head, "⋯", lambda: None, tip="Add or link videos, pictures, subtitles, the reference")
+            more.configure(command=lambda b=more: self._menu_popup(b))
             more.pack(side=tk.RIGHT, padx=(0, 6))
-            lb = self._tool(scr.head, f"{dict(LAYOUTS)[lay]} ▾", lambda: None, tip="One big · Side by side · Grid")
+            lb = self.app._tool(scr.head, f"{dict(LAYOUTS)[lay]} ▾", lambda: None, tip="One big · Side by side · Grid")
             lb.configure(command=lambda b=lb: self._layout_menu_popup(b))
             lb.pack(side=tk.RIGHT, padx=(0, 6))
             scr.layout_btn = lb
@@ -155,8 +156,8 @@ class VideoStageMixin:
 
     def _cc_button(self, parent):
         b = ttk.Button(parent, text="CC", style=rounded.style_for(parent, "SegOn" if self._subtitles_on() else "Tool"),
-                       command=lambda: self._set_subtitles(not self._subtitles_on()), takefocus=0)
-        self._tip(b, "Subtitles from the transcript on the big video")
+                       command=lambda: self.set_subtitles(not self._subtitles_on()), takefocus=0)
+        self.app._tip(b, "Subtitles from the transcript on the big video")
         return b
 
     def _stage_transport(self, scr: SimpleNamespace):
@@ -166,24 +167,24 @@ class VideoStageMixin:
         bar = scr.transport
         scr.progress = tk.Canvas(bar, height=8, bg=T["bg_panel"], highlightthickness=0, bd=0, cursor="hand2")
         scr.progress.pack(fill=tk.X, padx=16, pady=(8, 4))
-        scr.progress.bind("<Button-1>", lambda e, scr=scr: self._stage_seek_click(scr, e.x))
+        scr.progress.bind("<Button-1>", lambda e, scr=scr: self.stage_seek_click(scr, e.x))
         row = tk.Frame(bar, bg=T["bg_panel"])
         row.pack(fill=tk.X, padx=12, pady=(0, 8))
-        step = self._skip_step()
-        self._tool(row, f"⟲ {step} s", lambda: self._skip(-1)).pack(side=tk.LEFT)
-        scr.play_btn = self._tool(row, "▶", self._toggle_play)
+        step = self.app._skip_step()
+        self.app._tool(row, f"⟲ {step} s", lambda: self.app._skip(-1)).pack(side=tk.LEFT)
+        scr.play_btn = self.app._tool(row, "▶", self.app._toggle_play)
         scr.play_btn.pack(side=tk.LEFT, padx=4)
-        self._tool(row, f"{step} s ⟳", lambda: self._skip(+1)).pack(side=tk.LEFT)
-        scr.time_lbl = self._label(row, "", font="mono_small", fg=T["fg_secondary"], bg=T["bg_panel"])
+        self.app._tool(row, f"{step} s ⟳", lambda: self.app._skip(+1)).pack(side=tk.LEFT)
+        scr.time_lbl = self.app._label(row, "", font="mono_small", fg=T["fg_secondary"], bg=T["bg_panel"])
         scr.time_lbl.pack(side=tk.LEFT, padx=(10, 0))
-        scr.where_lbl = self._label(row, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
+        scr.where_lbl = self.app._label(row, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
         scr.where_lbl.pack(side=tk.LEFT, padx=(8, 0))
-        speed = self._tool(row, f"{self._fmt_speed(self._speed())} ▾", lambda: None)
+        speed = self.app._tool(row, f"{self.app._fmt_speed(self.app._speed())} ▾", lambda: None)
         speed.configure(command=lambda b=speed: self._speed_menu_popup(b))
         speed.pack(side=tk.RIGHT)
         scr.speed_btn = speed
-        snd = self._tool(row, "Sound ▾", lambda: None, tip="Where the sound comes from")
-        snd.configure(command=lambda: self._sound_menu_popup())
+        snd = self.app._tool(row, "Sound ▾", lambda: None, tip="Where the sound comes from")
+        snd.configure(command=lambda: self.sound_menu_popup())
         snd.pack(side=tk.RIGHT, padx=(0, 6))
         scr.sound_btn = snd
         scr.cc_btn = self._cc_button(row)
@@ -192,62 +193,62 @@ class VideoStageMixin:
         scr.transport_state = None
 
     # ================================================================== layout
-    def _video_layout(self) -> str:
-        v = self.settings.get("video_layout") or "big"
+    def layout(self) -> str:
+        v = self.app.settings.get("video_layout") or "big"
         return v if v in dict(LAYOUTS) else "big"
 
-    def _set_video_layout(self, key: str):
+    def set_video_layout(self, key: str):
         if key not in dict(LAYOUTS):
             return None
-        self.settings["video_layout"] = key
-        for scr in self.__dict__.get("_video_screens", {}).values():
+        self.app.settings["video_layout"] = key
+        for scr in self.__dict__.get("screens", {}).values():
             if getattr(scr, "head", None) is not None:
                 self._stage_header(scr)
-        self._stage_update(force=True)
+        self.stage_update(force=True)
         return key
 
     def _layout_menu_popup(self, btn=None):
-        cur = self._video_layout()
-        menu = self._make_menu([(("● " if k == cur else "    ") + label, lambda k=k: self._set_video_layout(k)) for k, label in LAYOUTS])
+        cur = self.layout()
+        menu = self.app._make_menu([(("● " if k == cur else "    ") + label, lambda k=k: self.set_video_layout(k)) for k, label in LAYOUTS])
         if btn is not None:
             menu.popup_below(btn)
         return menu
 
-    def _video_beside(self) -> Optional[str]:
+    def _beside(self) -> Optional[str]:
         """The video shown big beside the big one (Side by side), as chosen for this transcript."""
-        doc = self.active_doc
-        return (self.settings.get("video_beside") or {}).get(str(doc.path)) if doc is not None else None
+        doc = self.app.active_doc
+        return (self.app.settings.get("video_beside") or {}).get(str(doc.path)) if doc is not None else None
 
-    def _video_beside_now(self) -> Optional[str]:
+    def beside_now(self) -> Optional[str]:
         """The video beside the big one now (Side by side), if any."""
-        if self._video_layout() != "side":
+        if self.layout() != "side":
             return None
-        others = [k for k in self._stage_sources() if k != self._stage_big()]
-        b = self._video_beside()
+        others = [k for k in self._stage_sources() if k != self.stage_big()]
+        b = self._beside()
         return (b if b in others else others[0]) if others else None
 
-    def _show_beside(self, key: str):
+    def show_beside(self, key: str):
         """Side by side with this video beside the big one."""
-        doc = self.active_doc
+        doc = self.app.active_doc
         if doc is None:
             return None
-        if key == self._stage_big():  # (the big one asked to go beside itself: the first other one goes big)
+        if key == self.stage_big():  # (the big one asked to go beside itself: the first other one goes big)
             others = [k for k in self._stage_sources() if k != key]
             if not others:
                 return None
-            self._select_video(others[0] or None)
-        allb = dict(self.settings.get("video_beside") or {})
+            self.select_video(others[0] or None)
+        allb = dict(self.app.settings.get("video_beside") or {})
         allb[str(doc.path)] = key
-        self.settings["video_beside"] = allb
-        return self._set_video_layout("side")
+        self.app.settings["video_beside"] = allb
+        return self.set_video_layout("side")
 
-    def _stage_big(self) -> str:
+    def stage_big(self) -> str:
         """The key of the video shown big: "" the transcript's own, else an id of doc.videos()."""
-        v = self._selected_video()
+        v = self.selected_video()
         return v["id"] if v is not None else ""
 
     def _stage_sources(self) -> List[str]:
-        doc = self.active_doc
+        doc = self.app.active_doc
         if doc is None:
             return []
         keys = [""] if doc.find_video() is not None else []
@@ -255,18 +256,18 @@ class VideoStageMixin:
 
     def _source_label(self, key: str) -> str:
         if not key:
-            return self._main_video_label()
-        v = next((x for x in self.active_doc.videos() if x["id"] == key), None) if self.active_doc else None
+            return self.main_video_label()
+        v = next((x for x in self.app.active_doc.videos() if x["id"] == key), None) if self.app.active_doc else None
         return v["label"] if v else "?"
 
     def _tile_source(self, key: str) -> Tuple[Optional[Path], Optional[List], str]:
         """(file, pieces — None: on the transcript's timeline, []: not lined up —, why there is no picture)."""
-        doc = self.active_doc
+        doc = self.app.active_doc
         if doc is None:
             return None, None, "no transcript"
         if not key:
-            media = self._video_media()
-            return (media if media is not None and media.exists() else None), self._video_pieces(), "moved or deleted"
+            media = self.media()
+            return (media if media is not None and media.exists() else None), self.pieces(), "moved or deleted"
         v = next((x for x in doc.videos() if x["id"] == key), None)
         if v is None:
             return None, None, "removed"
@@ -276,7 +277,7 @@ class VideoStageMixin:
         return f, list(v.get("pieces") or []), "not lined up yet"
 
     def _stage_sig(self, scr) -> Tuple:
-        doc = self.active_doc
+        doc = self.app.active_doc
         if doc is None:
             return (None,)
         vids = tuple((v["id"], v["label"], bool(v.get("pieces"))) for v in doc.videos())
@@ -285,18 +286,18 @@ class VideoStageMixin:
             width = int(scr.frame.winfo_width()) // 40
         except tk.TclError:  # noqa: BLE001
             pass
-        return (id(doc), vids, bool(doc.find_video()), self._stage_big(), self._video_layout(), self._sound_choice(),
-                self._main_video_label(), repr(self._reference()), width, getattr(scr, "strip_beside", False),
-                self._video_beside(), self._video_layout() == "side" and self._side_stacked(scr),
+        return (id(doc), vids, bool(doc.find_video()), self.stage_big(), self.layout(), self.sound_choice(),
+                self.main_video_label(), repr(self.reference()), width, getattr(scr, "strip_beside", False),
+                self._beside(), self.layout() == "side" and self._side_stacked(scr),
                 (int(scr.frame.winfo_height()) // 40) if getattr(scr, "strip_beside", False) else 0,
                 getattr(scr, "strip_compact", False))
 
-    def _update_source_bars(self, force: bool = False):
+    def update_source_bars(self, force: bool = False):
         """(the old name, called wherever the videos or the one shown may have changed)"""
-        self._stage_update(force)
+        self.stage_update(force)
 
-    def _stage_update(self, force: bool = False):
-        for scr in list(self.__dict__.get("_video_screens", {}).values()):
+    def stage_update(self, force: bool = False):
+        for scr in list(self.__dict__.get("screens", {}).values()):
             if getattr(scr, "stage", None) is None:
                 continue
             sig = self._stage_sig(scr)
@@ -317,8 +318,8 @@ class VideoStageMixin:
         if scr.ref is not None:  # (a child of the screen, placed in the strip: not among the strip's children)
             scr.ref.frame.destroy()
         scr.ref = None
-        lay = self._video_layout()
-        big = self._stage_big()
+        lay = self.layout()
+        big = self.stage_big()
         others = [k for k in self._stage_sources() if k != big]
         for gone in [k for k in scr.decoders if k not in others]:
             scr.decoders.pop(gone).stop()
@@ -329,7 +330,7 @@ class VideoStageMixin:
         cols = 1
         stacked = False
         if lay == "side" and others:
-            beside = self._video_beside()
+            beside = self._beside()
             in_stage, cols = [beside if beside in others else others[0]], 2
             stacked = self._side_stacked(scr)
             if stacked:
@@ -351,9 +352,9 @@ class VideoStageMixin:
                          pady=(0, 4) if n // cols < rows - 1 else 0)
         rest = [k for k in others if k not in in_stage]
         # the strip: the other videos small, then the reference
-        doc = self.active_doc
+        doc = self.app.active_doc
         if doc is None:
-            self._stage_fit(scr)
+            self.stage_fit(scr)
             return
         beside = getattr(scr, "strip_beside", False)
         tw = STRIP_TILE_W.get(scr.name, 148)
@@ -366,19 +367,19 @@ class VideoStageMixin:
         if getattr(scr, "strip_compact", False) and not scr.window:
             self._strip_compact(scr, rest, width)
             self._stage_overlay(scr)
-            self._stage_fit(scr)
+            self.stage_fit(scr)
             return
         per_row = max(1, width // (tw + 10)) if not scr.window else 99
         per_col = 0
         if beside:  # one column beside the big picture, its videos as small as it takes to fit the height
-            ref_h = 34 if not self._reference() else None
+            ref_h = 34 if not self.reference() else None
             usable = height - 24 - (ref_h or 0)
             k = len(rest) + (0 if ref_h else 1)
             tw = int(min(148, max(72, (usable / max(1, k) - 52) * 16 / 9)))
             tw = min(tw, max(72, int(width * 0.4) - 20))
             per_col = len(items) if k * (tw * 9 // 16 + 52) <= usable or tw > 72 else (len(items) + 1) // 2
         if rest:
-            self._label(scr.strip, "Also filmed — click to show big", font="small", fg=T["fg_secondary"],
+            self.app._label(scr.strip, "Also filmed — click to show big", font="small", fg=T["fg_secondary"],
                         bg=T["bg_panel"], anchor="w", wraplength=tw if beside else 0, justify=tk.LEFT).grid(
                 row=0, column=0, columnspan=99, sticky="w", pady=(0, 4))
         for n, (kind, key) in enumerate(items):
@@ -387,21 +388,21 @@ class VideoStageMixin:
                 t = self._make_tile(scr, key, cell=False, width=tw)
                 t.frame.grid(in_=scr.strip, row=r, column=c, sticky="nw", padx=(0, 10), pady=(0, 6))
             else:
-                ref = self._make_ref_tile(scr, width=tw)
+                ref = self.make_ref_tile(scr, width=tw)
                 ref.frame.grid(in_=scr.strip, row=r, column=c, sticky="nw", padx=(0, 10), pady=(0, 6))
         self._stage_overlay(scr)
-        self._stage_fit(scr)
+        self.stage_fit(scr)
         try:  # (once Tk has measured the new small videos)
-            self.after_idle(lambda: self._stage_fit(scr))
+            self.app.after_idle(lambda: self.stage_fit(scr))
         except tk.TclError:  # noqa: BLE001
             pass
-        if scr is self._video_screen():
-            pos = self._current_pos()
-            if self.__dict__.get("playing"):
-                self._tiles_start(pos)
+        if scr is self.screen():
+            pos = self.app._current_pos()
+            if self.app.__dict__.get("playing"):
+                self.tiles_start(pos)
             else:
-                self._tiles_still(pos)
-            self._reference_refresh(scr, force=True)
+                self.tiles_still(pos)
+            self.reference_refresh(scr, force=True)
 
     def _strip_mode(self, scr: SimpleNamespace, w: int, frame_h: int) -> str:
         """Where the small videos go beside the transcript: "below" the big picture when a row of them fits under
@@ -409,14 +410,14 @@ class VideoStageMixin:
         a row under it — when neither fits (a small column: the big picture keeps the room)."""
         head = int(scr.head.winfo_reqheight())
         tw = STRIP_TILE_W.get(scr.name, 148)
-        others = len([k for k in self._stage_sources() if k != self._stage_big()])
+        others = len([k for k in self._stage_sources() if k != self.stage_big()])
         per_row = max(1, w // (tw + 10))
         rows = -(-(others + 1) // per_row)  # (the reference, or its button, too)
         strip = 24 + rows * (tw * 9 // 16 + 52)
         if frame_h - head - 30 - strip >= 0.6 * (w * 9 // 16):  # (the big picture a little smaller, if need be)
             return "below"
-        n = others + (1 if self._reference() else 0)
-        usable = frame_h - head - 40 - 24 - (0 if self._reference() else 34)
+        n = others + (1 if self.reference() else 0)
+        usable = frame_h - head - 40 - 24 - (0 if self.reference() else 34)
         if w > 360 and usable >= max(1, n) * (72 * 9 // 16 + 52) and w * 0.4 >= 72 + 30:
             return "beside"
         return "compact"
@@ -452,24 +453,24 @@ class VideoStageMixin:
         an orange one isn't synced yet: click to sync it), and the reference's."""
         T = THEME
         per_row = max(1, width // 120)
-        self._label(scr.strip, "Also filmed:", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(
+        self.app._label(scr.strip, "Also filmed:", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(
             row=0, column=0, sticky="w", padx=(0, 6))
         n = 1
         for key in rest:
             media, pieces, _why = self._tile_source(key)
             unsynced = bool(key) and media is not None and pieces == []
-            b = self._mini(scr.strip, self._fit(self._source_label(key), 112), lambda: None,
+            b = self._mini(scr.strip, self.fit(self._source_label(key), 112), lambda: None,
                            tip=("Not synced yet: click to sync it" if unsynced else "Click to show it big; "
                                 "the column is too small for its picture (widen it, or ⤢)"))
             if unsynced:
                 b.configure(bg=T["warn"], fg="#111111")
-                b.cmd = lambda k=key, w=b: self._sync_menu_popup(k, w)
+                b.cmd = lambda k=key, w=b: self.sync_menu_popup(k, w)
             else:
                 b.cmd = lambda k=key: self._tile_clicked(k, False)
             b.bind("<Button-1>", lambda e, w=b: w.cmd())
             b.grid(row=n // per_row, column=n % per_row, sticky="w", padx=(0, 4), pady=(0, 4))
             n += 1
-        ref = self._reference()
+        ref = self.reference()
         r = self._mini(scr.strip, "Reference ▾" if ref else "+ Reference picture", lambda: None,
                        tip="The reference picture" if ref else "A picture to keep in view")
         r.cmd = lambda w=r: self._reference_menu_popup(w)
@@ -477,7 +478,7 @@ class VideoStageMixin:
         r.grid(row=n // per_row, column=n % per_row, sticky="w", pady=(0, 4))
         scr.compact_items = n
 
-    def _stage_fit(self, scr: SimpleNamespace):
+    def stage_fit(self, scr: SimpleNamespace):
         """Beside the transcript the stage is as tall as the layout needs for the column's width (the small videos and
         the reference under it); in its own window it takes the room there is. A column too short for the small videos
         under the big one has them beside it."""
@@ -497,14 +498,14 @@ class VideoStageMixin:
                 scr.strip_compact = mode == "compact"
                 self._stage_pack(scr, mode == "beside", force=True)
                 scr.stage_sig = None
-                self.after_idle(lambda: self._stage_update())
+                self.app.after_idle(lambda: self.stage_update())
                 return
         if scr.strip_beside:  # (laid out again if the column's height changed: the small videos fit its height)
             if scr.stage_sig is not None and scr.stage_sig != self._stage_sig(scr):
-                self.after_idle(lambda: self._stage_update())
+                self.app.after_idle(lambda: self.stage_update())
             return
-        lay = self._video_layout()
-        n = 1 + len([k for k in self._stage_sources() if k != self._stage_big()])
+        lay = self.layout()
+        n = 1 + len([k for k in self._stage_sources() if k != self.stage_big()])
         if lay == "side" and n > 1 and self._side_stacked(scr):
             h = 2 * (w * 9 // 16) + 30
         elif lay == "side" and n > 1:
@@ -530,16 +531,16 @@ class VideoStageMixin:
     def _mini(self, parent, text: str, cmd, on: bool = False, tip: str = ""):
         """A small button under a small video (they must fit in its width)."""
         T = THEME
-        b = tk.Label(parent, text=text, font=self.f["small"], bg=T["accent"] if on else T["bg_soft"], fg="#ffffff",
+        b = tk.Label(parent, text=text, font=self.app.f["small"], bg=T["accent"] if on else T["bg_soft"], fg="#ffffff",
                      padx=5, pady=1, cursor="hand2")
         b.bind("<Button-1>", lambda e: cmd())
         b.cmd = cmd
         if tip:
-            self._tip(b, tip)
+            self.app._tip(b, tip)
         return b
 
     @staticmethod
-    def _fit(text: str, px: int, char_px: int = 7) -> str:
+    def fit(text: str, px: int, char_px: int = 7) -> str:
         n = max(4, px // char_px)
         return text if len(text) <= n else text[: n - 1] + "…"
 
@@ -558,18 +559,18 @@ class VideoStageMixin:
         else:
             box.pack(anchor="w")
             rows.pack(anchor="w", pady=(3, 0))
-        img = tk.Label(box, bg=STAGE_BG, fg=T["fg_dim"], font=self.f["small"], text="…", bd=0, cursor="hand2",
+        img = tk.Label(box, bg=STAGE_BG, fg=T["fg_dim"], font=self.app.f["small"], text="…", bd=0, cursor="hand2",
                        wraplength=max(100, width - 10))
         img.pack(fill=tk.BOTH, expand=True)
         img.bind("<Button-1>", lambda e, k=key, c=cell: self._tile_clicked(k, c))
         full = self._source_label(key)
         room = width if not cell else 600
-        name = tk.Label(rows, text=self._fit(full, room), font=self.f["small"], bg=bg, fg=T["fg_primary"], cursor="hand2",
+        name = tk.Label(rows, text=self.fit(full, room), font=self.app.f["small"], bg=bg, fg=T["fg_primary"], cursor="hand2",
                         anchor="w")
         name.pack(anchor="w")
         name.bind("<Button-1>", lambda e, k=key, c=cell: self._tile_clicked(k, c))
         if full != name.cget("text"):
-            self._tip(name, full)
+            self.app._tip(name, full)
         row = tk.Frame(rows, bg=bg)
         row.pack(anchor="w", pady=(2, 0))
         tile = SimpleNamespace(key=key, frame=frame, box=box, img=img, name=name, row=row, cell=cell, image=None, size=None)
@@ -580,22 +581,22 @@ class VideoStageMixin:
         elif pieces == []:
             status = ""  # (the orange “Not synced ▾” says it, and syncs it)
         elif key:
-            ep = self._episode_of_video(key)
+            ep = self.app._episode_of_video(key)
             status = f"{ep['type']} {ep.get('label') or ''}".strip() if ep is not None else "● synced"
             color = T["fg_secondary"] if ep is not None else T["ok"]
         buttons = 2 + (2 if key and pieces else 0)
-        tile.status = tk.Label(row, text=self._fit(status, max(48, room - 21 * buttons - 6), 6), font=self.f["small"], bg=bg,
+        tile.status = tk.Label(row, text=self.fit(status, max(48, room - 21 * buttons - 6), 6), font=self.app.f["small"], bg=bg,
                                fg=color)
         if status:
             tile.status.pack(side=tk.LEFT, padx=(0, 4))
-        on = self._sound_is(key)
-        tile.snd = self._mini(row, "♪", lambda k=key: self._toggle_sound_of(k), on=on,
+        on = self.sound_is(key)
+        tile.snd = self._mini(row, "♪", lambda k=key: self.toggle_sound_of(k), on=on,
                               tip="Play its sound" if not on else "Its sound plays (click: the transcript's audio)")
         if key and media is not None and pieces == []:  # not synced: sync it (by its sound, or by hand)
             sync = self._mini(row, "Not synced ▾" if width >= 120 or cell else "Sync ▾", lambda: None,
                               tip="Not synced yet: line it up with the transcript — by its sound, or by hand")
             sync.configure(bg=T["warn"], fg="#111111")
-            sync.cmd = lambda k=key, b=sync: self._sync_menu_popup(k, b)
+            sync.cmd = lambda k=key, b=sync: self.sync_menu_popup(k, b)
             sync.bind("<Button-1>", lambda e, b=sync: b.cmd())
             sync.pack(side=tk.LEFT, padx=(0, 2))
             tile.sync = sync
@@ -604,7 +605,7 @@ class VideoStageMixin:
             self._mini(row, "‹", lambda k=key: self._nudge_key(k, -1), tip="Its picture 0.1 s earlier").pack(side=tk.LEFT, padx=(0, 2))
             self._mini(row, "›", lambda k=key: self._nudge_key(k, +1), tip="Its picture 0.1 s later").pack(side=tk.LEFT, padx=(0, 2))
         more = self._mini(row, "⋯", lambda: None, tip="Its menu: show it big or beside, its sound, sync, rename, remove")
-        more.cmd = lambda k=key, b=more: self._video_source_menu(vid=k, at=b)
+        more.cmd = lambda k=key, b=more: self._source_menu(vid=k, at=b)
         more.bind("<Button-1>", lambda e, b=more: b.cmd())
         more.pack(side=tk.LEFT)
         if key not in scr.decoders:
@@ -612,7 +613,7 @@ class VideoStageMixin:
         else:
             scr.decoders[key].fps = CELL_FPS if cell else TILE_FPS
         if cell:
-            box.bind("<Configure>", lambda e, t=tile: self._tile_resized(t), add="+")
+            box.bind("<Configure>", lambda e, t=tile: self.tile_resized(t), add="+")
         tile.dec = scr.decoders[key]
         last = scr.frames.get(key)
         if last is not None:
@@ -623,16 +624,16 @@ class VideoStageMixin:
 
     def _tile_clicked(self, key: str, cell: bool):
         """A small video clicked: show it big — in Side by side, in the second big place (beside the big one)."""
-        if self._video_layout() == "side" and not cell:
-            return self._show_beside(key)
-        return self._select_video(key or None)
+        if self.layout() == "side" and not cell:
+            return self.show_beside(key)
+        return self.select_video(key or None)
 
-    def _tile_resized(self, tile: SimpleNamespace):
+    def tile_resized(self, tile: SimpleNamespace):
         """A video beside the big one or in the grid got a new size: its pictures again at that size, once it settles."""
         job = getattr(tile, "resize_job", None)
         if job is not None:
             try:
-                self.after_cancel(job)
+                self.app.after_cancel(job)
             except tk.TclError:  # noqa: BLE001
                 pass
 
@@ -646,25 +647,25 @@ class VideoStageMixin:
             size = self._tile_size(tile)
             if tile.size is not None and abs(size[0] - tile.size[0]) < 8 and abs(size[1] - tile.size[1]) < 8:
                 return
-            pos = self._current_pos()
+            pos = self.app._current_pos()
             media, vpos, change_at = self._tile_map(tile, pos)
             if media is None:
                 return
             tile.size = size
-            if self.__dict__.get("playing"):
+            if self.app.__dict__.get("playing"):
                 tile.dec.start(media, vpos, pos, size, (change_at - pos) if change_at is not None else None)
                 tile.dec.seg_end = change_at
             else:
                 tile.dec.still(media, vpos, pos, size)
         tile.resize_settle = settle
-        tile.resize_job = self.after(250, settle)
+        tile.resize_job = self.app.after(250, settle)
 
-    def _sync_menu_popup(self, key: str, at=None):
-        v = next((x for x in self.active_doc.videos() if x["id"] == key), None) if self.active_doc else None
+    def sync_menu_popup(self, key: str, at=None):
+        v = next((x for x in self.app.active_doc.videos() if x["id"] == key), None) if self.app.active_doc else None
         if v is None:
             return None
-        menu = self._make_menu([(f"By its sound (if it recorded the room)", lambda: self._resync_video(key)),
-                                (f"By hand… (pick the same moment in both)", lambda: self._sync_by_hand_dialog(key))])
+        menu = self.app._make_menu([(f"By its sound (if it recorded the room)", lambda: self.resync_video(key)),
+                                (f"By hand… (pick the same moment in both)", lambda: self.sync_by_hand_dialog(key))])
         if at is not None:
             menu.popup_below(at)
         return menu
@@ -683,7 +684,7 @@ class VideoStageMixin:
         return max(96, w) // 2 * 2, max(54, h) // 2 * 2
 
     def _live_tiles(self) -> List[SimpleNamespace]:
-        scr = self._video_screen()
+        scr = self.screen()
         return list(scr.tiles.values()) if scr is not None and getattr(scr, "tiles", None) else []
 
     def _tile_text(self, tile, text: str):
@@ -702,7 +703,7 @@ class VideoStageMixin:
             return None, "no picture for this moment", None
         return media, vpos, change_at
 
-    def _tiles_start(self, pos: float):
+    def tiles_start(self, pos: float):
         for tile in self._live_tiles():
             media, vpos, change_at = self._tile_map(tile, pos)
             if media is None:
@@ -713,12 +714,12 @@ class VideoStageMixin:
             tile.dec.start(media, vpos, pos, tile.size, (change_at - pos) if change_at is not None else None)
             tile.dec.seg_end = change_at
 
-    def _tiles_stop(self):
-        for scr in self.__dict__.get("_video_screens", {}).values():
+    def tiles_stop(self):
+        for scr in self.__dict__.get("screens", {}).values():
             for dec in (getattr(scr, "decoders", None) or {}).values():
                 dec.stop()
 
-    def _tiles_still(self, pos: float):
+    def tiles_still(self, pos: float):
         for tile in self._live_tiles():
             media, vpos, _change = self._tile_map(tile, pos)
             if media is None:
@@ -729,7 +730,7 @@ class VideoStageMixin:
             tile.dec.still(media, vpos, pos, tile.size)
 
     def _tiles_pump(self, now: float, playing: bool):
-        scr = self._video_screen()
+        scr = self.screen()
         if scr is None or not getattr(scr, "tiles", None):
             return
         for tile in list(scr.tiles.values()):
@@ -761,18 +762,18 @@ class VideoStageMixin:
     def _stage_overlay(self, scr: SimpleNamespace):
         """The chips on the big picture: its name (▾ its menu), ♪ (its sound; the accent when it plays), ‹ › for a
         video from another device."""
-        big = self._stage_big()
-        scr.caption.configure(text=f"{self._source_label(big)} ▾" if self.active_doc is not None else "")
-        on = self._sound_is(big)
+        big = self.stage_big()
+        scr.caption.configure(text=f"{self._source_label(big)} ▾" if self.app.active_doc is not None else "")
+        on = self.sound_is(big)
         scr.snd_chip.configure(text="♪ Sound" if on else "♪", bg=THEME["accent"] if on else CHIP_BG)
-        v = self._selected_video()
+        v = self.selected_video()
         for ch in scr.nudge_chips:
             if v is not None and v.get("pieces"):
                 ch.pack(side=tk.LEFT, padx=(4, 0))
             else:
                 ch.pack_forget()
 
-    def _stage_overlay_visible(self, scr: SimpleNamespace):
+    def stage_overlay_visible(self, scr: SimpleNamespace):
         has = bool(str(scr.label.cget("image") or ""))
         if has and not scr.chips_shown:
             scr.chips.place(in_=scr.label, x=8, y=8)
@@ -782,55 +783,55 @@ class VideoStageMixin:
             scr.chips.place_forget()
             scr.chips_shown = False
 
-    def _sound_is(self, key: str) -> bool:
-        choice = self._sound_choice()
-        return choice == key or (choice == "shown" and key == self._stage_big())
+    def sound_is(self, key: str) -> bool:
+        choice = self.sound_choice()
+        return choice == key or (choice == "shown" and key == self.stage_big())
 
-    def _toggle_sound_of(self, key: str):
+    def toggle_sound_of(self, key: str):
         """♪ on a video: its sound (again: back to the transcript's audio)."""
         if not key:
-            return self._set_sound_choice("")
-        self._set_sound_choice("" if self._sound_is(key) else key)
+            return self.set_sound_choice("")
+        self.set_sound_choice("" if self.sound_is(key) else key)
 
     def _nudge_key(self, key: str, direction: int):
-        if self._stage_big() != key:
-            self._select_video(key)
-        self._nudge_video(direction * NUDGE_S)
+        if self.stage_big() != key:
+            self.select_video(key)
+        self.nudge_video(direction * NUDGE_S)
 
-    def _nudge_big(self, direction: int):
-        if self._selected_video() is not None:
-            self._nudge_video(direction * NUDGE_S)
+    def nudge_big(self, direction: int):
+        if self.selected_video() is not None:
+            self.nudge_video(direction * NUDGE_S)
 
     # ================================================================== subtitles
     def _subtitles_on(self) -> bool:
-        var = self.__dict__.get("var_subtitles")
-        return bool(var.get()) if var is not None else bool(self.settings.get("video_subtitles"))
+        var = self.app.__dict__.get("var_subtitles")
+        return bool(var.get()) if var is not None else bool(self.app.settings.get("video_subtitles"))
 
-    def _set_subtitles(self, on: bool):
-        self.settings["video_subtitles"] = bool(on)
-        var = self.__dict__.get("var_subtitles")
+    def set_subtitles(self, on: bool):
+        self.app.settings["video_subtitles"] = bool(on)
+        var = self.app.__dict__.get("var_subtitles")
         if var is not None and bool(var.get()) != bool(on):
             var.set(bool(on))
-        for scr in self.__dict__.get("_video_screens", {}).values():
+        for scr in self.__dict__.get("screens", {}).values():
             btn = getattr(scr, "cc_btn", None)
             if btn is not None:
                 btn.configure(style=rounded.style_for(btn.master, "SegOn" if on else "Tool"))
             if getattr(scr, "sub", None) is not None:
                 scr.sub_key = None
-        self._subtitles_update(self._current_pos(), force=True)
+        self.subtitles_update(self.app._current_pos(), force=True)
         return bool(on)
 
-    def _subtitles_update(self, pos: float, force: bool = False):
+    def subtitles_update(self, pos: float, force: bool = False):
         """The words said now on the big picture (looked up at most 12 times a second; labels changed only when the
         words do)."""
-        scr = self._video_screen()
+        scr = self.screen()
         if scr is None or getattr(scr, "sub", None) is None:
             return None
         now = time.monotonic()
         if not force and now - scr.sub_checked < 0.08:
             return None
         scr.sub_checked = now
-        doc = self.active_doc
+        doc = self.app.active_doc
         cap = caplib.caption_at(doc, pos) if doc is not None and self._subtitles_on() and str(scr.label.cget("image") or "") else None
         if cap is None:
             if scr.sub_shown:
@@ -890,68 +891,68 @@ class VideoStageMixin:
             scr.sub_shown = True
         return cap
 
-    def _subtitle_text(self, scr=None) -> str:
+    def subtitle_text(self, scr=None) -> str:
         """(what the subtitles say now, as text)"""
-        scr = scr or self._video_screen()
+        scr = scr or self.screen()
         return " / ".join("".join(t) for t in (scr.sub_texts or [])) if scr is not None and scr.sub_shown else ""
 
     # ================================================================== the reference picture
-    def _reference(self) -> Dict:
-        doc = self.active_doc
+    def reference(self) -> Dict:
+        doc = self.app.active_doc
         if doc is None:
             return {}
-        return dict((self.settings.get("video_reference") or {}).get(str(doc.path)) or {})
+        return dict((self.app.settings.get("video_reference") or {}).get(str(doc.path)) or {})
 
-    def _set_reference(self, ref: Dict):
-        doc = self.active_doc
+    def set_reference(self, ref: Dict):
+        doc = self.app.active_doc
         if doc is None:
             return None
-        allr = dict(self.settings.get("video_reference") or {})
+        allr = dict(self.app.settings.get("video_reference") or {})
         if ref:
             allr[str(doc.path)] = ref
         else:
             allr.pop(str(doc.path), None)
-        self.settings["video_reference"] = allr
-        self._stage_update(force=True)
+        self.app.settings["video_reference"] = allr
+        self.stage_update(force=True)
         return ref
 
     def _reference_choose_file(self):
-        path = self._ask_open_file("A reference picture", str(Path(self.active_doc.path).parent) if self.active_doc else str(Path.home()),
+        path = self.app._ask_open_file("A reference picture", str(Path(self.app.active_doc.path).parent) if self.app.active_doc else str(Path.home()),
                                    [("Pictures", " ".join(f"*{x}" for x in piclib.PHOTO_TYPES)), ("All files", "*")])
         if path:
-            return self._set_reference({"file": str(path)})
+            return self.set_reference({"file": str(path)})
         return None
 
-    def _reference_menu_items(self) -> List[Tuple]:
-        doc = self.active_doc
-        cur = self._reference()
+    def reference_menu_items(self) -> List[Tuple]:
+        doc = self.app.active_doc
+        cur = self.reference()
         mark = lambda on: "● " if on else "    "
-        items: List[Tuple] = [(mark(not cur) + "None", lambda: self._set_reference({})),
+        items: List[Tuple] = [(mark(not cur) + "None", lambda: self.set_reference({})),
                               (mark(bool(cur.get("follow"))) + "The latest picture before the playhead (it follows)",
-                               lambda: self._set_reference({"follow": True}))]
+                               lambda: self.set_reference({"follow": True}))]
         pics = piclib.placed(doc) if doc is not None else []
         if pics:
             items.append(("-",))
-            cb = self.code_mode.codebook()
+            cb = self.app.code_mode.codebook()
             for p in pics[:40]:
                 codes = [((cb.get(c["code"]) or {}).get("name") if cb else None) for c in piclib.codes_of(doc, p["id"])]
                 label = f"{p.get('title') or piclib.when(p)}" + (f" · {', '.join(x for x in codes if x)}" if any(codes) else "")
-                items.append((mark(cur.get("pid") == p["id"]) + label, lambda pid=p["id"]: self._set_reference({"pid": pid})))
+                items.append((mark(cur.get("pid") == p["id"]) + label, lambda pid=p["id"]: self.set_reference({"pid": pid})))
         items += [("-",), (mark(bool(cur.get("file"))) + "A photo from a folder…", self._reference_choose_file)]
         return items
 
     def _reference_menu_popup(self, btn=None):
-        menu = self._make_menu(self._reference_menu_items())
+        menu = self.app._make_menu(self.reference_menu_items())
         if btn is not None:
             menu.popup_below(btn)
         else:
             menu.popup_at_pointer()
         return menu
 
-    def _reference_now(self, pos: float) -> Tuple[Optional[str], Optional[Dict], Optional[Path]]:
+    def reference_now(self, pos: float) -> Tuple[Optional[str], Optional[Dict], Optional[Path]]:
         """What the reference shows now: ("pid", picture, None) · ("file", None, path) · (None, None, None)."""
-        doc = self.active_doc
-        ref = self._reference()
+        doc = self.app.active_doc
+        ref = self.reference()
         if doc is None or not ref:
             return None, None, None
         if ref.get("file"):
@@ -962,13 +963,13 @@ class VideoStageMixin:
         before = [p for p in piclib.placed(doc) if float(p["start"]) <= pos + 0.05]
         return ("pid", before[-1], None) if before else (None, None, None)
 
-    def _make_ref_tile(self, scr: SimpleNamespace, width: int = 148) -> SimpleNamespace:
+    def make_ref_tile(self, scr: SimpleNamespace, width: int = 148) -> SimpleNamespace:
         T = THEME
         bg = T["bg_panel"]
         frame = tk.Frame(scr.frame, bg=bg)
         ref = SimpleNamespace(frame=frame, width=width)
-        if not self._reference():
-            b = self._tool(frame, "+ Reference picture", lambda: self._reference_menu_popup(b),
+        if not self.reference():
+            b = self.app._tool(frame, "+ Reference picture", lambda: self._reference_menu_popup(b),
                            tip="A picture to keep in view: one on the timeline (a coded one), the latest before the "
                                "playhead, or a photo from a folder")
             b.pack(pady=(width * 9 // 32 - 12, 0))
@@ -979,17 +980,17 @@ class VideoStageMixin:
         box = tk.Frame(frame, bg="#1e222c", width=width, height=width * 9 // 16)
         box.pack_propagate(False)
         box.pack()
-        img = tk.Label(box, bg="#1e222c", fg=T["fg_dim"], font=self.f["small"], text="…", cursor="hand2",
+        img = tk.Label(box, bg="#1e222c", fg=T["fg_dim"], font=self.app.f["small"], text="…", cursor="hand2",
                        wraplength=max(100, width - 10))
         img.pack(fill=tk.BOTH, expand=True)
-        img.bind("<Button-1>", lambda e: self._reference_open())
-        tag = tk.Label(box, text="Reference", font=self.f["small"], bg=CHIP_BG, fg="#ffffff", padx=6, pady=1)
+        img.bind("<Button-1>", lambda e: self.reference_open())
+        tag = tk.Label(box, text="Reference", font=self.app.f["small"], bg=CHIP_BG, fg="#ffffff", padx=6, pady=1)
         tag.place(x=5, y=5)
         row = tk.Frame(frame, bg=bg)
         row.pack(fill=tk.X, pady=(3, 0))
-        name = tk.Label(row, text="", font=self.f["small"], bg=bg, fg=T["fg_primary"], anchor="w")
+        name = tk.Label(row, text="", font=self.app.f["small"], bg=bg, fg=T["fg_primary"], anchor="w")
         name.pack(side=tk.LEFT)
-        ch = self._tool(row, "▾", lambda: None, tip="Another reference picture")
+        ch = self.app._tool(row, "▾", lambda: None, tip="Another reference picture")
         ch.configure(command=lambda b=ch: self._reference_menu_popup(b))
         ch.pack(side=tk.RIGHT)
         ref.box, ref.img, ref.name = box, img, name
@@ -997,37 +998,37 @@ class VideoStageMixin:
         scr.ref_key = None
         return ref
 
-    def _reference_refresh(self, scr: Optional[SimpleNamespace] = None, force: bool = False):
+    def reference_refresh(self, scr: Optional[SimpleNamespace] = None, force: bool = False):
         """Show the reference picture (loaded on a thread, at the tile's size)."""
-        scr = scr or self._video_screen()
+        scr = scr or self.screen()
         if scr is None or scr.ref is None or getattr(scr.ref, "img", None) is None:
             return None
-        pos = self._current_pos()
-        kind, p, path = self._reference_now(pos)
+        pos = self.app._current_pos()
+        kind, p, path = self.reference_now(pos)
         key = (kind, p["id"] if p else None, str(path) if path else None, scr.ref.width)
         if key == scr.ref_key and not force:
             return key
         scr.ref_key = key
-        doc = self.active_doc
+        doc = self.app.active_doc
         if kind is None:
-            scr.ref.img.configure(image="", text="No picture before this moment yet" if self._reference().get("follow")
+            scr.ref.img.configure(image="", text="No picture before this moment yet" if self.reference().get("follow")
                                   else "The picture was removed")
             scr.ref.name.configure(text="")
             scr.ref_img = None
             return key
         if kind == "pid":
-            cb = self.code_mode.codebook()
+            cb = self.app.code_mode.codebook()
             codes = [((cb.get(c["code"]) or {}).get("name") if cb else None) for c in piclib.codes_of(doc, p["id"])]
-            scr.ref.name.configure(text=self._fit((p.get("title") or piclib.when(p)) + (f" · {codes[0]}" if codes and codes[0] else ""),
+            scr.ref.name.configure(text=self.fit((p.get("title") or piclib.when(p)) + (f" · {codes[0]}" if codes and codes[0] else ""),
                                                   scr.ref.width - 30))
         else:
-            scr.ref.name.configure(text=self._fit(path.name if path else "", scr.ref.width - 30))
+            scr.ref.name.configure(text=self.fit(path.name if path else "", scr.ref.width - 30))
         w = scr.ref.width
         h = w * 9 // 16
         def load():
             return piclib.image_bytes(doc, p, w, h, fmt="ppm") if kind == "pid" else piclib._photo_bytes(path, w, h, "ppm")
 
-        self._background(load, lambda data: self._reference_show(scr, key, data),
+        self.app._background(load, lambda data: self._reference_show(scr, key, data),
                          lambda exc: self._reference_show(scr, key, None), "The reference picture")
         return key
 
@@ -1046,90 +1047,90 @@ class VideoStageMixin:
         scr.ref.img.configure(image=img, text="")
 
     def _reference_pump(self):
-        scr = self._video_screen()
-        if scr is not None and scr.ref is not None and self._reference().get("follow") \
+        scr = self.screen()
+        if scr is not None and scr.ref is not None and self.reference().get("follow") \
                 and time.monotonic() - scr.ref_checked > REF_EVERY_S:
             scr.ref_checked = time.monotonic()
-            self._reference_refresh(scr)
+            self.reference_refresh(scr)
 
-    def _reference_open(self):
-        kind, p, path = self._reference_now(self._current_pos())
+    def reference_open(self):
+        kind, p, path = self.reference_now(self.app._current_pos())
         if kind == "pid" and p is not None:
-            return self._open_picture(p["id"])
+            return self.app._open_picture(p["id"])
         if kind == "file" and path is not None:
-            return self._open_externally(path)
+            return self.open_externally(path)
         return None
 
     # ================================================================== the window's ⋯ and its player bar
-    def _video_menu_items(self) -> List[Tuple]:
+    def menu_items(self) -> List[Tuple]:
         """Everything about the video window (each video's own things are on it): one list, in ⋯."""
-        doc = self.active_doc
+        doc = self.app.active_doc
         linked = bool(doc.data.get("video_link")) if doc is not None else False
-        items: List[Tuple] = [("Add a video from another device…", self._add_video_dialog),
-                              ("Videos & clips of this transcript…", self._videos_window),
-                              ("Link a video…", self._link_video_dialog)]
+        items: List[Tuple] = [("Add a video from another device…", self.add_video_dialog),
+                              ("Videos & clips of this transcript…", self.app._videos_window),
+                              ("Link a video…", self.link_video_dialog)]
         if linked:
-            items.append(("Unlink the video", self._unlink_video))
-        items += [("check", "Sharper preview: from the original recording", self.var_preview_original),
+            items.append(("Unlink the video", self.unlink_video))
+        items += [("check", "Sharper preview: from the original recording", self.app.var_preview_original),
                   ("-",),
                   ("cascade", "Sound from", self._sound_menu_items()),
-                  ("check", "Subtitles", self.var_subtitles),
-                  ("cascade", "Reference picture", self._reference_menu_items()),
+                  ("check", "Subtitles", self.app.var_subtitles),
+                  ("cascade", "Reference picture", self.reference_menu_items()),
                   ("-",),
-                  ("Picture of this moment (P)", self._picture_now),
-                  ("Add photos to place on the timeline…", self._add_photos_dialog),
-                  ("Photos to place…", self._photos_to_place),
+                  ("Picture of this moment (P)", self.app._picture_now),
+                  ("Add photos to place on the timeline…", self.app._add_photos_dialog),
+                  ("Photos to place…", self.app._photos_to_place),
                   ("-",),
-                  ("Open in QuickTime ↗" if IS_MAC_PLATFORM else "Open in a video player ↗", self._open_in_quicktime)]
-        if self.__dict__.get("_video_popout") is None:
-            items.append(("Video in its own window (⤢)", self._video_pop_out))
+                  ("Open in QuickTime ↗" if IS_MAC_PLATFORM else "Open in a video player ↗", self.open_in_quicktime)]
+        if self.__dict__.get("popout_window") is None:
+            items.append(("Video in its own window (⤢)", self.pop_out))
         return items
 
-    def _video_menu_popup(self, btn=None):
-        menu = self._make_menu(self._video_menu_items())
+    def _menu_popup(self, btn=None):
+        menu = self.app._make_menu(self.menu_items())
         if btn is not None:
             menu.popup_below(btn)
         return menu
 
     def _speed_menu_popup(self, btn=None):
-        cur = self._speed()
-        items = [(("● " if abs(v - cur) < 1e-6 else "    ") + self._fmt_speed(v), lambda v=v: self._set_speed_value(v))
-                 for v in self.SPEED_STEPS]
-        menu = self._make_menu(items)
+        cur = self.app._speed()
+        items = [(("● " if abs(v - cur) < 1e-6 else "    ") + self.app._fmt_speed(v), lambda v=v: self._set_speed_value(v))
+                 for v in self.app.SPEED_STEPS]
+        menu = self.app._make_menu(items)
         if btn is not None:
             menu.popup_below(btn)
         return menu
 
     def _set_speed_value(self, v: float):
-        self.var_speed.set(self._fmt_speed(v))
-        self._speed_sync_slider()
-        self._on_speed_change()
+        self.app.var_speed.set(self.app._fmt_speed(v))
+        self.app._speed_sync_slider()
+        self.app._on_speed_change()
 
-    def _stage_seek_click(self, scr: SimpleNamespace, x: int):
+    def stage_seek_click(self, scr: SimpleNamespace, x: int):
         try:
             w = max(1, int(scr.progress.winfo_width()))
         except tk.TclError:  # noqa: BLE001
             w = 1
-        t = max(0.0, min(1.0, x / w)) * self._duration()
-        self._seek_rel(t - self._current_pos())
+        t = max(0.0, min(1.0, x / w)) * self.app._duration()
+        self.app._seek_rel(t - self.app._current_pos())
         return t
 
-    def _stage_transport_update(self, now: float, playing: bool):
-        scr = self._video_screen()
+    def stage_transport_update(self, now: float, playing: bool):
+        scr = self.screen()
         if scr is None or not getattr(scr, "window", False):
             return
-        dur = self._duration()
-        doc = self.active_doc
+        dur = self.app._duration()
+        doc = self.app.active_doc
         ep = next((e for e in (doc.episodes if doc is not None else []) if e["start"] <= now < e["end"]), None)
         where = f"{ep['type']} {ep.get('label') or ''}".strip() if ep else ""
-        state = (int(now * 4), playing, round(dur), where, self._speed(), self._sound_choice())
+        state = (int(now * 4), playing, round(dur), where, self.app._speed(), self.sound_choice())
         if state == scr.transport_state:
             return
         scr.transport_state = state
         scr.time_lbl.configure(text=f"{short_ts(now)[:-2]} / {short_ts(dur)[:-2]}")
         scr.where_lbl.configure(text=f"· {where}" if where else "")
-        scr.speed_btn.configure(text=f"{self._fmt_speed(self._speed())} ▾")
-        choice = self._sound_choice()
+        scr.speed_btn.configure(text=f"{self.app._fmt_speed(self.app._speed())} ▾")
+        choice = self.sound_choice()
         scr.sound_btn.configure(text=f"Sound: {self._source_label(choice) if choice and choice != 'shown' else ('the video shown' if choice else 'transcript')} ▾")
         cv = scr.progress
         try:
@@ -1147,14 +1148,14 @@ class VideoStageMixin:
         """From the video pump (every 40 ms): the small videos' frames, subtitles, the reference, the player bar —
         while the big picture plays, only on the ticks it shows a new frame (frame_tick): the window is drawn again
         once a frame, not once for each thing that changed."""
-        scr = self._video_screen()
+        scr = self.screen()
         if scr is None or getattr(scr, "stage", None) is None:
             return
-        playing = bool(self.__dict__.get("playing", False))
-        now = self._current_pos()
+        playing = bool(self.app.__dict__.get("playing", False))
+        now = self.app._current_pos()
         if frame_tick:
             self._tiles_pump(now, playing)
-            self._stage_overlay_visible(scr)
-            self._subtitles_update(now)
-            self._stage_transport_update(now, playing)
+            self.stage_overlay_visible(scr)
+            self.subtitles_update(now)
+            self.stage_transport_update(now, playing)
         self._reference_pump()

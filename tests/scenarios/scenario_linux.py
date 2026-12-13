@@ -106,7 +106,7 @@ opened = []
 real_popen = subprocess.Popen
 pipe.subprocess.Popen = lambda cmd, *a, **k: opened.append(cmd) or real_popen(["true"])
 app.editor.render_doc(gpu)
-app._open_in_quicktime()
+app.video.open_in_quicktime()
 app._show_backups()
 pipe.subprocess.Popen = real_popen
 opened = [c for c in opened if c[0] in ("xdg-open", "open", "osascript")]

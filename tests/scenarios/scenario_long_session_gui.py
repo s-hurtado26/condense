@@ -138,14 +138,14 @@ assert abs(app.play_pos - 3600) < 1e-6
 ok("Go to time (⌘J / Ctrl+J): 2:15:30 → 8130 s; nonsense is refused")
 
 grabs = []
-big = app._big
+big = app.video.big
 big._grab = lambda req, pos, cmd: (grabs.append(pos), setattr(big, "still_busy", True))
 big.still_busy = False
 for k in range(30):  # holding ↓: 30 frames asked for while the first is still being decoded
-    app._video_still(100.0 + k)
+    app.video.still(100.0 + k)
 assert len(grabs) == 1 and big.still_pending[1] == 129.0
 big.still_q.put((big.still_req - 29, 100.0, None, ""))  # the first grab finishes
-app._video_pump()
+app.video.pump()
 assert grabs == [100.0, 129.0]
 ok("video frames: one grab at a time, only the newest request waits (no pile of ffmpeg processes)")
 
