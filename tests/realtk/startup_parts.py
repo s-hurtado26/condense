@@ -29,7 +29,7 @@ import condense.gui.app as appmod
 t_import = time.perf_counter() - t0
 updates.due = lambda settings: False
 if len(sys.argv) > 1 and sys.argv[1] == "shown":  # as before 0.62.2: shown while it is built
-    appmod.CondenseApp.withdraw = lambda self: None
+    appmod.CondenseApp.withdraw = lambda self: None  # (Tk 8.6 is never hidden: there both rows are the same)
 
 incl = collections.defaultdict(float)     # (caller, callee) -> inclusive seconds
 count = collections.Counter()
