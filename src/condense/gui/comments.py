@@ -60,7 +60,7 @@ class CommentsMixin:
         mark = self._cdt_mark()
         if mark:
             return {"start": mark[0], "end": mark[1]}
-        segs = self._selected_segments()
+        segs = self.editor.selected_segments()
         segs = [s for s in segs if s is not None and 0 <= s < len(doc.segments)]
         return self._comment_span_of_segments(doc, min(segs), max(segs)) if segs else None
 

@@ -141,7 +141,7 @@ class RerunMixin:
             if self.__dict__.get("_gap_queue"):
                 self._gap_finished(None)
             return
-        self._autosave_edit(rerender=False)
+        self.editor.autosave_edit(rerender=False)
         if kind == "retranscribe":
             self._apply_retranscription(doc, msg["result"], p)
         else:
@@ -156,14 +156,14 @@ class RerunMixin:
             return
         if self._rerun_busy():
             return
-        self._autosave_edit()
+        self.editor.autosave_edit()
         if self.playing:
             self._player_pause()
         T = THEME
         if rng is not None:
             start, end = float(rng[0]), float(rng[1])
-        elif self.edit_seg_idx is not None and self.edit_seg_idx < len(doc.segments):
-            seg = doc.segments[self.edit_seg_idx]
+        elif self.editor.edit_seg_idx is not None and self.editor.edit_seg_idx < len(doc.segments):
+            seg = doc.segments[self.editor.edit_seg_idx]
             start, end = float(seg["start"]), float(seg["end"])
         else:
             start = self._current_pos()
@@ -357,14 +357,14 @@ class RerunMixin:
             if self.__dict__.get("_gap_queue"):
                 self._gap_finished(None)
             return
-        self.edit_original = ("", "")
-        self._rerender()
+        self.editor.edit_original = ("", "")
+        self.editor.rerender()
         first = next((i for i, sg in enumerate(doc.segments) if sg is new[0]), None)
         if first is not None:
-            self._load_segment_into_editor(first)  # always reload: the editor may still show the old text of this segment
-            idx = self.span_lookup.get((first, 0))
+            self.editor.load_segment_into_editor(first)  # always reload: the editor may still show the old text of this segment
+            idx = self.editor.span_lookup.get((first, 0))
             if idx is not None:
-                self._select_span(idx, load_editor=False)
+                self.editor.select_span(idx, load_editor=False)
         self._append_log(kbd(f"Re-transcribed {short_ts(start)}–{short_ts(end)} with {p['model']} ({p['task']}): {n_old} → {n_new} segment(s). ⌘Z undoes it."), "SUCCESS")
         if self.__dict__.get("_gap_queue"):
             self._gap_finished(n_new)
@@ -387,7 +387,7 @@ class RerunMixin:
             return
         if self._rerun_busy():
             return
-        self._autosave_edit()
+        self.editor.autosave_edit()
         T = THEME
         win = self._dialog("Re-run speaker detection")
         part = doc.segments if seg_range is None else doc.segments[seg_range[0]:seg_range[1] + 1]
@@ -475,9 +475,9 @@ class RerunMixin:
         stats = doc.apply_speaker_labels(labels, p["keep_manual"], p)
         if self._commit(f"Speakers re-detected: {stats['changed']} segment(s) changed, {stats['kept']} kept.") is None:
             return
-        self.edit_original = ("", "")
-        self._rerender()
-        if self.edit_seg_idx is not None:
-            self._load_segment_into_editor(min(self.edit_seg_idx, len(doc.segments) - 1))
+        self.editor.edit_original = ("", "")
+        self.editor.rerender()
+        if self.editor.edit_seg_idx is not None:
+            self.editor.load_segment_into_editor(min(self.editor.edit_seg_idx, len(doc.segments) - 1))
         self._append_log(kbd(f"Speaker detection ({result.get('diarization_method')}): {stats['changed']} segment(s) relabelled, "
                              f"{stats['kept']} hand-assigned kept, {stats['speakers']} speaker(s). Rename new ones under Speakers…; ⌘Z undoes it."), "SUCCESS")

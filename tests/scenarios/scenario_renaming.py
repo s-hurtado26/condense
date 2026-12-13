@@ -36,7 +36,7 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 pipe.messagebox.askyesno = lambda *a, **k: True
-app._render_doc(TD.load(docs[4].path))
+app.editor.render_doc(TD.load(docs[4].path))
 
 print("[1] the preview")
 win, st = app._rename_dialog()

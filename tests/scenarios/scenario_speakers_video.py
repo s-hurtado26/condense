@@ -65,25 +65,25 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 assert app._video_panel_shown
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 assert app._video_media().name == "Interview O'Brien.mp4"
-names = [w.cget("text") for w in app.spk_chips._items]
+names = [w.cget("text") for w in app.editor.spk_chips._items]
 print("    chips:", names)
 assert names[1:] == ["1  SPEAKER_02", "2  P03", "0  + Speaker", "Who is who?…"], names  # SPEAKER_02 has no name yet
-app._select_span(app.span_lookup[(0, 0)])
-assert app.edit_seg_idx == 0
-app._assign_speaker_number(2)
+app.editor.select_span(app.editor.span_lookup[(0, 0)])
+assert app.editor.edit_seg_idx == 0
+app.editor.assign_speaker_number(2)
 assert TD.load(d.path).segments[0]["speaker"] == "P03"
 ok("chip / ⌃2 assigns the selected segment and saves")
 stub_tk2.sd._next = "Facilitator"
-app._add_speaker_quick()
+app.editor.add_speaker_quick()
 dd = TD.load(d.path)
 assert dd.segments[0]["speaker"] == "Facilitator" and "Facilitator" in dd.roster()
 ok("+ Speaker adds a new speaker and assigns it to the current segment")
-app._apply_speaker_changes({"SPEAKER_02": "P01"}, [], ["P04", "P05"])
+app.editor.apply_speaker_changes({"SPEAKER_02": "P01"}, [], ["P04", "P05"])
 dd = TD.load(d.path)
 assert dd.roster() == ["P01", "P03", "Facilitator", "P04", "P05"], dd.roster()
-app._apply_speaker_changes({}, ["P05"], [])
+app.editor.apply_speaker_changes({}, ["P05"], [])
 assert "P05" not in TD.load(d.path).roster()
 ok(f"Speakers dialog: rename + add several + remove unused → {TD.load(d.path).roster()}")
 

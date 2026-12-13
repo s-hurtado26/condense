@@ -17,8 +17,8 @@ d = TD.create(Path(tempfile.mkdtemp()), "demo_rerun", {"segments": segs}, "m", {
 d.save()
 holder = {}; stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app.var_view_mode.set("Segments")
-app._render_doc(TD.load(d.path))
+app.editor.var_view_mode.set("Segments")
+app.editor.render_doc(TD.load(d.path))
 def pump(kind, timeout=60):
     t_end = time.time() + timeout
     while time.time() < t_end:
@@ -47,7 +47,7 @@ app.var_whisper_model.set("large-v3-turbo")
 ok("Re-transcribe uses the model chosen in Settings")
 logs = []
 orig_log = app._append_log; app._append_log = lambda m, l="INFO": (logs.append(m), orig_log(m, l))
-app._select_span(app.span_lookup[(1, 0)])
+app.editor.select_span(app.editor.span_lookup[(1, 0)])
 err = app._launch_retranscription("0:00:01.2", "0:00:02.6", "large-v3", "en (English)", "Transcribe (keep the spoken language)", "(keep", "Robin, playground")
 assert err is None
 pump("retranscribe")
@@ -64,7 +64,7 @@ new = dd.segments[1]
 assert new["speaker"] == "Robin" and new["retranscribed"]["model"] == "large-v3" and 1.2 <= new["words"][0]["start"] and new["words"][-1]["end"] <= 2.7
 assert dd.data["edit_history"][-1]["action"] == "retranscribe" and dd.data["edit_history"][-1]["old_text"] == ["we wen plaground"]
 ok("clip = range ± 0.3 s padding; padding word 'uh' dropped; timings shifted onto the recording; speaker kept; logged")
-assert app.edit_seg_idx == 1 and "re-transcribed with Whisper large-v3" in app.lbl_edit_hint.cget("text")
+assert app.editor.edit_seg_idx == 1 and "re-transcribed with Whisper large-v3" in app.editor.lbl_edit_hint.cget("text")
 app._undo()
 assert [s["text"].strip() for s in TD.load(d.path).segments][1] == "we wen plaground"
 app._redo()

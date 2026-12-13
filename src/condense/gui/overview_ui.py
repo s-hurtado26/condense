@@ -73,7 +73,7 @@ class OverviewMixin:
         for p in paths:
             try:
                 if active is not None and Path(active.path).resolve() == Path(p).resolve():
-                    self._autosave_edit(rerender=False)
+                    self.editor.autosave_edit(rerender=False)
                     if attrlib.set_value(active, name, value) and self._commit(f"{name}: {value or '(none)'}") is not None:
                         n += 1
                     continue
@@ -271,7 +271,7 @@ class OverviewMixin:
         for p in paths:
             try:
                 if active is not None and Path(active.path).resolve() == Path(p).resolve():
-                    self._autosave_edit(rerender=False)
+                    self.editor.autosave_edit(rerender=False)
                     res = nameslib.rename_in_doc(active, old, new, protect=protect)
                     if (res["speaker"] or res["text"]) and self._commit(f"Renamed {old} to {new} throughout") is not None:
                         changed += 1
@@ -285,7 +285,7 @@ class OverviewMixin:
             except Exception as exc:
                 self._append_log(f"Could not rename in {Path(p).name}: {exc}", "ERROR")
         if active is not None:
-            self._render_doc(TranscriptDocument.load(Path(active.path)))
+            self.editor.render_doc(TranscriptDocument.load(Path(active.path)))
         self._append_log(f"Renamed {old} to {new} in {changed} transcript(s).", "SUCCESS")
         return changed
 
@@ -523,11 +523,11 @@ class OverviewWindow(dict):
             return
         r = self["iids"][sel[0]]
         app = self.app
-        app._open_at(r["path"])
+        app.editor.open_at(r["path"])
         if r.get("episode") and app.active_doc is not None:
             idx = app.active_doc.episode_segments(r["episode"])
             if idx:
-                app._open_at(r["path"], idx[0])
+                app.editor.open_at(r["path"], idx[0])
 
     def export_csv(self):
         if not self["rows"]:

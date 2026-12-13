@@ -329,7 +329,7 @@ def _direct(app, sequence):
     from condense.gui.widgets import EDIT_MOD, MOD
     m = re.fullmatch(r"<(?:(\w+)-)?Key-(\d)>", sequence)
     if m and m.group(1) in (None, EDIT_MOD):
-        app._assign_speaker_number(int(m.group(2)))
+        app.editor.assign_speaker_number(int(m.group(2)))
     elif m and m.group(1) == MOD:
         n = int(m.group(2))
         app.notebook.select(app.tab_settings) if n == 1 else app.notebook.select(app.tab_console) if n == 2 else \
@@ -337,13 +337,13 @@ def _direct(app, sequence):
     elif sequence == f"<{MOD}-Key-e>":
         app._set_tx_mode()
     elif sequence == "<Control-Shift-Key-L>":
-        app._insert_marker("[laughs]")
+        app.editor.insert_marker("[laughs]")
     elif sequence in ("<Down>", "<Up>"):
-        app._move_segment(+1 if sequence == "<Down>" else -1)
+        app.editor.move_segment(+1 if sequence == "<Down>" else -1)
     elif sequence == "<Escape>":
-        app._focus_transcript()
+        app.editor.focus_transcript()
     elif sequence == "<Return>":
-        app._focus_editor()
+        app.editor.focus_editor()
     pump(app, 0.1)
 
 
@@ -373,15 +373,15 @@ def check_editing_loop(app, pt):
         w.event_generate("<Leave>")
         pump(app, 0.2)
 
-    et = app.edit_text
+    et = app.editor.edit_text
     starts = []
     app._player_start = lambda p_, duration=None: starts.append(p_)
     try:
         key(app, pt, "<Up>")  # (once: the transcript has the keys to start with)
         for round_ in range(3):
-            i = app.edit_seg_idx
+            i = app.editor.edit_seg_idx
             press("<Down>", expect=pt)
-            assert app.edit_seg_idx == i + 1, (round_, i, app.edit_seg_idx)
+            assert app.editor.edit_seg_idx == i + 1, (round_, i, app.editor.edit_seg_idx)
             press("<Return>", expect=pt)
             assert app.focus_get() is et, f"Return did not open the segment for editing: {app.focus_get()}"
             before = et.get("1.0", "end-1c")
@@ -395,13 +395,13 @@ def check_editing_loop(app, pt):
             hover(app.btn_fwd)
             assert app.focus_get() is pt, f"resting on ⟳ (its tooltip) took the keys: {app.focus_get()}"
             press("<Up>", expect=pt)
-            assert app.edit_seg_idx == i, (round_, i, app.edit_seg_idx)
+            assert app.editor.edit_seg_idx == i, (round_, i, app.editor.edit_seg_idx)
             mouse(et, 30, 10)  # click into the segment box: type at once
             assert app.focus_get() is et, f"clicking the segment box did not let you type: {app.focus_get()}"
             press("<KeyPress-x>", expect=et)
             press("<BackSpace>", expect=et)
             press("<Escape>", expect=et)
-            sp = app.word_spans[app.current_span]
+            sp = app.editor.word_spans[app.editor.current_span]
             bb = pt.bbox(f"{sp['line']}.{sp['c0']}")
             assert bb, "the open segment is not in view"
             mouse(pt, bb[0] + 2, bb[1] + 2)  # click a word: the transcript has the keys
@@ -486,7 +486,7 @@ def main():
     app.queue.queue_tree.selection_set(tasks[0]["id"])
     app.queue.on_job_selected()
     for d in docs[:2]:
-        app._update_task_progress(TD.load(d.path))  # "Done ✓ · 27% checked", as after reviewing
+        app.editor.update_task_progress(TD.load(d.path))  # "Done ✓ · 27% checked", as after reviewing
     pump(app, 1.0)
     # the tasks as cards: a click selects one, and its details open right under its card
     app.left_tabs.select(app.tab_tasks)
@@ -519,27 +519,27 @@ def main():
     ok("queue with tasks, task details, settings and console tabs")
 
     print("[1b] ↑/↓ keep the layout still and scroll only when needed")
-    app._render_doc(TD.load(docs[0].path))
+    app.editor.render_doc(TD.load(docs[0].path))
     app.notebook.select(app.tab_preview)
     pump(app, 0.8)
-    pt = app.preview_text
+    pt = app.editor.preview_text
     lines = pt.winfo_height() / app.f["transcript"].metrics("linespace")
     if app.winfo_height() >= 820:  # some CI machines have a 1024x768 screen; a laptop has more
         assert lines >= 4, f"the transcript shows only {lines:.1f} lines in a {app.winfo_width()}x{app.winfo_height()} window"
     assert lines >= 2, f"the timeline left the transcript {lines:.1f} lines in a {app.winfo_width()}x{app.winfo_height()} window"
     print(f"    (transcript: {lines:.1f} lines in a {app.winfo_width()}x{app.winfo_height()} window)")
-    app.var_autoplay.set(False)
-    app._goto_segment(0)
+    app.editor.var_autoplay.set(False)
+    app.editor.goto_segment(0)
     pump(app, 0.5)
     layout = []
     moves = []
     for i in range(14):
-        nxt = app.seg_ranges.get(app.edit_seg_idx + 1) if app.edit_seg_idx is not None else None
+        nxt = app.editor.seg_ranges.get(app.editor.edit_seg_idx + 1) if app.editor.edit_seg_idx is not None else None
         visible = bool(nxt and pt.bbox(nxt[0]) and pt.bbox(f"{nxt[0]} lineend") is not None)
         y0 = pt.yview()[0]
         key(app, pt, "<Down>")
         pump(app, 0.2)
-        layout.append((pt.winfo_height(), pt.winfo_rooty(), app.edit_text.winfo_rooty()))
+        layout.append((pt.winfo_height(), pt.winfo_rooty(), app.editor.edit_text.winfo_rooty()))
         moves.append((visible, y0, pt.yview()[0]))
     assert len(set(layout)) == 1, f"the layout moved while pressing ↓: {layout}"
     # a segment that is only partly visible is scrolled fully into view: a few pixels, not a jump
@@ -549,7 +549,7 @@ def main():
     assert any(abs(y1 - y0) > 1e-6 for _, y0, y1 in moves) or all(v for v, _, _ in moves)
     # assigning another speaker regroups the paragraphs; merging joins two segments: the open segment stays put
     def screen_y():
-        sp = app.word_spans[app.current_span]
+        sp = app.editor.word_spans[app.editor.current_span]
         bb = pt.bbox(f"{sp['line']}.{sp['c0']}")
         return bb[1] if bb else None
 
@@ -561,7 +561,7 @@ def main():
     else:
         y_before, y_after, y_merged = check_no_jump(app, pt, k, d0, screen_y)
         check_top_stays(app, pt, k, d0)
-    app.var_autoplay.set(True)
+    app.editor.var_autoplay.set(True)
     ok(f"14 × ↓: layout unchanged; scrolled only when needed; speaker change and merge keep the segment in place "
        f"(y {y_before} → {y_after} → {y_merged})")
 
@@ -571,15 +571,15 @@ def main():
         w.event_generate("<ButtonPress-1>", x=4, y=4)
         w.event_generate("<ButtonRelease-1>", x=4, y=4)
         pump(app, 0.2)
-    app.var_autoplay.set(False)
+    app.editor.var_autoplay.set(False)
     for _ in range(40):
         pt.focus_force()
         pump(app, 0.05)
         if app.focus_get() is pt:
             break
-    seg0 = app.edit_seg_idx
+    seg0 = app.editor.edit_seg_idx
     native_menus = str(app.tk.call("tk", "windowingsystem")) == "aqua"  # the Mac's own menus wait for a real click
-    clicks = (app.btn_fwd, app.btn_back) + (() if native_menus else (app.btn_step,)) + (app.btn_mode_edit, app.btn_checked, app.btn_checked)
+    clicks = (app.btn_fwd, app.btn_back) + (() if native_menus else (app.btn_step,)) + (app.btn_mode_edit, app.editor.btn_checked, app.editor.btn_checked)
     for w in clicks:  # (✓ twice: as it was)
         click(w)
         m = getattr(w, "menu", None)
@@ -590,11 +590,11 @@ def main():
     app._player_pause()
     pt.event_generate("<Down>")
     pump(app, 0.3)
-    assert app.edit_seg_idx != seg0, "↓ after the clicks did not move on"
-    app.cmb_show.event_generate("<<ComboboxSelected>>")
+    assert app.editor.edit_seg_idx != seg0, "↓ after the clicks did not move on"
+    app.editor.cmb_show.event_generate("<<ComboboxSelected>>")
     pump(app, 0.3)
     assert app.focus_get() is pt, f"a choice in Show kept the keys: {app.focus_get()}"
-    app.var_autoplay.set(True)
+    app.editor.var_autoplay.set(True)
     ok("after ⟲ / ⟳, Step ▾, the Code | Edit switch, ✓ and a Show choice the arrows still go to the transcript")
     # a tooltip does not take the keys (every new window was given them: the tooltip's too, and when it closed the
     # keys went nowhere — on the Mac until a dialog was opened and closed)
@@ -629,28 +629,28 @@ def main():
     print("[1c] Esc while editing")
 
     # Esc while typing in the segment box: back to the transcript, no play/pause; then ↓ moves on, Return edits again
-    app._goto_segment(3)
+    app.editor.goto_segment(3)
     pump(app, 0.2)
-    app._focus_editor()
+    app.editor.focus_editor()
     pump(app, 0.2)
     was_playing = app.playing
     if sys.platform != "win32":  # Windows CI gives the app no reliable keyboard focus (see key())
-        key(app, app.edit_text, "<Escape>")
+        key(app, app.editor.edit_text, "<Escape>")
         assert app.focus_get() is pt, f"Esc left the focus on {app.focus_get()}"
         assert app.playing == was_playing, "Esc in the segment box must not start or stop playback"
         key(app, pt, "<Down>")
-        assert app.edit_seg_idx == 4, app.edit_seg_idx
+        assert app.editor.edit_seg_idx == 4, app.editor.edit_seg_idx
         key(app, pt, "<Return>")
-        assert app.focus_get() is app.edit_text
-        key(app, app.edit_text, "<Escape>")
+        assert app.focus_get() is app.editor.edit_text
+        key(app, app.editor.edit_text, "<Escape>")
         ok("Esc in the segment box → back to the transcript; ↓ moves on; Return edits again")
         # A Mac sends ↑/↓ with its fn and keypad bits set, and Num Lock adds a bit on Linux; neither is a shortcut
         extra = 0x40 | 0x20 if sys.platform == "darwin" else 0x10
-        before = app.edit_seg_idx
+        before = app.editor.edit_seg_idx
         key(app, pt, "<Down>", state=extra)
-        assert app.edit_seg_idx == before + 1, (before, app.edit_seg_idx)
+        assert app.editor.edit_seg_idx == before + 1, (before, app.editor.edit_seg_idx)
         key(app, pt, "<Up>", state=extra)
-        assert app.edit_seg_idx == before, (before, app.edit_seg_idx)
+        assert app.editor.edit_seg_idx == before, (before, app.editor.edit_seg_idx)
         ok("↑/↓ still move between segments with the Mac's fn bit / Num Lock set")
         check_editing_loop(app, pt)
     check_scrollbars(app, pt)
@@ -670,7 +670,7 @@ def main():
     pump(app, 0.2)
     assert len(pt.get("1.0", "end-1c")) == n_before, "a key typed into the transcript"
     assert str(pt.cget("state")) == "normal"
-    app._rerender()
+    app.editor.rerender()
     pump(app, 0.3)
     assert pt.get("1.0", "end-1c").strip(), "the redraw wrote nothing"
     ok("the transcript text: read-only (typing and inserting do nothing) without switching its state; redraws work")
@@ -704,14 +704,14 @@ def main():
     ok(f"Export ▾ in the top bar: {len(labels)} exports in one menu (and the Export menu)")
 
     print("[2] transcript editor with real key events")
-    app._render_doc(TD.load(docs[0].path))
+    app.editor.render_doc(TD.load(docs[0].path))
     app.notebook.select(app.tab_preview)
     pump(app, 0.5)
-    pt = app.preview_text
+    pt = app.editor.preview_text
     content = pt.get("1.0", tk.END)
     assert "paper boat" in content, content[:300]
     assert any(pt.tag_ranges(t) for t in pt.tag_names() if t.startswith("SPK")), "no speaker colours"
-    app._goto_segment(2)
+    app.editor.goto_segment(2)
     pump(app, 0.8)
     shot(app, "editor")
     # one timeline, under the Transcript and Coding tabs (not Settings / Console)
@@ -725,13 +725,13 @@ def main():
     key(app, pt, "<Key-2>")
     assert TD.load(docs[0].path).segments[2]["speaker"] == roster[1], TD.load(docs[0].path).segments[2]["speaker"]
     before_multi = [TD.load(docs[0].path).segments[i]["speaker"] for i in (4, 5, 6)]
-    app._set_multi_selection([4, 5, 6])
+    app.editor.set_multi_selection([4, 5, 6])
     pump(app)
     shot(app, "multi-select")
     key(app, pt, "<Key-3>")
     d = TD.load(docs[0].path)
     assert {d.segments[i]["speaker"] for i in (4, 5, 6)} == {roster[2]}
-    app._clear_multi_selection()
+    app.editor.clear_multi_selection()
     app._undo()
     pump(app)
     assert [TD.load(docs[0].path).segments[i]["speaker"] for i in (4, 5, 6)] == before_multi
@@ -743,43 +743,43 @@ def main():
     # Modifier shortcuts, as real key events. Mac: ⌃digit assigns, ⌘digit switches tabs. Linux/Windows: Alt+digit
     # assigns, Ctrl+digit switches tabs, and Ctrl+C/Ctrl+I are left alone (copy, insert segment); markers are Ctrl+Shift.
     from condense.gui.widgets import EDIT_MOD, IS_MAC, MOD
-    app._goto_segment(3)
+    app.editor.goto_segment(3)
     pump(app, 0.2)
-    app._focus_editor()
-    key(app, app.edit_text, f"<{EDIT_MOD}-Key-4>")
+    app.editor.focus_editor()
+    key(app, app.editor.edit_text, f"<{EDIT_MOD}-Key-4>")
     assert TD.load(docs[0].path).segments[3]["speaker"] == roster[3], "speaker number while typing"
-    key(app, app.edit_text, f"<{MOD}-Key-1>")
+    key(app, app.editor.edit_text, f"<{MOD}-Key-1>")
     assert app.notebook.select() == str(app.tab_settings), "tab shortcut"
     app.notebook.select(app.tab_preview)
     pump(app)
     if not IS_MAC:
         assert not app.bind_all("<Control-Key-c>"), "Ctrl+C is bound app-wide"
-        before_text = app.edit_text.get("1.0", "end-1c")
-        key(app, app.edit_text, "<Control-Key-c>")
-        assert app.edit_text.get("1.0", "end-1c") == before_text, "Ctrl+C changed the text"
-    app._focus_editor()
-    app.edit_text.mark_set("insert", "end-1c")
-    key(app, app.edit_text, "<Control-Shift-Key-L>")
-    assert "[laughs]" in app.edit_text.get("1.0", "end-1c"), "marker shortcut"
-    app._revert_segment_edit()
+        before_text = app.editor.edit_text.get("1.0", "end-1c")
+        key(app, app.editor.edit_text, "<Control-Key-c>")
+        assert app.editor.edit_text.get("1.0", "end-1c") == before_text, "Ctrl+C changed the text"
+    app.editor.focus_editor()
+    app.editor.edit_text.mark_set("insert", "end-1c")
+    key(app, app.editor.edit_text, "<Control-Shift-Key-L>")
+    assert "[laughs]" in app.editor.edit_text.get("1.0", "end-1c"), "marker shortcut"
+    app.editor.revert_segment_edit()
     pump(app)
     ok("modifier shortcuts: speaker while typing, tab switching, markers; Ctrl+C left to copy")
 
-    app._goto_segment(7)
-    app.var_seg_note.set("Robin shows the drawing to the group")
-    app._save_segment_edit()
+    app.editor.goto_segment(7)
+    app.editor.var_seg_note.set("Robin shows the drawing to the group")
+    app.editor.save_segment_edit()
     assert TD.load(docs[0].path).segment_note(7)  # (a note on a segment: a comment on its words since 0.38)
-    app._goto_segment(8)
+    app.editor.goto_segment(8)
     app._toggle_cut()
     pump(app)
     assert TD.load(docs[0].path).cuts, "cut not saved"
     assert pt.tag_ranges("CUT"), "cut not shown"
-    app._goto_segment(7)
+    app.editor.goto_segment(7)
     pump(app, 0.5)
     shot(app, "notes-and-cuts")
     for flt in ("Uncertain", "Not checked", "With notes", "Cut", "All segments"):
-        app.var_show_filter.set(flt)
-        app._rerender()
+        app.editor.var_show_filter.set(flt)
+        app.editor.rerender()
         pump(app, 0.1)
     ok("notes, cut (struck through), show filter")
 
@@ -799,7 +799,7 @@ def main():
 
     print("[3] dialogs")
     before = toplevels(app)
-    app._show_shortcuts()
+    app.editor.show_shortcuts()
     w = new_window(app, before)
     shot(app, "shortcuts", w)
     w.focus_force()  # (a key goes to the window with the focus: a new window takes it once it is up)
@@ -836,17 +836,17 @@ def main():
     assert cleaned == [1] and not tw.winfo_exists(), "Escape didn't close it as its close button does"
     ok("windows: Escape closes (with their own clean-up), Enter presses the primary button (not in a text box), "
        "centred over the main window")
-    app._render_doc(TD.load(docs[2].path))  # a session whose speakers have no names yet
+    app.editor.render_doc(TD.load(docs[2].path))  # a session whose speakers have no names yet
     pump(app, 0.3)
-    assert app._generic_speakers(), app._roster()
-    w_who, ww = app._match_speakers_dialog()
+    assert app.editor.generic_speakers(), app._roster()
+    w_who, ww = app.editor.match_speakers_dialog()
     pump(app, 0.3)
     shot(app, "who-is-who", w_who)
     w_who.destroy()
-    app._render_doc(TD.load(docs[0].path))
+    app.editor.render_doc(TD.load(docs[0].path))
     pump(app, 0.3)
     before = toplevels(app)
-    app._show_speakers_dialog()
+    app.editor.show_speakers_dialog()
     w = new_window(app, before)
     pump(app)
     shot(app, "speakers", w)
@@ -971,7 +971,7 @@ def main():
     win2.destroy()
     win.destroy()
     # episodes: the session's phases, then the cut-out interview found by its sound
-    app._render_doc(TD.load(docs[0].path))
+    app.editor.render_doc(TD.load(docs[0].path))
     pump(app, 0.3)
     assert "▶ Phase Dioramas" in pt.get("1.0", tk.END)
     w_link, lk = app._link_clips_dialog()
@@ -993,26 +993,26 @@ def main():
     pump(app, 0.3)
     shot(app, "episodes", w_ep)
     w_ep.destroy()
-    app._goto_segment(TD.load(docs[0].path).episode_segments(iv)[0])
+    app.editor.goto_segment(TD.load(docs[0].path).episode_segments(iv)[0])
     pump(app, 0.6)
     shot(app, "editor-episodes")
     ok("episodes: phases shown, interview clip found at 70.0 s by its sound and added")
 
     # coding: Code mode with the demo codebook; code a selection for real; stripes; a moment without speech
     from condense.gui.widgets import EDIT_MOD, MOD
-    app._render_doc(TD.load(docs[0].path))
+    app.editor.render_doc(TD.load(docs[0].path))
     app.notebook.select(app.tab_preview)
     pump(app, 0.3)
-    app._goto_segment(9)
+    app.editor.goto_segment(9)
     pump(app, 0.3)
-    key(app, app.preview_text, f"<{MOD}-Key-e>")                    # Edit → Code: ⌘E / Ctrl+E
+    key(app, app.editor.preview_text, f"<{MOD}-Key-e>")                    # Edit → Code: ⌘E / Ctrl+E
     pump(app, 1.0)
     assert app.tx_mode == "code" and app._cd_visible(), "⌘E did not switch to Code mode"
     assert app._cd["words"] and app._cd["resolved"], "Code mode shows nothing"
     assert app.cd_left.winfo_ismapped() and app.cd_text.winfo_ismapped(), "no codebook / coding text in Code mode"
     on_top = lambda: app.tx_modes.winfo_children()[-1]  # (the modes lie one above the other: the last is shown)
     assert on_top() is app.cd_split, ("Edit mode still shown", on_top())
-    assert app.cd_bar.winfo_ismapped() and not app.tx_bar.winfo_ismapped()
+    assert app.cd_bar.winfo_ismapped() and not app.editor.tx_bar.winfo_ismapped()
     w9 = app._cd["words"][app._cd["word"]]
     assert w9[3] == 9, w9                                              # the same place as in Edit mode
     ct = app.cd_text
@@ -1298,10 +1298,10 @@ def main():
     mode_before = app.tx_mode
     key(app, app.cd_text, f"<{MOD}-Key-e>")                          # Code → Edit, at the same place
     pump(app, 0.5)
-    assert app.tx_mode == "edit" and app.tx_edit_panel.winfo_ismapped() and app.preview_text.winfo_ismapped(), (
-        mode_before, app.tx_mode, app.tx_edit_panel.winfo_ismapped(), app.preview_text.winfo_ismapped(), str(app.focus_get()),
+    assert app.tx_mode == "edit" and app.editor.tx_edit_panel.winfo_ismapped() and app.editor.preview_text.winfo_ismapped(), (
+        mode_before, app.tx_mode, app.editor.tx_edit_panel.winfo_ismapped(), app.editor.preview_text.winfo_ismapped(), str(app.focus_get()),
         app.lbl_status.cget("text"), errors[-1:] if errors else None)
-    assert on_top() is app.tx_text_frame and app.edit_seg_idx == 12, (on_top(), app.edit_seg_idx)
+    assert on_top() is app.tx_text_frame and app.editor.edit_seg_idx == 12, (on_top(), app.editor.edit_seg_idx)
     ok("Code mode (⌘E): demo codebook, a real selection coded, stripes, speakers by key, moment and code dialogs; "
        "timeline: coded by I/O, zoomed to 2 min with video frames; side panel collapsed and back; ⌘E back to Edit")
 
@@ -1340,19 +1340,19 @@ def main():
     assert {"Transcript ▾", "Playback ▾"} <= set(dropdowns), sorted(dropdowns)
     assert "Speakers…" in labels(dropdowns["Transcript ▾"]) and "Skip cut parts" in labels(dropdowns["Playback ▾"])
     # the segment editor's ⋯: Save, Revert, Re-transcribe, markers
-    assert {"Save", "Re-transcribe this passage…", "Insert marker"} <= set(labels(app.seg_more_menu)), labels(app.seg_more_menu)
+    assert {"Save", "Re-transcribe this passage…", "Insert marker"} <= set(labels(app.editor.seg_more_menu)), labels(app.editor.seg_more_menu)
     app._set_transcript_size(1.0, save=False)
     ok("shortcuts, speakers, project overview + speakers, trim (with frames from ffmpeg), zoom")
 
     print("[4] a 3-hour transcript in the real text widget")
     long_doc = demo_data.long_session(WORK)
     t0 = time.perf_counter()
-    app._render_doc(TD.load(long_doc.path))
+    app.editor.render_doc(TD.load(long_doc.path))
     pump(app, 0.2)
     secs = time.perf_counter() - t0
     assert secs < 60, f"rendering 3 hours took {secs:.1f}s"
     n = len(app.active_doc.segments)
-    app._goto_segment(n - 3)
+    app.editor.goto_segment(n - 3)
     pump(app, 0.3)
     key(app, pt, "<Key-1>")
     assert TD.load(long_doc.path).segments[n - 3]["speaker"] == app._roster()[0]
@@ -1432,20 +1432,20 @@ def check_top_stays(app, pt, k, d0):
     for j in range(k, min(k + 3, len(d0.segments))):
         if TD.load(app.active_doc.path).segments[j]["speaker"] == speaker:
             continue
-        app._goto_segment(j)
+        app.editor.goto_segment(j)
         pump(app, 0.3)
         if n_done == 0:  # the open segment low on the screen, paragraphs above it in view
-            app._place_word(app.word_spans[app.current_span]["start"], int(h - 4 * line_h))
+            app.editor.place_word(app.editor.word_spans[app.editor.current_span]["start"], int(h - 4 * line_h))
             pump(app, 0.2)
-        before = app._view_anchor()
+        before = app.editor.view_anchor()
         assert before and before.get("top") and before.get("cur"), before
         key(app, pt, f"<Key-{app._roster().index(speaker) + 1}>")
         pump(app, 0.4)
         assert TD.load(app.active_doc.path).segments[j]["speaker"] == speaker
-        i_top = app._span_near(before["top"][0])
-        y_top = app._word_y(i_top)
+        i_top = app.editor.span_near(before["top"][0])
+        y_top = app.editor.word_y(i_top)
         assert y_top is not None and abs(y_top[0] - before["top"][1]) < line_h, f"the view moved: {before['top']} → {y_top}"
-        cur = app._word_y(app.current_span)
+        cur = app.editor.word_y(app.editor.current_span)
         assert cur is not None and 0 <= cur[0] and cur[0] + cur[1] <= h, f"the open segment left the screen: {cur}, {h}"
         n_done += 1
     for _ in range(n_done):
@@ -1457,9 +1457,9 @@ def check_top_stays(app, pt, k, d0):
 
 
 def check_no_jump(app, pt, k, d0, screen_y):
-    app._goto_segment(k)
+    app.editor.goto_segment(k)
     pump(app, 0.4)
-    sp0 = app.word_spans[app.current_span]
+    sp0 = app.editor.word_spans[app.editor.current_span]
     pt.yview(f"{sp0['line']}.{sp0['c0']}")  # the open segment a line below the top: a jump would show
     pump(app, 0.1)
     pt.yview_scroll(-1, "units")
@@ -1473,7 +1473,7 @@ def check_no_jump(app, pt, k, d0, screen_y):
     y_after = screen_y()
     line_h = app.f["transcript"].metrics("linespace")
     assert y_after is not None and abs(y_after - y_before) <= line_h * 1.5, f"the transcript jumped: {y_before} → {y_after}"
-    app._merge_with_next()
+    app.editor.merge_with_next()
     pump(app, 0.4)
     y_merged = screen_y()
     assert y_merged is not None and abs(y_merged - y_before) <= line_h * 2.5, f"merging made the transcript jump: {y_before} → {y_merged}"

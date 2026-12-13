@@ -64,16 +64,16 @@ assert proj.transcripts_under(study, max_dirs=1) == []  # gives up after one fol
 ok("start dialog instead of a scan; hidden folders, backups skipped; bounded scan")
 
 print("[2b] the project's speakers in the editor: same number keys in every session")
-app._render_doc(TD.load(d2.path))
+app.editor.render_doc(TD.load(d2.path))
 assert app._project_dir() == study.resolve() and app.btn_project.cget("text") == f"Project: {study.name}", app.btn_project.cget("text")
 assert app._roster()[:3] == ["Facilitator", "Co-facilitator", "Robin"] and app._roster()[3:] == ["SPEAKER_00", "SPEAKER_01"]
-chips = [w.cget("text") for w in app.spk_chips._items]
+chips = [w.cget("text") for w in app.editor.spk_chips._items]
 assert chips[1:4] == ["1  Facilitator", "2  Co-facilitator", "3  Robin"], chips
-app._goto_segment(0); app.preview_text._binds["<Key-1>"](None)
+app.editor.goto_segment(0); app.editor.preview_text._binds["<Key-1>"](None)
 assert TD.load(d2.path).segments[0]["speaker"] == "Facilitator"
-app._goto_segment(1); app.preview_text._binds["<Key-3>"](None)
+app.editor.goto_segment(1); app.editor.preview_text._binds["<Key-3>"](None)
 assert TD.load(d2.path).segments[1]["speaker"] == "Robin"
-app._render_doc(TD.load(d1.path))
+app.editor.render_doc(TD.load(d1.path))
 assert app._roster()[0] == "Facilitator"
 ok("project speakers first in chips and number keys, also when not yet used in that transcript")
 
@@ -111,7 +111,7 @@ app._open_project_folder(plain)                                          # asks,
 assert (plain / proj.PROJECT_FILE).exists() and app._project_dir() == plain.resolve()
 app._open_project_folder(study / "day1" / "group A")                     # a subfolder opens its project
 assert app._project_dir() == study.resolve()
-app._render_doc(TD.load(d1.path))
+app.editor.render_doc(TD.load(d1.path))
 assert app._start_dir_in_project(str(HOME)) == str(study.resolve())      # file choosers start in the project
 assert app._start_dir_in_project(str(d1.path.parent)) == str(d1.path.parent)
 ok("create (with checks), open a plain folder or a subfolder, recent list, choosers start in the project")

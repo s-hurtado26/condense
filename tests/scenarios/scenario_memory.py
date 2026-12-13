@@ -54,10 +54,10 @@ assert abs(app._memory_growth(30) - 5 * GB) < 1
 ok("grey → amber ▲ → red ⚠; logged once per step with what uses it; growth over the last 30 minutes")
 
 print("[3] the window: free memory, restart keeping the place")
-app._render_doc(pipe.TranscriptDocument.load(d2.path))
+app.editor.render_doc(pipe.TranscriptDocument.load(d2.path))
 for k in range(3):
     app._push_undo(d2.path, f"edit {k}", d2.path.read_text())
-app._render_doc(pipe.TranscriptDocument.load(d.path))
+app.editor.render_doc(pipe.TranscriptDocument.load(d.path))
 app._push_undo(d.path, "edit here", d.path.read_text())
 held = app._undo_memory()
 assert held["steps"] == 4 and held["transcripts"] == 2 and held["other_steps"] == 3 and held["bytes"] > 0
@@ -69,10 +69,10 @@ assert "Freed" in app.lbl_status.cget("text")
 restarted = []
 app._restart_app = lambda: restarted.append(True)
 pipe.messagebox.askyesno = lambda *a, **k: True
-app._goto_segment(4)
+app.editor.goto_segment(4)
 assert md["restart"]() is True and restarted == [True]
 assert app.settings["reopen_after_restart"] == str(d.path) and app.settings["positions"][str(d.path)]["seg"] == 4
-app._render_doc(pipe.TranscriptDocument.load(d2.path))   # "after the restart": another state …
+app.editor.render_doc(pipe.TranscriptDocument.load(d2.path))   # "after the restart": another state …
 app._reopen_after_restart()                              # … the transcript is open again, where it was
-assert Path(app.active_doc.path) == d.path and app.edit_seg_idx == 4 and "reopen_after_restart" not in app.settings
+assert Path(app.active_doc.path) == d.path and app.editor.edit_seg_idx == 4 and "reopen_after_restart" not in app.settings
 ok("lists the undo history; Free memory keeps only the open transcript's; Restart saves and reopens it where you were")

@@ -48,7 +48,7 @@ pipe.launch_gui(); app = holder["app"]
 pipe.messagebox.askyesno = lambda *a, **k: True
 opened = []
 app._open_externally = lambda p: opened.append(p) or True
-app._render_doc(TD.load(docs[0].path))
+app.editor.render_doc(TD.load(docs[0].path))
 app.notebook.select(app.tab_preview)
 comments = lambda: [c for c in cod.codings(TD.load(docs[0].path)) if c["code"] == cod.COMMENT]
 
@@ -82,7 +82,7 @@ k_time = st["save"]()
 assert cod.get_coding(TD.load(docs[0].path), k_time)["kind"] == "time"
 app._cdt_clear_mark()
 app._set_tx_mode("edit")
-app._goto_segment(12)
+app.editor.goto_segment(12)
 win, st = app._comment_dialog()
 st["text"].insert("1.0", "Robin explains the sail")
 k_seg = st["save"]()

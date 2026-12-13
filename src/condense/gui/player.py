@@ -238,9 +238,9 @@ class PlayerMixin:
             self._video_still(pos)
 
     def _play_from_current_word(self):
-        if self.current_span is None:
+        if self.editor.current_span is None:
             return
-        self._player_start(max(0.0, self.word_spans[self.current_span]["start"] - 1.0))
+        self._player_start(max(0.0, self.editor.word_spans[self.editor.current_span]["start"] - 1.0))
 
     def _on_speed_change(self):
         if self.playing:
@@ -300,14 +300,14 @@ class PlayerMixin:
     def _follow(self, pos: float):
         import bisect
 
-        if not self.word_spans:
+        if not self.editor.word_spans:
             return
-        i = max(0, bisect.bisect_right(self.span_starts, pos) - 1)
-        sp = self.word_spans[i]
-        self.preview_text.tag_remove("PLAYING", "1.0", tk.END)
-        self.preview_text.tag_add("PLAYING", f"{sp['line']}.{sp['c0']}", f"{sp['line']}.{sp['c1']}")
+        i = max(0, bisect.bisect_right(self.editor.span_starts, pos) - 1)
+        sp = self.editor.word_spans[i]
+        self.editor.preview_text.tag_remove("PLAYING", "1.0", tk.END)
+        self.editor.preview_text.tag_add("PLAYING", f"{sp['line']}.{sp['c0']}", f"{sp['line']}.{sp['c1']}")
         if self.var_follow.get():
-            self.preview_text.see(f"{sp['line']}.{sp['c0']}")
+            self.editor.preview_text.see(f"{sp['line']}.{sp['c0']}")
         self._cd_follow(pos)
 
     def _update_time_label(self):
@@ -374,7 +374,7 @@ class PlayerMixin:
         # playing only: the video's own things (add, link, pictures, the reference …) are in the video's ⋯
         player.add(self._dropdown(player, "Playback ▾", [
             ("check", "Follow the text while playing", self.var_follow),
-            ("check", "Play a snippet when jumping to a segment", self.var_autoplay),
+            ("check", "Play a snippet when jumping to a segment", self.editor.var_autoplay),
             ("check", "Skip cut parts", self.var_skip_cuts),
             ("Go to time…", self._goto_time_dialog),
             ("-",),
@@ -383,7 +383,7 @@ class PlayerMixin:
             ("Sound from…  (the transcript's audio, or a video's)", self._sound_menu_popup),
             ("check", "Subtitles on the video", self.var_subtitles),
             ("-",),
-            ("Keyboard shortcuts…", self._show_shortcuts),
+            ("Keyboard shortcuts…", self.editor.show_shortcuts),
         ]))
         # the clicked word — “word”  time · p 92 % — at the end of the player's row, where there is room for it
         self.lbl_word = self._label(player, "", font="small", fg=T["fg_dim"], anchor="w")

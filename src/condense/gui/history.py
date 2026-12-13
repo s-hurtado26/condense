@@ -98,7 +98,7 @@ class HistoryMixin:
         if previous is not None:
             self._push_undo(doc.path, message, previous)
         self.lbl_status.config(text=message)
-        self._update_task_progress(doc)
+        self.editor.update_task_progress(doc)
         self._timeline_redraw()
         self._sync_linked_clips(doc)  # interview clips linked to this session follow it
         return created
@@ -106,7 +106,7 @@ class HistoryMixin:
     # ----- undo / redo / backups -----
     def _text_input_focused(self) -> bool:
         w = self.focus_get()
-        return w is not None and w is not self.preview_text and w.winfo_class() in ("Text", "Entry", "TEntry", "TCombobox", "Spinbox")
+        return w is not None and w is not self.editor.preview_text and w.winfo_class() in ("Text", "Entry", "TEntry", "TCombobox", "Spinbox")
 
     def _undo_key(self, event=None):
         if self._text_input_focused():
@@ -144,7 +144,7 @@ class HistoryMixin:
         label, packed = from_stack.pop()
         text = self._unpack_state(packed)
         to_stack.append((label, self._pack_state(doc.saved_text())))
-        keep_seg = self.edit_seg_idx
+        keep_seg = self.editor.edit_seg_idx
         doc.data = json.loads(text)
         try:
             doc.save(backup=True)
@@ -152,11 +152,11 @@ class HistoryMixin:
         except Exception as exc:
             self._report_error("Could not save transcript", str(exc), parent=self)
             return
-        self.edit_original = ("", "")
-        self._rerender()
+        self.editor.edit_original = ("", "")
+        self.editor.rerender()
         if doc.segments:
-            self._load_segment_into_editor(min(keep_seg or 0, len(doc.segments) - 1))
-        self._update_task_progress(doc)
+            self.editor.load_segment_into_editor(min(keep_seg or 0, len(doc.segments) - 1))
+        self.editor.update_task_progress(doc)
         self.lbl_status.config(text=f"{verb}: {label}")
         self._sync_linked_clips(doc)
         self._append_log(f"{verb}: {label}", "INFO")
@@ -165,8 +165,8 @@ class HistoryMixin:
         doc = self.active_doc
         if doc is None:
             return
-        if self._editor_dirty():
-            self._revert_segment_edit()
+        if self.editor.editor_dirty():
+            self.editor.revert_segment_edit()
             self.lbl_status.config(text="Undid the unsaved edit in the segment box.")
             return
         undo, redo = self._undo_stacks.get(str(doc.path), ([], []))
@@ -202,13 +202,13 @@ class HistoryMixin:
         except Exception as exc:
             self._report_error("Could not read backup", str(exc), parent=self)
             return
-        self._autosave_edit()
+        self.editor.autosave_edit()
         data["base_name"] = doc.base_name
         doc.data = data
         doc.log_edit("restore_backup", file=Path(path).name)
         if self._commit(f"Restored backup {Path(path).name}") is not None:
-            self.edit_original = ("", "")
-            self._rerender()
+            self.editor.edit_original = ("", "")
+            self.editor.rerender()
 
     def _show_backups(self):
         doc = self.active_doc

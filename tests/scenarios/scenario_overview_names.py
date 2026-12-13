@@ -86,7 +86,7 @@ sa["name"].set("Activity"); sa["value"].set("Paper boats")
 assert sa["apply"]() == 2
 assert [d["name"] for d in attrlib.definitions(proj.load_project(study / proj.PROJECT_FILE))] == ["Activity"]
 assert TD.load(by["G3D1_I1"]["path"]).data["attributes"] == {"Activity": "Paper boats"}
-app._render_doc(TD.load(s1.path))
+app.editor.render_doc(TD.load(s1.path))
 win3, sa = app._set_attribute_dialog(study, [s1.path])
 sa["name"].set("Activity"); sa["value"].set("Clay"); sa["apply"]()
 assert app.active_doc.data["attributes"]["Activity"] == "Clay" and TD.load(s1.path).data["attributes"]["Activity"] == "Clay"

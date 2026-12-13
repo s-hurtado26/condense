@@ -88,13 +88,13 @@ def scroll_ablation(app, pt):
     pt.configure(yscrollcommand=ysc)
     app.update()
     extra = [tg for tg in pt.tag_names() if tg != "sel" and pt.tag_ranges(tg)
-             and not any(tg in tags for ln in (app._shown_lines or []) for _, tags in ln)]
+             and not any(tg in tags for ln in (app.editor.shown_lines or []) for _, tags in ln)]
     print(f"    (tags put on after drawing: {', '.join(sorted(extra)) or 'none'})", flush=True)
     for tg in extra:
         o = {k: v[-1] for k, v in pt.tag_configure(tg).items() if v[-1] not in ("", None)}
         print(f"      {tg}: {len(pt.tag_ranges(tg)) // 2} range(s) {o}", flush=True)
     for name, wdg in (("the timeline", getattr(app, "cd_timeline", None)), ("the video", getattr(app, "video_frame", None)),
-                      ("the check bar", getattr(app, "check_bar", None))):
+                      ("the check bar", getattr(app.editor, "check_bar", None))):
         if wdg is not None:
             print(f"    ({name}: {wdg.winfo_width()}×{wdg.winfo_height()}, in {wdg.winfo_manager() or '-'} of "
                   f"{wdg.master.winfo_class()} {wdg.master.winfo_manager() or '-'})", flush=True)
@@ -141,7 +141,7 @@ def scroll_ablation(app, pt):
         t = tk.Text(top, font=pt.cget("font"), wrap=tk.WORD, padx=12, pady=12, spacing1=2, spacing3=2,
                     bg=pt.cget("bg"), fg=pt.cget("fg"), highlightthickness=0, relief=tk.FLAT)
         t.pack(fill=tk.BOTH, expand=True)
-        lines = app._shown_lines or []
+        lines = app.editor.shown_lines or []
         if tagged:
             for tag in pt.tag_names():
                 if tag == "sel":
@@ -300,7 +300,7 @@ def main():
     print(f"with 600 codings: {doc.path.stat().st_size / 1e6:.1f} MB", flush=True)
 
     print("\nTranscript tab", flush=True)
-    timed(app, "open the session (Transcript tab)", lambda: app._open_at(doc.path))
+    timed(app, "open the session (Transcript tab)", lambda: app.editor.open_at(doc.path))
     d = app.active_doc
     timed(app, "save the transcript (doc.save)", lambda: d.save())
     text = d.path.read_text(encoding="utf-8")
@@ -344,14 +344,14 @@ def main():
     app._set_tx_mode("edit")
     pump(app, 0.5)
     print(f"  (sections on the timeline: {len(app._cdt_sections())})", flush=True)
-    pt = app.preview_text
+    pt = app.editor.preview_text
     pt.yview_moveto(0.5)
     pump(app, 0.3)
-    mid_span = len(app.word_spans) // 2
-    timed(app, "click a word (open its segment)", lambda: app._select_span(mid_span))
-    profiled(app, "a speaker for the open segment (⌃2)", lambda: app._assign_speaker_number(2))
-    profiled(app, "another speaker (⌃3)", lambda: app._assign_speaker_number(3))
-    profiled(app, "next segment (↓)", lambda: app._move_segment(+1))
+    mid_span = len(app.editor.word_spans) // 2
+    timed(app, "click a word (open its segment)", lambda: app.editor.select_span(mid_span))
+    profiled(app, "a speaker for the open segment (⌃2)", lambda: app.editor.assign_speaker_number(2))
+    profiled(app, "another speaker (⌃3)", lambda: app.editor.assign_speaker_number(3))
+    profiled(app, "next segment (↓)", lambda: app.editor.move_segment(+1))
     profiled(app, "scroll the transcript (page down ×10)", lambda: [pt.yview_scroll(1, "pages") or app.update() for _ in range(10)])
     profiled(app, "scroll the transcript (wheel ×40)", lambda: [pt.yview_scroll(3, "units") or app.update() for _ in range(40)])
     scroll_ablation(app, pt)
@@ -364,7 +364,7 @@ def main():
     timed(app, "Code → Edit (⌘E)", lambda: app._set_tx_mode("edit"))
     timed(app, "Edit → Code again", lambda: app._set_tx_mode("code"))
     profiled(app, "a speaker from Code mode (⌃2)", lambda: (app._cd.__setitem__("word", len(app._cd["words"]) // 3),
-                                                       app._assign_speaker_number(2)))
+                                                       app.editor.assign_speaker_number(2)))
     profiled(app, "redraw Code mode (_cd_render)", lambda: app._cd_render(app.active_doc))
     timed(app, "  the coding list (_cd_fill_list)", app._cd_fill_list)
     timed(app, "  the stripes (_cd_draw_stripes)", app._cd_draw_stripes)
@@ -402,7 +402,7 @@ def main():
         app.var_cd_show[k].set(True)
     pump(app, 0.3)
     profiled(app, "a speaker from Code mode again (⌃3)", lambda: (app._cd.__setitem__("word", len(app._cd["words"]) // 2),
-                                                               app._assign_speaker_number(3)))
+                                                               app.editor.assign_speaker_number(3)))
     timed(app, "playhead moves (follow, ×20)", lambda: [app._cd_follow(9000 + k) or app._cdt_playhead(9000 + k) for k in range(20)])
 
     print("\nPlaying the video while coding", flush=True)

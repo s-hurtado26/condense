@@ -42,14 +42,14 @@ ok("merge, keep parts, time mapping, restore part of a cut, LosslessCut project 
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app._render_doc(TD.load(d.path))
-pt = app.preview_text
+app.editor.render_doc(TD.load(d.path))
+pt = app.editor.preview_text
 infos = []
 pipe.messagebox.showinfo = lambda *a, **k: infos.append(a)
 pipe.messagebox.askyesno = lambda *a, **k: True
 
 print("[2] cut with X, view, exports, % checked, undo")
-app._goto_segment(2); app._extend_selection(2, 3)
+app.editor.goto_segment(2); app.editor.extend_selection(2, 3)
 pt._binds["<Key-x>"](None)
 doc = TD.load(d.path)
 assert doc.cuts == [(5.5, 9.0)] and [doc.is_segment_cut(i) for i in range(6)] == [False, False, True, True, False, False]
@@ -64,7 +64,7 @@ assert "✂ 1 cut(s)" in app.lbl_ci_summary.cget("text"), app.lbl_ci_summary.cge
 assert any(it[0] == "cut" for it in app._cdt_items())
 doc.set_checked(0, True); doc.set_checked(2, True); doc.save()
 assert abs(doc.checked_fraction() - 2.5 / (2.5 + 1.5 + 3.0 + 3.5)) < 1e-6   # cut segment 2 does not count
-app._render_doc(TD.load(d.path)); app._goto_segment(2); app._extend_selection(2, 3)
+app.editor.render_doc(TD.load(d.path)); app.editor.goto_segment(2); app.editor.extend_selection(2, 3)
 pt._binds["<Key-X>"](None)                                   # all selected are cut -> restore
 assert TD.load(d.path).cuts == []
 app._undo()
@@ -127,7 +127,7 @@ ok(f"lossless parts {kept}: transcript re-timed to the file actually written ({r
 
 print("[6] export without cuts / without the recording")
 d2 = TD.create(out, "No cuts", res, "small", {}, {}, {"playback": str(video)}, {"inputs": []}); d2.save()
-app._render_doc(TD.load(d2.path))
+app.editor.render_doc(TD.load(d2.path))
 n = len(infos)
 assert app._export_trimmed_dialog() is None and "Nothing is cut yet" in infos[-1][1]
 ok("explains instead of exporting when nothing is cut")

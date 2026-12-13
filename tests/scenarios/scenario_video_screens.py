@@ -25,7 +25,7 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 app._toggle_video_panel()
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 screens = app._video_screens
 assert set(screens) == {"tx"} and app._video_panel_shown  # one screen in the tab (Code and Edit mode)
 

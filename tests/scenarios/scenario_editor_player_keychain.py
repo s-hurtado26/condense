@@ -89,17 +89,17 @@ pipe.launch_gui(); app = holder["app"]
 assert app.var_hf_token.get() == "hf_Remembered1"
 ok("token restored from Keychain at launch")
 d2 = make_doc(Path(tempfile.mkdtemp()))
-app.var_view_mode.set("Paragraphs")
-app._render_doc(TD.load(d2.path))
-txt = app.preview_text
-for sp in app.word_spans:
+app.editor.var_view_mode.set("Paragraphs")
+app.editor.render_doc(TD.load(d2.path))
+txt = app.editor.preview_text
+for sp in app.editor.word_spans:
     assert txt.get(f"{sp['line']}.{sp['c0']}", f"{sp['line']}.{sp['c1']}") == sp["word"], sp
 print("    ---\n    " + txt.content.strip().replace("\n", "\n    ") + "\n    ---")
 assert txt.content.count("SPEAKER_01") == 1
 ok("paragraph view: one block per speaker turn, word spans exact")
-app.var_view_mode.set("Segments"); app._rerender()
+app.editor.var_view_mode.set("Segments"); app.editor.rerender()
 assert txt.content.count("SPEAKER_01") == 2
-app.var_view_mode.set("Paragraphs"); app._rerender()
+app.editor.var_view_mode.set("Paragraphs"); app.editor.rerender()
 ok("view toggles between paragraphs and segments")
 
 launched = []
@@ -113,30 +113,30 @@ played = lambda: next(c for c in reversed(launched) if c and c[0] in ("ffplay", 
 clock = [100.0]
 pipe.time.monotonic = lambda: clock[0]
 
-i_welt = app.span_lookup[(0, 1)]
-app._select_span(i_welt)
-assert app.edit_seg_idx == 0 and app.edit_text.content == "Hallo Welt."
-app.edit_text.delete("1.0", "end"); app.edit_text.insert("1.0", "Hallo Erde.")
-i_dir = app.span_lookup[(2, 2)]
-app._select_span(i_dir)
+i_welt = app.editor.span_lookup[(0, 1)]
+app.editor.select_span(i_welt)
+assert app.editor.edit_seg_idx == 0 and app.editor.edit_text.content == "Hallo Welt."
+app.editor.edit_text.delete("1.0", "end"); app.editor.edit_text.insert("1.0", "Hallo Erde.")
+i_dir = app.editor.span_lookup[(2, 2)]
+app.editor.select_span(i_dir)
 d3 = TD.load(d2.path)
-assert d3.segments[0]["text"].strip() == "Hallo Erde." and app.edit_seg_idx == 2
-assert app.word_spans[app.current_span]["word"] == "dir."
+assert d3.segments[0]["text"].strip() == "Hallo Erde." and app.editor.edit_seg_idx == 2
+assert app.editor.word_spans[app.editor.current_span]["word"] == "dir."
 assert "Hallo Erde." in (d2.path.parent / "P01_paragraphs.txt").read_text()
 ok("edit autosaves when clicking another segment; clicked word still selected correctly; exports updated")
-app.var_seg_speaker.set("SPEAKER_01"); app._save_segment_edit()
+app.editor.var_seg_speaker.set("SPEAKER_01"); app.editor.save_segment_edit()
 assert TD.load(d2.path).paragraphs()[0]["segments"] == [0, 1, 2]
-app.var_seg_speaker.set("SPEAKER_02"); app._save_segment_edit()
+app.editor.var_seg_speaker.set("SPEAKER_02"); app.editor.save_segment_edit()
 ok("speaker of a single segment changed from the editor (paragraphs regroup)")
-app._select_span(app.span_lookup[(2, 1)])
-app._split_at_current_word()
+app.editor.select_span(app.editor.span_lookup[(2, 1)])
+app.editor.split_at_current_word()
 d4 = TD.load(d2.path)
-assert len(d4.segments) == 4 and d4.segments[3]["text"].strip() == "danke dir." and app.edit_seg_idx == 3
-app._load_segment_into_editor(2); app._merge_with_next()
+assert len(d4.segments) == 4 and d4.segments[3]["text"].strip() == "danke dir." and app.editor.edit_seg_idx == 3
+app.editor.load_segment_into_editor(2); app.editor.merge_with_next()
 assert len(TD.load(d2.path).segments) == 3
 ok("split before word / merge with next from the editor")
 
-app._select_span(app.span_lookup[(1, 0)])
+app.editor.select_span(app.editor.span_lookup[(1, 0)])
 assert abs(app.play_pos - 1.0) < 1e-6
 app._toggle_play()
 assert app.playing and "-ss" in played() and played()[played().index("-ss") + 1] == "1.00"
@@ -169,7 +169,7 @@ app._seek_rel = real_seek
 assert moved == [15, -45]
 app._set_skip_step(10)
 ok("the step: 5/10/15/30 s, kept; ⟲ / ⟳ and ⌘[ ⌘] jump one step, with ⇧ three")
-app._jump_low_conf(+1)
+app.editor.jump_low_conf(+1)
 c = played()
 assert "-t" in c and app.playing
 ok("jump to uncertain word plays a short snippet")

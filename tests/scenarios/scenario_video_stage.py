@@ -56,7 +56,7 @@ d.save()
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 app._video_still(5.0)
 scr = app._video_screens["tx"]
 for s in (scr,):

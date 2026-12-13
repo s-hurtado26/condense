@@ -18,15 +18,15 @@ pipe.launch_gui(); app = holder["app"]
 from condense.core.util import parse_time as pt  # noqa: E402
 assert pt("83.4") == 83.4 and pt("1:23.4") == 83.4 and abs(pt("0:01:23.4") - 83.4) < 1e-9 and pt("1,5") == 1.5 and pt("abc") is None and pt("") is None
 ok("time input: 83.4 · 1:23.4 · 0:01:23.4 · 1,5")
-app.var_view_mode.set("Paragraphs")
-app._render_doc(TD.load(d.path))
+app.editor.var_view_mode.set("Paragraphs")
+app.editor.render_doc(TD.load(d.path))
 app.play_pos = 14.2
-start, end, spk = app._insert_defaults()
+start, end, spk = app.editor.insert_defaults()
 assert (start, end, spk) == (14.2, 20.0, "Kim"), (start, end, spk)
 ok("defaults: start = paused position, end = next segment's start, speaker = who spoke before")
 
 print("[2] insert from the dialog path")
-err = app._do_insert_segment("0:00:14.2", "0:00:18.0", "Sam", "and then we went outside to the playground")
+err = app.editor.do_insert_segment("0:00:14.2", "0:00:18.0", "Sam", "and then we went outside to the playground")
 assert err is None
 dd = TD.load(d.path)
 assert [s["text"].strip() for s in dd.segments] == ["So what happened", "and then we went outside to the playground", "Thank you."]
@@ -35,7 +35,7 @@ assert new["speaker"] == "Sam" and new["inserted"] and new["words"][0]["start"] 
 assert all(w["probability"] == 1.0 and w["edited"] for w in new["words"])
 assert "Sam" in dd.roster() and dd.data["edit_history"][-1]["action"] == "insert_segment"
 ok("inserted in time order with the new speaker added; words spread over 14.2–18.0 s, marked typed-by-person; logged")
-assert app.edit_seg_idx == 1 and app.word_spans[app.current_span]["word"] == "and"
+assert app.editor.edit_seg_idx == 1 and app.editor.word_spans[app.editor.current_span]["word"] == "and"
 ok("new segment opens in the editor and its first word is selected")
 para = (d.out_dir / "demo_interview_paragraphs.txt").read_text()
 print("    ---\n    " + para.strip().replace("\n", "\n    ") + "\n    ---")
@@ -44,10 +44,10 @@ assert (d.out_dir / "demo_interview.srt").read_text().count("-->") == 3
 ok("paragraphs and SRT regenerated")
 
 print("[3] same speaker joins the paragraph; validation")
-assert app._do_insert_segment("0:00:13.0", "", "Kim", "uh, at the break") is None
+assert app.editor.do_insert_segment("0:00:13.0", "", "Kim", "uh, at the break") is None
 dd = TD.load(d.path)
 assert [p["speaker"] for p in dd.paragraphs()] == ["Kim", "Sam", "Kim"] and dd.paragraphs()[0]["text"] == "So what happened uh, at the break"
 ok("empty End → sensible length; same-speaker insert merges into the paragraph")
-assert app._do_insert_segment("x", "1:00", "Kim", "hi") and app._do_insert_segment("1:00", "1:02", "Kim", "   ")
+assert app.editor.do_insert_segment("x", "1:00", "Kim", "hi") and app.editor.do_insert_segment("1:00", "1:02", "Kim", "   ")
 ok("bad time or empty text → message in the dialog, nothing inserted")
 print("\nALL TESTS PASSED")

@@ -16,14 +16,14 @@ class TranscriptTabMixin:
         transcript (Edit mode's text with the segment editor under it; Code mode lies under it) beside the video."""
         tab = self.tab_preview
         self._build_mode_switch(tab)
-        self._build_tx_toolbar(self.mode_holder)
+        self.editor.build_tx_toolbar(self.mode_holder)
         self._build_player_row(tab)
         self._build_info_row(tab)
         frame = self._build_tx_area(tab)
-        self._build_segment_editor(frame)
+        self.editor.build_segment_editor(frame)
         self._build_video_panel()
-        self._build_transcript_text(frame)
-        self._bind_transcript_keys(self.preview_text)
+        self.editor.build_transcript_text(frame)
+        self.editor.bind_transcript_keys(self.editor.preview_text)
         self._init_player_state()
 
     def _build_mode_switch(self, tab):
@@ -107,7 +107,7 @@ class TranscriptTabMixin:
         size = (int(event.width), int(event.height))
         last = self.__dict__.get("_txf_size")
         self._txf_size = size
-        pt = self.preview_text
+        pt = self.editor.preview_text
         if not last or last[0] < 50 or size[0] == last[0]:
             if self.__dict__.get("_tx_frozen"):
                 self._tx_freeze_height(size)
@@ -126,12 +126,12 @@ class TranscriptTabMixin:
                 self.after_cancel(job)
             except tk.TclError:
                 pass
-        self._tx_unfreeze_job = self.after(self.TX_RESIZE_REST_MS, self._tx_unfreeze)
+        self._tx_unfreeze_job = self.after(self.editor.TX_RESIZE_REST_MS, self._tx_unfreeze)
 
     def _tx_freeze_height(self, size):
         x, y, w, margin = self._tx_frozen
         try:
-            self.preview_text.place(in_=self.tx_text_frame, x=x, y=y, width=w, height=max(40, size[1] - margin))
+            self.editor.preview_text.place(in_=self.tx_text_frame, x=x, y=y, width=w, height=max(40, size[1] - margin))
         except tk.TclError:
             pass
 
@@ -140,11 +140,11 @@ class TranscriptTabMixin:
         if not self.__dict__.get("_tx_frozen"):
             return
         self._tx_frozen = None
-        anchor = self._view_anchor() if self.__dict__.get("word_spans") else None
+        anchor = self.editor.view_anchor() if self.editor.__dict__.get("word_spans") else None
         try:
-            self.preview_text.place_forget()
-            self.preview_text.grid()
+            self.editor.preview_text.place_forget()
+            self.editor.preview_text.grid()
         except tk.TclError:
             return
         if anchor:  # the same words at the top after wrapping anew
-            self.after_idle(lambda: self._restore_view_anchor(anchor))
+            self.after_idle(lambda: self.editor.restore_view_anchor(anchor))

@@ -115,22 +115,22 @@ st["refresh"](background=False)
 ok("levels Day, Group detected; overview rows carry them; CSV has Day and Group columns")
 
 print("[3] the editor: E marks the selection as an episode; headers, timeline, filter")
-app._render_doc(TD.load(doc.path))
-app._set_multi_selection([2, 3, 4])
-assert app.preview_text._binds["<Key-e>"](None) == "break"  # E is bound in the transcript
+app.editor.render_doc(TD.load(doc.path))
+app.editor.set_multi_selection([2, 3, 4])
+assert app.editor.preview_text._binds["<Key-e>"](None) == "break"  # E is bound in the transcript
 win, ed = app._mark_episode()
 assert ed["start"].get() == pipe.short_ts(11.0) and ed["end"].get() == pipe.short_ts(24.5)
 ed["type"].set("Phase"); ed["label"].set("Intro & Icebreaker"); ed["approx"].set(True)
 ep_id = ed["apply"]()
 assert TD.load(doc.path).get_episode(ep_id)["label"] == "Intro & Icebreaker"
-text = app.preview_text.get("1.0", "end")
+text = app.editor.preview_text.get("1.0", "end")
 assert "▶ Phase Intro & Icebreaker   ≈ 0:00:11 – 0:00:24" in text and "■ end of Phase Intro & Icebreaker" in text, text[:600]
 items = app._cdt_items()
 eps = [i for i in items if i[0] == "episode"]
 assert eps and eps[0][4] is True  # approximate: drawn fainter
-app.var_show_filter.set("In Phase"); app._rerender()
-assert "segment 2 says" in app.preview_text.get("1.0", "end") and "segment 7 says" not in app.preview_text.get("1.0", "end")
-app.var_show_filter.set("All segments"); app._rerender()
+app.editor.var_show_filter.set("In Phase"); app.editor.rerender()
+assert "segment 2 says" in app.editor.preview_text.get("1.0", "end") and "segment 7 says" not in app.editor.preview_text.get("1.0", "end")
+app.editor.var_show_filter.set("All segments"); app.editor.rerender()
 app._undo()
 assert TD.load(doc.path).episodes == []
 app._redo()
@@ -215,8 +215,8 @@ print("[6] project settings: episode types become filters")
 win, ps = app._project_settings_dialog()
 ps["types"].set("Interview, Phase, Plenary"); ps["save"]()
 assert proj.project_settings(study)["episode_types"] == ["Interview", "Phase", "Plenary"]
-app._render_doc(TD.load(doc.path))
-assert "In Plenary" in app.cmb_show.cget("values") if isinstance(app.cmb_show.cget("values"), (list, tuple)) else True
+app.editor.render_doc(TD.load(doc.path))
+assert "In Plenary" in app.editor.cmb_show.cget("values") if isinstance(app.editor.cmb_show.cget("values"), (list, tuple)) else True
 rows = proj.overview(study)
 assert len(next(r for r in rows if r["name"] == "G1D1_session")["episodes"]) == 2
 ok("types saved; overview rows list each transcript's episodes")
@@ -227,14 +227,14 @@ st = proj.project_settings(study)["structure"]
 assert st.sessions == "{Day}/{Group}/Session Recordings", st.sessions
 assert st.interviews == "{Day}/{Group}/Semi-structured Interviews/G{group}D{day}_I{n}", st.interviews
 assert st.levels == ["Day", "Group"]
-app._render_doc(TD.load(doc.path))
+app.editor.render_doc(TD.load(doc.path))
 assert app._next_interview_name() == "G1D1_I2"            # G1D1_I1 exists (and the episode was renamed by its export)
 d2_inter = study / "Day 2 2026-08-11" / "Group 1" / "Semi-structured Interviews"
 d2_inter.mkdir()
 for n in (4, 5):
     (d2_inter / f"G1D2_I{n}.mp4").write_bytes(b"x")
 assert app._next_interview_name() == "G1D1_I6"            # counts across the group's days: I5 on day 2 is taken
-app._set_multi_selection([12, 13])
+app.editor.set_multi_selection([12, 13])
 win, ed = app._mark_episode()
 assert ed["type"].get() == "Interview" and ed["label"].get() == "G1D1_I6", (ed["type"].get(), ed["label"].get())
 # typing only the number (or I7) gives the full name; the preview shows it, saving completes it
@@ -370,7 +370,7 @@ ep_rows = [it for it in app.project_panel.items.values() if it.get("episode") an
 assert len(ep_rows) == 2, ep_rows
 first_seg = {id(it): app.active_doc.episode_segments(it["episode"])[0] for it in ep_rows}
 last = len(app.active_doc.segments) - 1
-app._goto_segment(last); settle()
+app.editor.goto_segment(last); settle()
 other = next(it for it in items if it.get("row") and "error" not in it["row"] and Path(it["transcript"]).resolve() != sess)
 assert app.project_panel.activate(other) == "opened" and app.active_doc.base_name != "G1D1_session"  # remembers `last`
 settle()
@@ -378,8 +378,8 @@ for it in ep_rows:  # from another transcript, then within the open one
     undo_before = len(app.__dict__.get("undo_stack") or [])
     assert app.project_panel.activate(it) == "opened"
     settle()
-    assert app.active_doc.base_name == "G1D1_session" and app.edit_seg_idx == first_seg[id(it)] != last, (app.edit_seg_idx, first_seg[id(it)])
-assert app.__dict__.get("_pending_resume") is None
+    assert app.active_doc.base_name == "G1D1_session" and app.editor.edit_seg_idx == first_seg[id(it)] != last, (app.editor.edit_seg_idx, first_seg[id(it)])
+assert app.editor.__dict__.get("_pending_resume") is None
 del app.after_idle
 # names like D1G3_I1 next to G1D1_I1: both patterns are learned; the most used is first
 sug = proj.suggest_settings(study)["structure"]["interviews"]
@@ -391,20 +391,20 @@ ok("untranscribed session listed and queued from the panel; transcripts open; ep
 
 print("[10] mark whole transcripts checked (100 %) from the menus, with undo")
 d2_path = next(it["transcript"] for it in proj.inventory(study) if it.get("row") and it["row"]["name"] == "G1D2_session")
-app._render_doc(TD.load(doc.path))  # another transcript is open
-assert app._mark_transcripts_checked([d2_path], True) > 0
+app.editor.render_doc(TD.load(doc.path))  # another transcript is open
+assert app.editor.mark_transcripts_checked([d2_path], True) > 0
 assert proj.overview_row(d2_path)["checked_pct"] == 100
-d = TD.load(doc.path); d.cut_segments([0]); d.save(); app._render_doc(TD.load(doc.path))
-app._mark_transcripts_checked([doc.path], True)
+d = TD.load(doc.path); d.cut_segments([0]); d.save(); app.editor.render_doc(TD.load(doc.path))
+app.editor.mark_transcripts_checked([doc.path], True)
 d = TD.load(doc.path)
 assert d.checked_fraction() == 1.0 and not d.segments[0].get("checked")   # a cut segment is left alone
 assert any(e.get("action") == "check_all" for e in d.data.get("edit_history") or [])
 app._undo()
 assert TD.load(doc.path).checked_fraction() < 1.0
-app._render_doc(TD.load(d2_path)); app._undo()
+app.editor.render_doc(TD.load(d2_path)); app._undo()
 assert proj.overview_row(d2_path)["checked_pct"] == 0
 pipe.messagebox.askyesno = lambda *a, **k: False
-assert app._mark_transcripts_checked([d2_path], True) == 0 and proj.overview_row(d2_path)["checked_pct"] == 0
+assert app.editor.mark_transcripts_checked([d2_path], True) == 0 and proj.overview_row(d2_path)["checked_pct"] == 0
 pipe.messagebox.askyesno = lambda *a, **k: True
 ok("open or not: 100 %, cut segments excluded, logged, undoable, asks first")
 
@@ -412,7 +412,7 @@ print("[11] speakers per group: the project's (facilitators) first, then the gro
 assert proj.groups_in(study) == ["Group 1", "Group 2", "Group 3"] or proj.groups_in(study)[:1] == ["Group 1"], proj.groups_in(study)
 proj.save_project(study, ["Facilitator"])
 win, sp = app._project_speakers_dialog()
-app._render_doc(TD.load(doc.path))           # Day 1 / Group 1
+app.editor.render_doc(TD.load(doc.path))           # Day 1 / Group 1
 win, sp = app._project_speakers_dialog()
 assert sp["scope"].get() == "Group 1"        # opens on the open transcript's group
 sp["add"]("Robin"); sp["add"]("Sam"); sp["add"]("Facilitator")  # a project speaker is not repeated in a group
@@ -420,7 +420,7 @@ sp["scope"].set("Group 3"); sp["show"](); sp["add"]("Kim")
 sp["save"]()
 assert proj.group_speakers(study, "Group 1") == ["Robin", "Sam"] and proj.group_speakers(study, "Group 3") == ["Kim"]
 assert app._roster()[:3] == ["Facilitator", "Robin", "Sam"] and "Kim" not in app._roster()
-app._goto_segment(0); app._assign_speaker_number(3)
+app.editor.goto_segment(0); app.editor.assign_speaker_number(3)
 assert TD.load(doc.path).segments[0]["speaker"] == "Sam"
 d2_doc = TD.load(d2_path)                    # Day 2 / Group 1: the same group, so the same children
 assert proj.project_speakers_for(d2_doc.path) == ["Facilitator", "Robin", "Sam"]
@@ -434,45 +434,45 @@ d = TD.load(doc.path)
 for i in range(len(d.segments)):
     d.segments[i]["speaker"] = ("SPEAKER_00", "SPEAKER_01", "SPEAKER_02", "Facilitator")[i % 4]
 d.save()
-app._render_doc(TD.load(doc.path))
-assert app._generic_speakers() == ["SPEAKER_00", "SPEAKER_01", "SPEAKER_02"], app._generic_speakers()
-assert app._merge_speaker("SPEAKER_01", "Robin") > 0               # right-click chip ▸ All segments of SPEAKER_01 are… Robin
+app.editor.render_doc(TD.load(doc.path))
+assert app.editor.generic_speakers() == ["SPEAKER_00", "SPEAKER_01", "SPEAKER_02"], app.editor.generic_speakers()
+assert app.editor.merge_speaker("SPEAKER_01", "Robin") > 0               # right-click chip ▸ All segments of SPEAKER_01 are… Robin
 d = TD.load(doc.path)
 assert not any(s["speaker"] == "SPEAKER_01" for s in d.segments) and sum(s["speaker"] == "Robin" for s in d.segments) > 0
-win, ww = app._match_speakers_dialog()
+win, ww = app.editor.match_speakers_dialog()
 assert set(ww["rows"]) == {"SPEAKER_00", "SPEAKER_02"}
 ww["rows"]["SPEAKER_00"].set("Robin")                               # the same person, split in two by detection
 ww["rows"]["SPEAKER_02"].set("Alex")                                # a name typed in
 before = [s["speaker"] for s in TD.load(doc.path).segments]
 ww["apply"]()
 after = [s["speaker"] for s in TD.load(doc.path).segments]
-assert set(after) == {"Robin", "Alex", "Facilitator"} and app._generic_speakers() == []
+assert set(after) == {"Robin", "Alex", "Facilitator"} and app.editor.generic_speakers() == []
 assert app._roster()[:3] == ["Facilitator", "Robin", "Sam"]         # the saved group names keep their keys
 app._undo()
 assert [s["speaker"] for s in TD.load(doc.path).segments] == before  # one undo step
 ok("chip menu merges one label into a saved name; the dialog names all at once (merging two labels); one undo")
 
 print("[13] Delete key deletes the open segment (after asking)")
-app._render_doc(TD.load(doc.path))
+app.editor.render_doc(TD.load(doc.path))
 n0 = len(TD.load(doc.path).segments)
-app._goto_segment(5)
+app.editor.goto_segment(5)
 pipe.messagebox.askyesno = lambda *a, **k: False
-app.preview_text._binds["<Delete>"](None)
+app.editor.preview_text._binds["<Delete>"](None)
 assert len(TD.load(doc.path).segments) == n0                       # declined: nothing happens
 pipe.messagebox.askyesno = lambda *a, **k: True
-app.preview_text._binds["<Delete>"](None)
+app.editor.preview_text._binds["<Delete>"](None)
 assert len(TD.load(doc.path).segments) == n0 - 1
 app._undo()
 assert len(TD.load(doc.path).segments) == n0
 ok("Del asks, deletes, undo brings it back")
 n0 = len(TD.load(doc.path).segments)
-app._select_span(app.span_lookup[(6, 3)])                            # a word in the middle of segment 7
-app.preview_text._binds["<Key-s>"](None)
+app.editor.select_span(app.editor.span_lookup[(6, 3)])                            # a word in the middle of segment 7
+app.editor.preview_text._binds["<Key-s>"](None)
 assert len(TD.load(doc.path).segments) == n0 + 1
-app._goto_segment(6)
-app.preview_text._binds["<Key-m>"](None)
+app.editor.goto_segment(6)
+app.editor.preview_text._binds["<Key-m>"](None)
 assert len(TD.load(doc.path).segments) == n0
-assert "<Key-i>" in app.preview_text._binds and "<Key-I>" in app.preview_text._binds
+assert "<Key-i>" in app.editor.preview_text._binds and "<Key-I>" in app.editor.preview_text._binds
 ok("S splits before the selected word, M merges with the next, I inserts")
 
 print("[N] the project panel: an iPad recording beside the session — right-click: Add to the Session's Timeline")

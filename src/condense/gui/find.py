@@ -98,8 +98,8 @@ class FindMixin:
     def _hide_find(self):
         self.find_bar.pack_forget()
         self._find_visible = False
-        self.preview_text.tag_remove("FOUND", "1.0", tk.END)
-        self.preview_text.focus_set()
+        self.editor.preview_text.tag_remove("FOUND", "1.0", tk.END)
+        self.editor.preview_text.focus_set()
 
     def _find_rx(self):
         return build_regex(self.var_find.get(), bool(self.var_find_case.get()), bool(self.var_find_words.get()))
@@ -108,17 +108,17 @@ class FindMixin:
         doc, rx = self.active_doc, self._find_rx()
         if doc is None or rx is None:
             return []
-        shown = set(self.__dict__.get("seg_ranges") or {})
+        shown = set(self.editor.__dict__.get("seg_ranges") or {})
         return [(i, n) for i, n in find_in_document(doc, rx) if i in shown]
 
     def _paint_found(self):
-        pt = self.preview_text
+        pt = self.editor.preview_text
         pt.tag_remove("FOUND", "1.0", tk.END)
         if not self.__dict__.get("_find_visible"):
             return
         matches = self._find_matches()
         for i, _ in matches:
-            pt.tag_add("FOUND", *self.seg_ranges[i])
+            pt.tag_add("FOUND", *self.editor.seg_ranges[i])
         total = sum(n for _, n in matches)
         self.lbl_find_count.config(text=(f"{total} in {len(matches)} segment(s)" if matches else
                                          ("no match" if self.var_find.get().strip() else "")))
@@ -128,35 +128,35 @@ class FindMixin:
         if not matches:
             self._paint_found()
             return
-        cur = self.edit_seg_idx
+        cur = self.editor.edit_seg_idx
         if cur is None:
             target = matches[0] if direction > 0 else matches[-1]
         else:
             later = [i for i in matches if (i > cur if direction > 0 else i < cur)]
             target = (later[0] if direction > 0 else later[-1]) if later else (matches[0] if direction > 0 else matches[-1])
-        self._autosave_edit(rerender=False)
-        self._goto_segment(target)
+        self.editor.autosave_edit(rerender=False)
+        self.editor.goto_segment(target)
         self._paint_found()
 
     def _replace_current(self):
-        doc, rx, idx = self.active_doc, self._find_rx(), self.edit_seg_idx
+        doc, rx, idx = self.active_doc, self._find_rx(), self.editor.edit_seg_idx
         if doc is None or rx is None:
             return
         if idx is None or not rx.search(segment_text(doc.segments[idx])):
             self._find_step(+1)
             return
-        self._autosave_edit(rerender=False)
+        self.editor.autosave_edit(rerender=False)
         n = replace_in_document(doc, rx, self.var_replace.get(), {idx})
         if n and self._commit(f"Replaced {n} occurrence(s) in segment {idx + 1}.") is not None:
-            self._rerender()
-            self._load_segment_into_editor(idx)
+            self.editor.rerender()
+            self.editor.load_segment_into_editor(idx)
             self._find_step(+1)
 
     def _replace_all(self):
         doc, rx = self.active_doc, self._find_rx()
         if doc is None or rx is None:
             return
-        self._autosave_edit(rerender=False)
+        self.editor.autosave_edit(rerender=False)
         matches = find_in_document(doc, rx)
         if not matches:
             self._paint_found()
@@ -168,9 +168,9 @@ class FindMixin:
             return
         n = replace_in_document(doc, rx, self.var_replace.get())
         if n and self._commit(f"Replaced {n} occurrence(s) in {len(matches)} segment(s).") is not None:
-            self._rerender()
-            if self.edit_seg_idx is not None:
-                self._load_segment_into_editor(self.edit_seg_idx)
+            self.editor.rerender()
+            if self.editor.edit_seg_idx is not None:
+                self.editor.load_segment_into_editor(self.editor.edit_seg_idx)
 
     # ----- across transcripts -----
     @staticmethod
@@ -214,7 +214,7 @@ class FindMixin:
             except Exception as exc:
                 self._append_log(f"Could not change {path.name}: {exc}", "ERROR")
         if active is not None and any(Path(p).resolve() == Path(active.path).resolve() for p in changed):
-            self._render_doc(TranscriptDocument.load(Path(active.path)))
+            self.editor.render_doc(TranscriptDocument.load(Path(active.path)))
         return changed
 
     def _search_all_dialog(self):
@@ -270,7 +270,7 @@ class FindMixin:
             if not sel:
                 return
             res = state["results"][sel[0]]
-            self._open_at(res["path"], res["seg"])
+            self.editor.open_at(res["path"], res["seg"])
 
         def replace_everywhere():
             r = rx()
@@ -284,7 +284,7 @@ class FindMixin:
                                        "Each transcript gets a backup and new exports, and the change is logged in its edit history.",
                                        parent=win, danger=True):
                 return
-            self._autosave_edit(rerender=False)
+            self.editor.autosave_edit(rerender=False)
             changed = self._replace_all_transcripts(Path(v_dir.get()).expanduser(), r, v_r.get())
             n = sum(changed.values())
             self._append_log(f"Replaced {n} occurrence(s) of “{v_q.get().strip()}” in {len(changed)} transcript(s).", "SUCCESS")

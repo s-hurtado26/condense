@@ -84,7 +84,7 @@ def main():
     app.report_callback_exception = lambda exc, val, tb: errors.append(traceback.format_exception(exc, val, tb))
     app.geometry("1560x960+0+0")
     pump(app, 1.0)
-    app._render_doc(TD.load(docs[0].path))
+    app.editor.render_doc(TD.load(docs[0].path))
     app.notebook.select(app.tab_preview)
     pump(app, 0.5)
     doc = app.active_doc

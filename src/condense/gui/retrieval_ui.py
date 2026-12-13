@@ -286,7 +286,7 @@ class RetrievalWindow(dict):
         app = self.app
         same = lambda: app.active_doc is not None and str(Path(app.active_doc.path).resolve()) == str(Path(r["path"]).resolve())
         if not same():
-            app._open_at(r["path"])
+            app.editor.open_at(r["path"])
         return same()
 
     def go_there(self, r: Optional[Dict] = None):

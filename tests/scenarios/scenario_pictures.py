@@ -69,7 +69,7 @@ d.save()
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 app.play_pos = 12.0
 p1 = app._picture_now()
 assert p1 and pl.get(app.active_doc, p1)["start"] == 12.0 and pl.get(app.active_doc, p1)["video"] is None
@@ -123,7 +123,7 @@ assert pl.get(TD.load(d.path), p1) is None
 app._undo()
 assert pl.get(app.active_doc, p1)["start"] == 40.0
 ok("titled and noted, moved to 0:40, removed, and undo brings it back")
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 app._cdt_items()
 r = app.cdt["rows"]["pictures"]
 hit = next(x for x in app.cdt["picture_hits"] if x[2] == p2)
@@ -167,7 +167,7 @@ print("[7] coding pictures: a time coding over the picture's moment or stretch, 
 from condense.core import project as proj
 from condense.core import coding as cod
 proj.create_project(W)
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 cb = app._cd_codebook()
 assert cb is not None
 k_build = cb.add("Building"); k_tool = cb.add("Tools in use"); cb.save()
@@ -199,7 +199,7 @@ assert pl.get(dd, p2) is None and not [c for c in dd.data.get("codings", []) if 
 app._undo()
 assert [c["code"] for c in pl.codes_of(app.active_doc, p2)] == [k_build]
 ok("a code removed; removing the picture removes its codes, undo brings both back")
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 bars = [it for it in app._cdt_items() if it[0] == "bar"]
 assert len(bars) >= 1 or not app.cdt.get("lanes"), bars
 rp = app._report_dialog()
@@ -213,7 +213,7 @@ assert "Building" in body and "Tools in use" in body
 ok("the code report (Report…) has the pictures under their codes")
 
 print("[8] + Add ▾ on the timeline; episodes coded like pictures (their codes follow them)")
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 app.cdt["in"], app.cdt["out"] = 10.0, 18.0
 labels = [it[0] if it[0] != "cascade" else it[1] for it in app._add_to_timeline_items()]
 assert labels[0] == "Comment on 0:00:10–0:00:18…" and "Code 0:00:10–0:00:18 with" in labels, labels
@@ -240,7 +240,7 @@ ok("an episode coded: a time coding over it that follows its new times and goes 
 
 print("[9] Report…: one dialog — a code report with every video's frames, the photos there, a filmstrip, the timeline around")
 from condense.core import comment_report as crep
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 sub = cb.add("Sharing tools", parent=k_tool); cb.save()
 app.cdt["in"], app.cdt["out"] = 21.0, 33.0
 app._cdt_code_mark(sub)
@@ -287,7 +287,7 @@ assert calls == [("maxqda", ["G2.transcript.json"]), ("subtitles", ["G2.transcri
 assert [it[1] for it in app._export_items() if it[2]].count("Video…") == 1
 ok("for MAXQDA, with subtitles (the transcripts ticked), trimmed (the open one): each opens its own options")
 print("[11] fine tuning: drag a picture, its right-click menu, P, fold the codes, the zoom kept, names on hover")
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 app._cdt_zoom("whole")
 app._cdt_items()
 pid = next(p["id"] for p in pl.placed(app.active_doc) if p["start"] == 30.0)  # L1000101
@@ -340,7 +340,7 @@ assert all(i[3] >= head[0] and i[4] <= head[1] for i in items if i[0] == "bar")
 app._cdt_toggle_fold("codes")
 ok("the codes fold into one line (their bars still shown there)")
 app._cdt_set_view(10.0, 40.0)
-app._render_doc(TD.load(app.active_doc.path))
+app.editor.render_doc(TD.load(app.active_doc.path))
 app.cdt["path"] = None
 app._cdt_items()
 assert app._cdt_view() == (10.0, 40.0), app._cdt_view()

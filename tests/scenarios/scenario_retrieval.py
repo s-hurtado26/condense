@@ -136,7 +136,7 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 pipe.messagebox.askyesno = lambda *a, **k: True
-app._render_doc(TD.load(d11.path))
+app.editor.render_doc(TD.load(d11.path))
 win = app._retrieval_window([c_build])
 win["scope"].set("project")
 win["load"]()

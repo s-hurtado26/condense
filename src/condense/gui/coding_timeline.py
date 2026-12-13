@@ -422,7 +422,7 @@ class CodingTimelineMixin:
         """What + Add ▾ offers, for what is selected (words), the marked range, or the playhead."""
         mark = self._cdt_mark()
         where = (f"{short_ts(mark[0])[:-2]}–{short_ts(mark[1])[:-2]}" if mark else
-                 "the selection" if (self._cd_visible() and self._cd_selection_words()) or self._selected_segments() else
+                 "the selection" if (self._cd_visible() and self._cd_selection_words()) or self.editor.selected_segments() else
                  f"the playhead ({short_ts(self._current_pos())[:-2]})")
         codes = [(name, lambda k=cid: self._add_code_here(k)) for cid, name in self._cd_code_choices()]
         items: List[Tuple] = [(f"Comment on {where}…", lambda: self._comment_dialog(target=self._comment_target()))]
@@ -517,7 +517,7 @@ class CodingTimelineMixin:
         mark = self._cdt_mark()
         if mark is not None:
             return self._episodes_dialog(preset={"type": self._episode_types()[0], "label": "", "start": mark[0], "end": mark[1]})
-        if self._selected_segments():
+        if self.editor.selected_segments():
             return self._mark_episode()
         return self._episodes_dialog()
 
@@ -1617,9 +1617,9 @@ class CodingTimelineMixin:
     def _timeline_jump(self, pos: float):
         import bisect
 
-        i = max(0, bisect.bisect_right(self.span_starts, pos) - 1) if self.span_starts else None
-        if i is not None and i < len(self.word_spans):
-            self._select_span(i)
+        i = max(0, bisect.bisect_right(self.editor.span_starts, pos) - 1) if self.editor.span_starts else None
+        if i is not None and i < len(self.editor.word_spans):
+            self.editor.select_span(i)
         if self.playing:
             self._player_start(pos)
         else:

@@ -17,11 +17,11 @@ class CuttingMixin:
     def _toggle_cut(self):
         """X: cut the selected segments (or the open one); if they are all cut already, restore them."""
         doc = self.active_doc
-        segs = self._selected_segments() if doc is not None else []
+        segs = self.editor.selected_segments() if doc is not None else []
         if not segs:
             self.lbl_status.config(text="Select segments first (click a word; drag or ⇧-click for several), then press X.")
             return
-        self._autosave_edit(rerender=False)
+        self.editor.autosave_edit(rerender=False)
         if all(doc.is_segment_cut(i) for i in segs):
             n = doc.restore_segments(segs)
             msg = f"Restored {n} segment(s)."
@@ -29,9 +29,9 @@ class CuttingMixin:
             n = doc.cut_segments(segs)
             msg = f"Cut {n} segment(s): left out of the exports and skipped when playing ({cutlib.describe(doc.cuts)} in total)."
         if n and self._commit(msg + f" {'⌘' if IS_MAC else 'Ctrl+'}Z undoes.") is not None:
-            self._rerender()
-            if self.edit_seg_idx is not None:
-                self._load_segment_into_editor(self.edit_seg_idx)
+            self.editor.rerender()
+            if self.editor.edit_seg_idx is not None:
+                self.editor.load_segment_into_editor(self.editor.edit_seg_idx)
 
     def _restore_all_cuts(self):
         doc = self.active_doc
@@ -42,7 +42,7 @@ class CuttingMixin:
         doc.set_cuts([])
         doc.log_edit("restore_all_cuts")
         if self._commit("Restored all cuts.") is not None:
-            self._rerender()
+            self.editor.rerender()
 
     def _cut_skip_target(self, previous: float, pos: float) -> Optional[float]:
         """While playing: entering a cut from outside jumps to its end. Starting inside a cut (you clicked a cut word

@@ -50,7 +50,7 @@ print("[2] the dialog re-transcribes them one after another")
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 win, g = app._gaps_dialog(wait=True)
 assert len(g["state"]["gaps"]) == 1
 logs = []
@@ -77,12 +77,12 @@ assert len(TD.load(d.path).segments) == 3
 app._redo()
 
 print("[3] right-click: re-transcribe what is highlighted")
-app._render_doc(TD.load(d.path))
-pt = app.preview_text
+app.editor.render_doc(TD.load(d.path))
+pt = app.editor.preview_text
 seg = 2  # "This one floats …"
-first = app.span_lookup[(seg, 2)]
-last = app.span_lookup[(seg, 6)]
-a, b = app.word_spans[first], app.word_spans[last]
+first = app.editor.span_lookup[(seg, 2)]
+last = app.editor.span_lookup[(seg, 6)]
+a, b = app.editor.word_spans[first], app.editor.word_spans[last]
 pt.tags["sel"] = (f"{a['line']}.{a['c0'] + 1}", f"{b['line']}.{b['c0'] + 2}")  # from inside "floats" to inside "think"
 rng = app._selection_time_range()
 assert rng == (a["start"], b["end"]), rng
@@ -94,8 +94,8 @@ assert pipe.short_ts(a["start"])[:-2] in label, label
 m.invoke(label)
 assert asked == [rng]
 pt.tags.pop("sel")
-app.sel_segs = []
-app._span_at = lambda e: app.span_lookup[(0, 1)]
+app.editor.sel_segs = []
+app.editor.span_at = lambda e: app.editor.span_lookup[(0, 1)]
 m = app._transcript_menu(type("E", (), {"x_root": 5, "y_root": 5, "x": 1, "y": 1})())
 m.invoke(next(lb for lb in m.labels() if lb.startswith("Re-transcribe")))
 assert asked[-1] == (TD.load(d.path).segments[0]["start"], TD.load(d.path).segments[0]["end"])

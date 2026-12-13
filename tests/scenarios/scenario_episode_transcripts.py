@@ -54,7 +54,7 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 pipe.messagebox.askyesno = lambda *a, **k: True
-app._render_doc(TD.load(doc.path))
+app.editor.render_doc(TD.load(doc.path))
 
 print("[1] a phone's video made an episode: the Episodes dialog with its stretch; its own transcript, on its clock")
 win, ed = app._video_episode_dialog(vid)
@@ -163,7 +163,7 @@ assert [r["name"] for r in rt.collect(sessions[1:], study)] == ["Interview Robin
 ok("Online risk once with both transcripts chosen; the interview's own transcript on its own has it too")
 assert Path(app._open_episode_transcript(ep_id)).resolve() == own.resolve() and Path(app.active_doc.path).resolve() == own.resolve()
 ok("Open its transcript: the interview alone, for Export ▾")
-app._open_at(str(d.path))
+app.editor.open_at(str(d.path))
 app.active_doc.remove_video(vid)
 assert ep_id not in [e["id"] for e in cl.linked_episodes(app.active_doc)]
 ok("its video removed from the session: the episode is no longer kept in step (its transcript stays)")

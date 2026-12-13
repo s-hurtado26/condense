@@ -70,7 +70,7 @@ print("[3] GUI: no video → 'Link a video…' → the original recording plays 
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 assert app._video_media() is None
 app._video_still(0.0)
 assert app._link_btn_shown and "Link the recording's video" in app.video_label.cget("text"), app.video_label.cget("text")
