@@ -10,7 +10,7 @@ MODULES = [
     "condense.core.util", "condense.core.exports", "condense.core.transcript", "condense.media.losslesscut",
     "condense.asr.runner", "condense.pipeline.encode", "condense.pipeline.transcribe", "condense.pipeline.worker", "condense.platform.mac", "condense.settings",
     "condense.gui.theme", "condense.gui.widgets", "condense.gui.dialogs", "condense.gui.queue_panel",
-    "condense.gui.settings_tab", "condense.gui.editor", "condense.gui.navigation", "condense.gui.history", "condense.gui.review_marks", "condense.gui.player", "condense.gui.segments", "condense.gui.rerun",
+    "condense.gui.settings_tab", "condense.gui.transcript_tab", "condense.gui.editor", "condense.gui.navigation", "condense.gui.history", "condense.gui.review_marks", "condense.gui.player", "condense.gui.segments", "condense.gui.rerun",
     "condense.gui.video", "condense.gui.subtitles_ui", "condense.gui.storage_ui", "condense.gui.gaps_ui", "condense.gui.overview_ui", "condense.gui.memory_ui", "condense.gui.coding_timeline", "condense.gui.maxqda_copy", "condense.media.compress", "condense.core.memory", "condense.core.attributes", "condense.core.names", "condense.core.gaps", "condense.core.storage", "condense.media.subtitles", "condense.gui.updates_ui", "condense.gui.gpu_check", "condense.gui.file_dialogs", "condense.gui.cutting", "condense.gui.trim_dialog", "condense.gui.find", "condense.gui.project", "condense.gui.episodes", "condense.gui.project_panel", "condense.gui.coding_tab", "condense.core.coding", "condense.core.episodes", "condense.core.align", "condense.core.videolink", "condense.core.structure", "condense.gui.app", "condense.core.project", "condense.core.cuts", "condense.media.trim", "condense.updates",
 ]
 

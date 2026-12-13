@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.58.0 — 2026-12-13
+
+The Transcript tab sorted, so the editor can become a part of its own. (Components, step three, part two.) Everything
+looks and works the same.
+
+- **The Transcript tab's layout is a module of its own,** `gui/transcript_tab.py`: the Code | Edit switch, the summary
+  line with the text size, and the pane beside the video where Edit and Code mode lie one above the other (and how it
+  keeps steady while the window is dragged). The editor module had built all of it.
+- **The player builds its own row** (play, speed, follow, the time) and sets its own starting state.
+- **Reopening a transcript where you left off** sits with moving between segments (`navigation.py`), not with saving
+  and undo. `history.py` is now only saving, exports, undo and backups, for Edit and Code mode alike.
+- The editor module keeps what is Edit mode's own: its toolbar, the segment editor, the transcript text, its keys,
+  drawing, selection, the checked bar and notes.
+
 ## 0.57.0 — 2026-12-13
 
 Each module does one job: the player only plays. (Components, step three, part one.) Everything looks and works the
