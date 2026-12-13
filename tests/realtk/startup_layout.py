@@ -84,6 +84,10 @@ elif variant == "edit toolbar":
     clear(app.editor.tx_bar)
 elif variant == "menu bar":
     app.config(menu="")
+elif variant == "transcript tab first":
+    app.notebook.select(app.tab_preview)
+elif variant == "hidden until laid out":
+    app.withdraw()
 elif variant.startswith("settings: "):
     def walk(w):
         yield w
@@ -125,6 +129,8 @@ if variant == "as it is":  # who is resized during the first layout, and to what
         w.bind("<Configure>", lambda e, n=name, w=w: sizes[n].append((e.width, e.height)) if e.widget is w else None,
                add="+")
 t = time.perf_counter(); app.update_idletasks(); idle = time.perf_counter() - t
+if variant == "hidden until laid out":
+    app.deiconify()
 t = time.perf_counter(); app.update(); draw = time.perf_counter() - t
 show = None
 if variant == "as it is":  # then the Settings tab, opened for the first time
@@ -140,7 +146,7 @@ VARIANTS = ["as it is", "settings tab", "tasks tab", "project tab", "console tab
             "settings: no labels", "settings: no entries",
             "fix: wrap from 300 px", "fix: rewrap once per idle", "fix: cards once per idle",
             "fix: wrap from 300 px + rewrap once per idle + cards once per idle",
-            "fix: rewrap once per idle + cards once per idle"]
+            "fix: rewrap once per idle + cards once per idle", "transcript tab first", "hidden until laid out"]
 
 
 def run(variant: str) -> dict:
@@ -177,7 +183,7 @@ def main():
                   f"opening the Settings tab then took {(r.get('show') or 0) * 1000:.0f} ms)", flush=True)
             continue
         saved = (base["idle"] + base["draw"]) - (r["idle"] + r["draw"])
-        label = v if v.startswith("fix: ") else "without " + v
+        label = v if v.startswith("fix: ") or v in ("transcript tab first", "hidden until laid out") else "without " + v
         extra = f"; labels told their size {r.get('configures')} times" if v.startswith("fix: ") else ""
         print(f"    {label:24} layout {r['idle'] * 1000:6.0f} ms   draw {r['draw'] * 1000:6.0f} ms   "
               f"saves {saved * 1000:6.0f} ms   ({r['removed']} widgets removed{extra})", flush=True)
