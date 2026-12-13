@@ -153,6 +153,8 @@ def main():
     variant("window: + the iPad, subtitles", tiles=True, cc=True)
     app._video_pop_in()
     app.destroy()
+    import json
+    (WORK / "playback.json").write_text(json.dumps(results, indent=1), encoding="utf-8")  # (for baseline.py)
     bad = []
     for name, r in results.items():  # the window must keep up: busy drawing at most 85 % of the time
         if r["busy_pct"] > 85.0:

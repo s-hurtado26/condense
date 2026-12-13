@@ -18,6 +18,8 @@ The first step of the cleanup: one way to do each thing, and less code that noth
 - **Removed:** the three old windows *Report…* replaced in 0.38 (the comment report, commentary over time, the
   pictures export; none could be opened from the menus any more), ten functions nothing called, and three settings
   only those windows used: about 290 lines fewer, with the new options in.
+- *For development:* `tests/realtk/baseline.py` puts the numbers the refactor is measured by into one table on every
+  CI platform: start-up, the main window's redraw, and the timings of the 5-hour session and of playing.
 
 ## 0.41.4 — 2026-12-04
 
