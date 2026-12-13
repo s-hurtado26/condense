@@ -1046,7 +1046,11 @@ def main():
     ct.tag_remove("sel", "1.0", "end")
     ct.see(f"{words[first][0]}.0")
     pump(app, 0.5)
-    assert app.code_mode.state.get("stripe_hits"), "no coding stripes drawn"
+    assert app.code_mode.state.get("stripe_hits"), ("no coding stripes drawn", "text h", ct.winfo_height(), ct.yview(),
+        "word", ct.dlineinfo(f"{words[first][0]}.{words[first][1]}"), "stripes", app.code_mode.stripes.winfo_width(),
+        app.code_mode.stripes.winfo_height(), app.code_mode.stripes.winfo_ismapped(), "list", app.code_mode.list_panel.winfo_height(),
+        "timeline", app.tl_frame.winfo_height(), "window", app.winfo_width(), app.winfo_height(),
+        "resolved", [(r.get("kind"), r.get("words")) for r in app.code_mode.state.get("resolved") or []][:4])
     # episodes, codes and comments in Code mode: the episode's text tinted with its line in the margin, codes as
     # lines, a comment as ✎ at the end of its line; each can be switched off (Show ▾) and back on
     w9_index = f"{words[first][0]}.{words[first][1]}"
