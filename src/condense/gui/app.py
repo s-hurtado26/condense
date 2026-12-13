@@ -59,6 +59,10 @@ from condense.gui.memory_ui import MemoryMixin
 class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
+        # Hidden while it is built, shown at the end of __init__: Tk then lays the window out once, at its size. Shown
+        # from the start, it settled in ~28 passes as its parts found their sizes, each redoing the Settings tab's
+        # wrapped text — with Tk 9 on the Mac ~0.7 s of the start-up (tests/realtk/startup_layout.py, 0.62.2).
+        self.withdraw()
         self.title("Condense — Video, Audio & Transcripts")
         self.configure(bg=THEME["bg_root"])
         self.settings = SettingsStore.load()
@@ -128,6 +132,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self._background(self._probe_system, what="Checking the system (ffmpeg, Whisper, the GPU)")
         self._attach_log()
         self.after(100, self._poll_queue)
+        self.deiconify()
 
     # ================================================================== styles, fonts, zoom
     def _set_initial_geometry(self):
