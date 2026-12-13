@@ -65,10 +65,7 @@ class GpuCheckMixin:
 
     def _show_text_window(self, title: str, text: str):
         T = THEME
-        win = tk.Toplevel(self)
-        win.title(title)
-        win.configure(bg=T["bg_panel"])
-        self._tie(win)
+        win = self._dialog(title, pad=(0, 0))
         body = tk.Text(win, width=88, height=min(18, text.count("\n") + 3), wrap=tk.WORD, bg=T["bg_input"], fg=T["fg_primary"],
                        font=self.f["mono_small"], relief=tk.FLAT, padx=12, pady=10, highlightthickness=0)
         body.insert("1.0", text)
@@ -79,7 +76,6 @@ class GpuCheckMixin:
         self._tool(bar, "Close", win.destroy, primary=True).pack(side=tk.RIGHT)
         self._tool(bar, "Test again", lambda: (win.destroy(), self._test_gpu())).pack(side=tk.RIGHT, padx=(0, 6))
         self._tool(bar, "Copy", lambda: (self.clipboard_clear(), self.clipboard_append(text))).pack(side=tk.LEFT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win
 
     def _gpu_preflight(self, tasks: List[Dict]) -> bool:

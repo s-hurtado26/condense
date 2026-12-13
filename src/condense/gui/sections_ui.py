@@ -52,9 +52,7 @@ class SectionsMixin:
                 days.append(day)
             by_day.setdefault(day, []).append(r)
         days.sort(key=proj.natural_key)
-        win = tk.Toplevel(self)
-        win.title("Workshop sections")
-        win.configure(bg=bg, padx=16, pady=14)
+        win = self._dialog("Workshop sections", bg=bg)
         st: Dict = {"win": win, "data": data, "day": tk.StringVar(value=days[0] if days else ""), "rows": [],
                     "modes": {}, "shifts": {}, "previews": {}}
         self._label(win, "The agenda of a day — its sections, with times from the start of the recording — for all its "
@@ -132,9 +130,7 @@ class SectionsMixin:
 
         def choose_color(fr, store):
             """Ten colours to click, and Other… for any colour."""
-            pop = tk.Toplevel(win)
-            pop.title("Colour")
-            pop.configure(bg=bg, padx=8, pady=8)
+            pop = self._dialog("Colour", parent=win, bg=bg, pad=(8, 8))
             pop.resizable(False, False)
             grid = tk.Frame(pop, bg=bg)
             grid.pack()
@@ -316,9 +312,7 @@ class SectionsMixin:
             data["transcripts"][key] = cur
 
         def own_dialog(key, r):
-            sub = tk.Toplevel(win)
-            sub.title(f"Sections of {r.get('name', '')}")
-            sub.configure(bg=bg, padx=14, pady=12)
+            sub = self._dialog(f"Sections of {r.get('name', '')}", parent=win, bg=bg, pad=(14, 12))
             cur = data["transcripts"].get(key) or {}
             if not cur.get("own"):  # start from the day's
                 keep_day()
@@ -393,5 +387,4 @@ class SectionsMixin:
         st.update(save=save, add=add_row, own=own_dialog, copy_from=copy_from, show_day=show_day, choose_color=choose_color,
                   recolor=recolor)
         show_day()
-        win.bind("<Escape>", lambda e: win.destroy())
         return win, st

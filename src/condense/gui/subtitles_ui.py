@@ -35,10 +35,7 @@ class SubtitlesMixin:
                                 "Link a video… first. Audio-only transcripts cannot get subtitles in a picture.", parent=self)
             return None
         T = THEME
-        win = tk.Toplevel(self)
-        win.title("Video with subtitles")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Video with subtitles")
         self._label(win, "A copy of the video with the transcript as subtitles, saved next to each transcript as "
                          "<name>_subtitled. Cut parts are left out of the subtitles; the video itself is not cut.",
                     font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=540, justify=tk.LEFT).pack(anchor="w")

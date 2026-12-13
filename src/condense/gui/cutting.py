@@ -71,10 +71,7 @@ class CuttingMixin:
         dur = info["duration"] or self._duration()
         kept = cutlib.keep_intervals(doc.cuts, dur)
         new_len = sum(b - a for a, b in kept)
-        win = tk.Toplevel(self)
-        win.title("Export trimmed video and transcript")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Export trimmed video and transcript")
         self._label(win, "Export trimmed video and transcript", font="title", bg=T["bg_panel"]).pack(anchor="w")
         self._label(win, f"{cutlib.describe(doc.cuts)} cut from {src.name}: {short_ts(dur)[:-2]} → {short_ts(new_len)[:-2]}.\n"
                          "The transcript is re-timed to the trimmed file, so MAXQDA links it correctly — import the trimmed "
@@ -107,7 +104,6 @@ class CuttingMixin:
 
         self._tool(bar, "Export", go, primary=True).pack(side=tk.RIGHT)
         self._tool(bar, "Cancel", win.destroy).pack(side=tk.RIGHT, padx=(0, 6))
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win
 
     def _start_trim_export(self, src: Path, mode: str, save_llc: bool):

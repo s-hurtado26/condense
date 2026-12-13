@@ -92,10 +92,7 @@ class UpdatesMixin:
     # ----- the dialog -----
     def _show_update_dialog(self, info: Dict):
         T = THEME
-        win = tk.Toplevel(self)
-        win.title("Update available")
-        win.configure(bg=T["bg_panel"])
-        self._tie(win)
+        win = self._dialog("Update available", pad=(0, 0))
         win.minsize(460, 300)
         self._label(win, f"Condense {info['version']} is available", font="title", bg=T["bg_panel"]).pack(anchor="w", padx=16, pady=(14, 2))
         self._label(win, f"You have {__version__}. Your settings, tasks and transcripts are kept.", font="small",
@@ -115,7 +112,6 @@ class UpdatesMixin:
         self._tool(bar, "Later", win.destroy).pack(side=tk.RIGHT, padx=(0, 6))
         self._tool(bar, "Skip this version", lambda: (self._skip_version(info["version"]), win.destroy())).pack(side=tk.RIGHT, padx=(0, 6))
         self._tool(bar, "Release page", lambda: webbrowser.open(info.get("url") or updates.RELEASES_PAGE)).pack(side=tk.LEFT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win
 
     def _skip_version(self, version: str):

@@ -54,10 +54,7 @@ class OverviewMixin:
         if project is None:
             return self._project_start_dialog()
         T = THEME
-        win = tk.Toplevel(self)
-        win.title(f"Project — {proj.project_name(project)}")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        self._tie(win)
+        win = self._dialog(f"Project — {proj.project_name(project)}", pad=(14, 12))
         top = tk.Frame(win, bg=T["bg_panel"])
         top.pack(fill=tk.X)
         self._label(top, proj.project_name(project), font="body_bold", bg=T["bg_panel"]).pack(side=tk.LEFT)
@@ -100,7 +97,7 @@ class OverviewMixin:
             tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
             sb.pack(side=tk.RIGHT, fill=tk.Y)
             tree.bind("<Double-Button-1>", open_selected)
-            tree.bind("<Return>", open_selected)
+            tree.bind("<Return>", lambda e: (open_selected(e), "break")[-1])
             state["tree"] = tree
             return tree
 
@@ -287,10 +284,7 @@ class OverviewMixin:
     def _set_attribute_dialog(self, project: Path, paths: List[Path], on_done=None):
         T = THEME
         defs = attrlib.definitions(proj.load_project(project / proj.PROJECT_FILE))
-        win = tk.Toplevel(self)
-        win.title("Set attribute")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Set attribute")
         self._label(win, f"For {len(paths)} transcript(s)", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=2, sticky="w")
         v_name = tk.StringVar(value=defs[0]["name"] if defs else "")
         v_val = tk.StringVar(value="")
@@ -341,10 +335,7 @@ class OverviewMixin:
         """The project's own attributes: names and (optionally) the values to choose from."""
         T = THEME
         defs = attrlib.definitions(proj.load_project(project / proj.PROJECT_FILE))
-        win = tk.Toplevel(self)
-        win.title("Attributes")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Attributes")
         self._label(win, "Facts about each transcript to filter and compare by — like MAXQDA's document variables. Day, "
                          "group, type and date come from the folders; add your own here (Activity, Condition, "
                          "Facilitator …), optionally with the values to choose from.", font="small", fg=T["fg_secondary"],
@@ -470,10 +461,7 @@ class OverviewMixin:
         data = proj.load_project(project / proj.PROJECT_FILE)
         st = {"entries": nameslib.merge_people(nameslib.name_list(data), self._project_people(project, rows)),
               "paths": [Path(p) for p in (paths or [r["path"] for r in rows if "error" not in r])]}
-        win = tk.Toplevel(self)
-        win.title("Names & pseudonyms")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Names & pseudonyms")
         self._label(win, "Everyone in the study, from the speaker lists and transcripts. Rename throughout changes a name in "
                          "every transcript (speakers and where it is said); pseudonyms change nothing here and are used "
                          "by exports with pseudonyms.", font="small", fg=T["fg_secondary"], bg=T["bg_panel"],
@@ -599,7 +587,7 @@ class OverviewMixin:
             return True
 
         tree.bind("<<TreeviewSelect>>", pick)
-        ent.bind("<Return>", set_pseudonym)
+        ent.bind("<Return>", lambda e: (set_pseudonym(e), "break")[-1])
         self._tool(form, "Set", set_pseudonym).pack(side=tk.LEFT)
         self._tool(form, "Give the rest pseudonyms", suggest).pack(side=tk.LEFT, padx=(12, 4))
         self._entry(form, v_prefix, font="small", width=5).pack(side=tk.LEFT)

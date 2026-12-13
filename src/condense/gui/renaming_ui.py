@@ -24,9 +24,7 @@ class RenamingMixin:
         saved = data.get("rename_patterns") or {}
         st_ = proj.project_settings(project).get("structure")
         clip_pattern = st_.name_alts[0] if st_ is not None and st_.name_alts else ""
-        win = tk.Toplevel(self)
-        win.title("Name recordings by pattern")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
+        win = self._dialog("Name recordings by pattern")
         self._label(win, "Names that say what a recording is — group, day and date — so a file makes sense without its "
                          "folders. Its transcript, results folder and copies are renamed with it, and every link to it is "
                          "updated. Nothing changes until you press Rename, and it can be undone.",
@@ -44,7 +42,7 @@ class RenamingMixin:
             e = tk.Entry(grid, textvariable=st[key], width=46, font=self.f["mono_small"], bg=T["bg_input"],
                          fg=T["fg_primary"], insertbackground=T["fg_primary"], relief=tk.FLAT)
             e.grid(row=r, column=1, sticky="we", padx=(8, 0), pady=2)
-            e.bind("<Return>", lambda ev: preview())
+            e.bind("<Return>", lambda ev: (preview(), "break")[-1])  # (Enter shows the new names; it never renames)
         grid.columnconfigure(1, weight=1)
         st["new_clips"] = tk.BooleanVar(value=False)
         self._check(win, f"Name new interview clips this way too (now: {clip_pattern or '—'})", st["new_clips"],
@@ -197,7 +195,6 @@ class RenamingMixin:
         if not rn.last_was_rename(project):
             btn_undo.configure(state=tk.DISABLED)
         st.update(preview=preview, toggle=toggle, edit=edit, rename=rename, undo=undo)
-        win.bind("<Escape>", lambda e: win.destroy())
         win.after(50, preview)
         return win, st
 

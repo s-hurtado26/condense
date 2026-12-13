@@ -154,10 +154,7 @@ class RerunMixin:
         else:
             start = self._current_pos()
             end = start + 10.0
-        win = tk.Toplevel(self)
-        win.title("Re-transcribe passage")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Re-transcribe passage")
         self._label(win, "Run Whisper again on part of this recording", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=3, sticky="w")
         self._label(win, kbd("The segments in this time range are replaced by the new result. Your other edits stay untouched, and ⌘Z undoes it. "
                              "Useful for mumbled speech (bigger model), a language switch (force the language) or an English version (translate)."),
@@ -378,10 +375,7 @@ class RerunMixin:
             return
         self._autosave_edit()
         T = THEME
-        win = tk.Toplevel(self)
-        win.title("Re-run speaker detection")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Re-run speaker detection")
         part = doc.segments if seg_range is None else doc.segments[seg_range[0]:seg_range[1] + 1]
         manual = sum(1 for sg in part if sg.get("speaker_manual"))
         if seg_range is None:

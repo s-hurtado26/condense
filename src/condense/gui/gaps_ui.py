@@ -81,10 +81,7 @@ class GapsMixin:
             messagebox.showinfo("Untranscribed stretches", "The recording of this transcript was not found.", parent=self)
             return None
         T = THEME
-        win = tk.Toplevel(self)
-        win.title(f"Untranscribed stretches — {doc.base_name}")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        self._tie(win)
+        win = self._dialog(f"Untranscribed stretches — {doc.base_name}", pad=(14, 12))
         self._label(win, "Stretches where the recording has voices as loud as the transcribed talk, but the transcript has "
                          "nothing — what Whisper skipped. Listen to one, then re-transcribe the ones with talk you need.",
                     font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=620, justify=tk.LEFT).pack(anchor="w")

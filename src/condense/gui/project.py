@@ -124,10 +124,7 @@ class ProjectMixin:
     # ================================================================== start / new / open
     def _project_start_dialog(self):
         T = THEME
-        win = tk.Toplevel(self)
-        win.title("Projects")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Projects")
         self._label(win, "No project open", font="body_bold", bg=T["bg_panel"]).pack(anchor="w")
         self._label(win, INTRO, font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=460, justify=tk.LEFT).pack(anchor="w", pady=(4, 10))
         row = tk.Frame(win, bg=T["bg_panel"])
@@ -140,15 +137,11 @@ class ProjectMixin:
             for r in recent[:6]:
                 self._tool(win, f"{proj.project_name(Path(r))}  —  {r}",
                            lambda r=r: (win.destroy(), self._open_project_folder(Path(r)))).pack(anchor="w", fill=tk.X, pady=1)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win, {"recent": recent}
 
     def _new_project_dialog(self):
         T = THEME
-        win = tk.Toplevel(self)
-        win.title("New project")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("New project")
         self._label(win, "New project", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=3, sticky="w")
         self._label(win, "Choose the study's folder — the one that holds, or will hold, its sessions. Transcripts already in "
                          "it or its subfolders become part of the project; nothing is moved. To start an empty folder, "
@@ -223,7 +216,6 @@ class ProjectMixin:
         bar.grid(row=11, column=0, columnspan=3, sticky="e", pady=(12, 0))
         self._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
         self._tool(bar, "Create Project", create, primary=True).pack(side=tk.LEFT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win, {"folder": v_folder, "name": v_name, "speakers": v_spk, "levels": v_levels, "skip": v_skip, "create": create,
                      "choose": choose, "detect": detect, "error": lbl_err}
 
@@ -268,10 +260,7 @@ class ProjectMixin:
         lists = {ALL: list(proj.load_project(f)["speakers"]) if f else []}
         for g in groups:
             lists[g] = proj.group_speakers(folder, g)
-        win = tk.Toplevel(self)
-        win.title("Speakers")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        self._tie(win)
+        win = self._dialog("Speakers", pad=(14, 12))
         self._label(win, "Project speakers appear in every group (e.g. facilitators). Group speakers only in that group's "
                          "transcripts, on every day (its children). Number keys: the project's first, then the group's.",
                     font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=420, justify=tk.LEFT).pack(anchor="w")
@@ -362,7 +351,7 @@ class ProjectMixin:
 
         cmb.bind("<<ComboboxSelected>>", show)
         self._tool(row, "Add", add).pack(side=tk.LEFT, padx=(6, 0))
-        ent.bind("<Return>", lambda e: add())
+        ent.bind("<Return>", lambda e: (add(), "break")[-1])  # (Enter adds the name; it doesn't close the window)
         bar = tk.Frame(win, bg=T["bg_panel"])
         bar.pack(fill=tk.X, pady=(8, 0))
         for text, cmd in (("↑", lambda: move(-1)), ("↓", lambda: move(+1)), ("Remove", remove), ("Add names from transcripts", from_transcripts)):
@@ -388,10 +377,7 @@ class ProjectMixin:
         data = proj.load_project(folder / proj.PROJECT_FILE)
         cur = data.get("structure") or proj.suggest_settings(folder, cfg["skip"])["structure"]
         preset = next((k for k, v in stlib.PRESETS.items() if v == cur), stlib.CUSTOM)
-        win = tk.Toplevel(self)
-        win.title("Project settings")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Project settings")
         self._label(win, f"Project settings — {folder}", font="body_bold", bg=T["bg_panel"]).grid(row=0, column=0, columnspan=3, sticky="w")
         v_name = tk.StringVar(value=cfg["name"])
         v_preset = tk.StringVar(value=preset)
@@ -491,7 +477,6 @@ class ProjectMixin:
         bar.grid(row=r, column=0, columnspan=3, sticky="e", pady=(14, 0))
         self._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
         self._tool(bar, "Save", save, primary=True).pack(side=tk.LEFT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         preview()
         return win, {"name": v_name, "preset": v_preset, "sessions": v_sess, "interviews": v_int, "skip": v_skip, "types": v_types,
                      "names": v_names, "save": save, "on_preset": on_preset, "detect": detect, "preview": lbl_preview, "error": lbl_err}
@@ -504,10 +489,7 @@ class ProjectMixin:
         if folder is None:
             return self._project_start_dialog()
         st = proj.project_settings(folder)["structure"]
-        win = tk.Toplevel(self)
-        win.title("Tidy unsorted folders")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        self._tie(win)
+        win = self._dialog("Tidy unsorted folders", pad=(14, 12))
         self._label(win, "Where the files in your …Unsorted folders belong, read from their names and the project's structure. "
                          "This is only a plan: nothing is moved unless you click Move and confirm. Every move is recorded in "
                          f"{stlib.MOVES_FILE} and can be undone here.", font="small", fg=T["fg_secondary"], bg=T["bg_panel"],
@@ -574,6 +556,5 @@ class ProjectMixin:
         self._tool(bar, "Undo last move", undo).pack(side=tk.LEFT, padx=(6, 0))
         self._tool(bar, "Refresh", refresh).pack(side=tk.LEFT, padx=(6, 0))
         self._tool(bar, "Close", win.destroy).pack(side=tk.RIGHT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         refresh()
         return win, {"plan": lambda: state["plan"], "move": move, "undo": undo, "refresh": refresh, "label": lbl}

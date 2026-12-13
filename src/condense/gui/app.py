@@ -8,6 +8,7 @@ from condense.gui.navigation import NavigationMixin
 from condense.gui.review_marks import ReviewMarksMixin
 from condense.gui.player import PlayerMixin
 from condense.gui.background import BackgroundMixin
+from condense.gui.dialogs import DialogMixin
 from condense.gui.queue_panel import QueueMixin
 from condense.gui.rerun import RerunMixin
 from condense.gui.settings_tab import SettingsTabMixin
@@ -43,7 +44,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(BackgroundMixin, QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, EditorMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, ProjectPanelMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -1145,11 +1146,9 @@ class CondenseApp(BackgroundMixin, QueueMixin, SettingsTabMixin, EditorMixin, Na
         self.notebook.select(self.tab_console)
 
     def _show_setup_modal(self):
-        win = tk.Toplevel(self)
-        win.title("Setup & Status")
+        win = self._dialog("Setup & Status", pad=(0, 0))
         win.geometry("720x520")
         win.minsize(480, 320)
-        win.configure(bg=THEME["bg_panel"])
         bar = tk.Frame(win, bg=THEME["bg_panel"])
         bar.pack(fill=tk.X, padx=14, pady=(12, 0))
         self._tool(bar, self._install_label(), lambda: (win.destroy(), self._install_desktop_shortcut())).pack(side=tk.LEFT)

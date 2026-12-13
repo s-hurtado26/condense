@@ -50,10 +50,7 @@ class TrimDialogMixin:
             messagebox.showerror("Trim", f"Could not read {video.name}.", parent=self)
             return None
         st = {"cuts": llc_cuts(video, dur), "pos": 0.0, "start": None, "imgs": {}, "proc": None}
-        win = tk.Toplevel(self)
-        win.title(f"Trim before transcribing — {video.name}")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        self._tie(win)
+        win = self._dialog(f"Trim before transcribing — {video.name}", pad=(14, 12))
         self._label(win, "Mark the parts to leave out (setup, breaks …). They are skipped before transcribing.", font="small",
                     fg=T["fg_secondary"], bg=T["bg_panel"]).pack(anchor="w")
         respect = self.__dict__.get("var_respect_llc")

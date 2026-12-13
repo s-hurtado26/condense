@@ -249,10 +249,7 @@ class ReviewMarksMixin:
         T = THEME
         generic = self._generic_speakers()
         names = [n for n in self._roster() if not n.startswith(("SPEAKER_", "Speaker "))]
-        win = tk.Toplevel(self)
-        win.title("Who is who?")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Who is who?")
         self._label(win, "Speaker detection labels voices SPEAKER_00, SPEAKER_01 … Listen to each and choose who it is: all of "
                          "its segments get that name. Two labels can get the same name (the same person split in two). "
                          f"One undo step ({kbd('⌘Z')}).", font="small", fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=620,
@@ -295,7 +292,6 @@ class ReviewMarksMixin:
         bar.grid(row=2 * len(generic) + 2, column=0, columnspan=4, sticky="e", pady=(10, 0))
         self._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
         self._tool(bar, "Apply", apply, primary=True).pack(side=tk.LEFT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win, {"rows": rows, "apply": apply, "KEEP": KEEP}
 
     def _assign_speaker(self, name: str):

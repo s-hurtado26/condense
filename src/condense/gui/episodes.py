@@ -112,10 +112,7 @@ class EpisodesMixin:
             self.lbl_status.config(text="Open a transcript first.")
             return None
         T = THEME
-        win = tk.Toplevel(self)
-        win.title(f"Episodes — {doc.base_name}")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        self._tie(win)
+        win = self._dialog(f"Episodes — {doc.base_name}", pad=(14, 12))
         self._label(win, "Episodes: interviews, activity phases … in this recording. Nothing is removed; they label time, start "
                          "new paragraphs, show as bands on the timeline, and can be exported as clips.", font="small",
                     fg=T["fg_secondary"], bg=T["bg_panel"], wraplength=620, justify=tk.LEFT).pack(anchor="w")
@@ -327,7 +324,6 @@ class EpisodesMixin:
         v_label.trace_add("write", show_full)
         v_type.trace_add("write", suggest)
         cmb.bind("<<ComboboxSelected>>", suggest, add="+")
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         fill()
         load(preset)
         st.update(tree=tree, type=v_type, label=v_label, start=v_start, end=v_end, approx=v_approx, note=v_note, apply=apply,
@@ -367,10 +363,7 @@ class EpisodesMixin:
             messagebox.showinfo("Export clip", "The recording for this transcript was not found.", parent=self)
             return None
         T = THEME
-        win = tk.Toplevel(self)
-        win.title("Export episode as a clip")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
-        self._tie(win)
+        win = self._dialog("Export episode as a clip")
         self._label(win, eplib.describe(ep, short_ts), font="body_bold", bg=T["bg_panel"]).pack(anchor="w")
         self._label(win, "Writes the clip into the folder and, next to it, a folder of the same name with the clip's transcript "
                          "and its exports — the same layout as transcribing the clip (Interviews/G3D1_I1.mp4 → Interviews/G3D1_I1/). "
@@ -675,10 +668,7 @@ class EpisodesMixin:
             messagebox.showinfo("Find interview clips", "The recording for this transcript was not found.", parent=self)
             return None
         T = THEME
-        win = tk.Toplevel(self)
-        win.title(f"Find interview clips in {doc.base_name}")
-        win.configure(bg=T["bg_panel"], padx=14, pady=12)
-        self._tie(win)
+        win = self._dialog(f"Find interview clips in {doc.base_name}", pad=(14, 12))
         self._label(win, "Interviews you cut out of this recording earlier are found again by their sound and marked as "
                          "Interview episodes at the right place. Clips with a checked transcript can bring it into the "
                          "session (Use the clips' transcripts here); from then on, corrections in the session are written "

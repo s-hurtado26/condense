@@ -616,9 +616,7 @@ class CodingMixin:
         if c is None:
             return None
         T = THEME
-        win = tk.Toplevel(self)
-        win.title(f"Code — {c['name']}")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
+        win = self._dialog(f"Code — {c['name']}")
         v_name = tk.StringVar(value=c["name"])
         others = [(i, n) for i, n in self._cd_code_choices() if i != cid and i not in cb.descendants(cid)]
         TOP = "(top level)"
@@ -678,7 +676,6 @@ class CodingMixin:
         bar.grid(row=r, column=0, columnspan=2, sticky="e", pady=(10, 0))
         self._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
         self._tool(bar, "Save", save, primary=True).pack(side=tk.LEFT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win, {"name": v_name, "parent": v_parent, "color": v_color, "texts": texts, "save": save, "error": lbl_err}
 
     def _cd_save_other(self, doc, message: str):
@@ -696,9 +693,7 @@ class CodingMixin:
         choices = [(i, n) for i, n in self._cd_code_choices() if i != cid and i not in cb.descendants(cid)]
         if target is None:
             T = THEME
-            win = tk.Toplevel(self)
-            win.title("Merge code")
-            win.configure(bg=T["bg_panel"], padx=16, pady=14)
+            win = self._dialog("Merge code")
             self._label(win, f"All codings of “{c['name']}” (and its subcodes, which move along) go to:", font="small",
                         bg=T["bg_panel"]).pack(anchor="w")
             v = tk.StringVar(value="")
@@ -1241,9 +1236,7 @@ class CodingMixin:
             pos = self._current_pos()
             start, end = (existing["start"], existing["end"]) if existing else (pos, pos + 10)
         choices = self._cd_code_choices()
-        win = tk.Toplevel(self)
-        win.title("Code by time")
-        win.configure(bg=T["bg_panel"], padx=16, pady=14)
+        win = self._dialog("Code by time")
         self._label(win, "Code a stretch of the recording by time — what happens without words (materials, devices, gestures), "
                          "or before the transcript is checked. It shows in the transcript at its time, with your description.", font="small", fg=T["fg_secondary"],
                     bg=T["bg_panel"], wraplength=460, justify=tk.LEFT).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
@@ -1296,7 +1289,6 @@ class CodingMixin:
         bar.grid(row=6, column=0, columnspan=3, sticky="e", pady=(10, 0))
         self._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
         self._tool(bar, "Save", save, primary=True).pack(side=tk.LEFT)
-        win.bind("<Escape>", lambda e: (win.destroy(), "break")[-1])
         return win, {"start": v_start, "end": v_end, "code": v_code, "memo": memo, "save": save, "error": lbl}
 
     def _cd_commit(self, message: str):
@@ -1459,9 +1451,7 @@ class CodingMixin:
         if code_id is None:
             choices = self._cd_code_choices()
             T = THEME
-            win = tk.Toplevel(self)
-            win.title("Change code")
-            win.configure(bg=T["bg_panel"], padx=16, pady=14)
+            win = self._dialog("Change code")
             v = tk.StringVar(value=next((n.strip() for i, n in choices if i == c["code"]), ""))
             ttk.Combobox(win, textvariable=v, values=[n.strip() for _, n in choices], state="readonly", width=40, font=self.f["small"]).pack(anchor="w")
             go = lambda: (win.destroy(), self._cd_change_code(kid, next((i for i, n in choices if n.strip() == v.get()), None)))

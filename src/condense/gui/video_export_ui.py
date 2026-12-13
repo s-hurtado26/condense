@@ -20,10 +20,7 @@ class VideoExportMixin:
             return None
         T = THEME
         bg = T["bg_panel"]
-        win = tk.Toplevel(self)
-        self._tie(win)
-        win.title("Video")
-        win.configure(bg=bg, padx=16, pady=14)
+        win = self._dialog("Video", bg=bg)
         st: Dict = {"win": win}
         self._label(win, "Videos made from your transcripts. The originals are not changed.", font="small",
                     fg=T["fg_secondary"], bg=bg, anchor="w").pack(fill=tk.X)

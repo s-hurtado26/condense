@@ -127,10 +127,8 @@ class VideoMixin:
             except Exception:
                 pass
             return pop
-        win = tk.Toplevel(self)
-        win.condense_free = True  # a window of its own: it can go to another screen (see raise_new in app.py)
-        win.title("Video — " + (self.active_doc.base_name if self.active_doc is not None else "Condense"))
-        win.configure(bg=THEME["bg_panel"])
+        win = self._dialog("Video — " + (self.active_doc.base_name if self.active_doc is not None else "Condense"),
+                           pad=(0, 0), free=True, place=False)  # a window of its own: it can go to another screen
         win.geometry(self.settings.get("video_popout_geometry", "1280x800"))
         scr = self._make_video_screen("pop", win, controls=True, link=False)
         scr.frame.pack(fill=tk.BOTH, expand=True)
