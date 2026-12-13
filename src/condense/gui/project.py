@@ -450,6 +450,31 @@ class ProjectMixin:
         refresh()
         return win, {"plan": lambda: state["plan"], "move": move, "undo": undo, "refresh": refresh, "label": lbl}
 
+    def _open_transcript(self):
+        initial = self._start_dir_in_project(self.settings.get("last_transcript_dir"))
+        path = self._ask_open_file("Open transcript", initial, [("Condense transcript", "*.transcript.json"), ("JSON", "*.json")])
+        if not path:
+            return
+        try:
+            doc = TranscriptDocument.load(Path(path))
+        except Exception as exc:
+            self._report_error("Could not open transcript", str(exc), parent=self)
+            return
+        self.settings["last_transcript_dir"] = str(Path(path).parent)
+        self._render_doc(doc)
+        self.notebook.select(self.tab_preview)
+
+    def _reexport_open_transcript(self):
+        doc = self.active_doc
+        if doc is None:
+            self.lbl_status.config(text="Open a transcript first.")
+            return
+        self._autosave_edit()
+        doc.data["export_formats"] = self._export_formats()
+        created = self._commit(f"Re-exported {doc.base_name} with the current export settings.", undoable=False, export_now=True)
+        if created is not None:
+            self._append_log(f"Re-exported {', '.join(p.name for p in created.values()) or 'nothing (all formats off)'}", "SUCCESS")
+
 
 class SpeakersWindow(dict):
     """Speakers of the project or of one group: the list (the project's first: their number keys come first), add,

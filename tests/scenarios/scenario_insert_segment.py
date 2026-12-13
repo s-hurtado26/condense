@@ -15,7 +15,7 @@ print("[1] model")
 P = pipe.launch_gui  # ensure module ok
 holder = {}; stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-pt = app._parse_time
+from condense.core.util import parse_time as pt  # noqa: E402
 assert pt("83.4") == 83.4 and pt("1:23.4") == 83.4 and abs(pt("0:01:23.4") - 83.4) < 1e-9 and pt("1,5") == 1.5 and pt("abc") is None and pt("") is None
 ok("time input: 83.4 · 1:23.4 · 0:01:23.4 · 1,5")
 app.var_view_mode.set("Paragraphs")

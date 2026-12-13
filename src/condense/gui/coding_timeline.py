@@ -1580,3 +1580,49 @@ class CodingTimelineMixin:
         else:
             return False
         return True
+
+    @staticmethod
+    def _dim(color: str, f: float = 0.45, bg: str = "#11141b") -> str:
+        c = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+        b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
+        return "#" + "".join(f"{int(b[k] + (c[k] - b[k]) * f):02x}" for k in range(3))
+
+    def _timeline_redraw(self):
+        """Redraw the timeline once things have settled: a change (save) and the transcript's redraw that follows both
+        ask for it — one drawing for the two (each took ~0.15 s on a 5-hour session)."""
+        if self.__dict__.get("_tl_redraw_job"):
+            return None
+
+        def run():
+            self._tl_redraw_job = None
+            self._cdt_draw()
+        try:
+            self._tl_redraw_job = self.after_idle(run)
+        except tk.TclError:  # noqa: BLE001
+            self._tl_redraw_job = None
+            return self._cdt_draw()
+        return None
+
+    def _timeline_playhead(self):
+        return self._cdt_playhead()
+
+    def _timeline_settle(self):
+        """The mouse rested (or was released) after dragging along the timeline: jump there once."""
+        self._scrub_job = None
+        pos = self.__dict__.get("_scrub_target")
+        self._scrub_target = None
+        if pos is not None:
+            self._timeline_jump(pos)
+
+    def _timeline_jump(self, pos: float):
+        import bisect
+
+        i = max(0, bisect.bisect_right(self.span_starts, pos) - 1) if self.span_starts else None
+        if i is not None and i < len(self.word_spans):
+            self._select_span(i)
+        if self.playing:
+            self._player_start(pos)
+        else:
+            self.play_pos = pos
+            self._update_time_label()
+            self._video_still(pos)

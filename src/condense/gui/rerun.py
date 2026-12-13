@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk
 from condense.asr.runner import is_harmless_output, runner_command
 from condense.core.transcript import TranscriptDocument
-from condense.core.util import drop_empty_segments, short_ts
+from condense.core.util import drop_empty_segments, parse_time, short_ts
 from condense.gui.theme import THEME, WHISPER_LANGUAGES
 from condense.gui.widgets import kbd
 from condense.platform import DEFAULT_BACKEND, GPU_DIARIZATION, WHISPER_BACKENDS, MacAppInstaller
@@ -182,7 +182,7 @@ class RerunMixin:
             r += 1
 
         def extend(direction: int):
-            a, b = self._parse_time(v_start.get()), self._parse_time(v_end.get())
+            a, b = parse_time(v_start.get()), parse_time(v_end.get())
             if a is None or b is None:
                 return
             if direction < 0:
@@ -297,7 +297,7 @@ class RerunMixin:
 
     def _launch_retranscription(self, start_text, end_text, model, lang_label, task_label, speaker_label, prompt,
                                 quiet: bool = False) -> Optional[str]:
-        start, end = self._parse_time(start_text), self._parse_time(end_text)
+        start, end = parse_time(start_text), parse_time(end_text)
         if start is None or end is None or end <= start:
             return "Check the times: From must be before To (e.g. 1:23.4)."
         if end - start > 30 * 60:

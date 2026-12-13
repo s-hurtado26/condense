@@ -405,3 +405,18 @@ def test_what_components_ask_of_the_app_exists(module, cls_name, attr):
     asked = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute)
              and n.value.attr == "app" and getattr(n.value.value, "id", "") == "self"}
     assert not asked - has, sorted(asked - has)
+
+
+def test_no_name_in_two_mixins():
+    """Each method or class attribute of the app comes from one mixin. With two, the order of the app's bases would
+    quietly pick one, and moving code between modules (0.57.0 sorted the player's) could change which."""
+    import collections
+    from condense.gui.app import CondenseApp
+    seen = collections.defaultdict(list)
+    for cls in CondenseApp.__mro__:
+        if cls.__module__.startswith("condense.gui"):
+            for name in cls.__dict__:
+                if not (name.startswith("__") and name.endswith("__")):
+                    seen[name].append(cls.__name__)
+    twice = {name: owners for name, owners in seen.items() if len(owners) > 1}
+    assert not twice, twice
