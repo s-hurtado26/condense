@@ -1,5 +1,8 @@
 """Help ▸ Test GPU…: can Whisper use the GPU? Also warns before a queue run would transcribe on the CPU."""
-from condense.gui._common import *  # noqa: F401,F403
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from condense.gui.theme import THEME
+from condense.platform import DEFAULT_BACKEND, IS_MAC_PLATFORM, MacAppInstaller, SystemProbe
 
 
 class GpuCheckMixin:

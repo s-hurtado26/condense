@@ -38,6 +38,34 @@ def test_no_undefined_names():
     assert not problems, problems
 
 
+
+def test_global_names_defined_scope_by_scope():
+    """Every name a function, method or class body looks up globally is defined at its module's top level. Unlike the
+    test above this follows Python's scopes (symtable): a method named like a function doesn't stand in for it
+    (0.54.0: transcript.py called util's sync_text_with_words, and its own method of that name hid the missing import;
+    rounded.py caught tk.TclError without importing tk)."""
+    import symtable
+    problems = {}
+    for path, mod in _modules():
+        top = symtable.symtable(path.read_text(encoding="utf-8"), str(path), "exec")
+        defined = {s.get_name() for s in top.get_symbols() if s.is_assigned() or s.is_imported()} | \
+            set(dir(builtins)) | {"__file__", "__name__"}
+        missing = set()
+
+        def walk(t):
+            for s in t.get_symbols():
+                implicit = s.is_global() or (t.get_type() == "class" and not (s.is_assigned() or s.is_local() or s.is_free()))
+                if s.is_referenced() and implicit and s.get_name() not in defined:
+                    missing.add(s.get_name())
+            for c in t.get_children():
+                walk(c)
+        for c in top.get_children():
+            walk(c)
+        if missing:
+            problems[mod] = sorted(missing)
+    assert not problems, problems
+
+
 def test_whisper_runner_compiles():
     from condense.asr.runner import WHISPER_RUNNER
 
@@ -235,3 +263,55 @@ def test_timers_only_on_the_main_window():
             if not ok:
                 found.append(f"{mod}:{node.lineno} {ast.unparse(recv)}.{node.func.attr}(…)")
     assert not found, found
+
+
+def test_no_star_imports():
+    """Every module says where its names come from (0.54.0: the GUI's `from _common import *` is gone)."""
+    found = [f"{mod}:{node.lineno}" for path, mod in _modules()
+             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+             if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names)]
+    assert not found, found
+
+
+def _settings_uses():
+    """(module, line, key, how, node) for every literal key read or written through .settings or a name for it."""
+    out = []
+    for path, mod in _modules():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            aliases = set()
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Assign):
+                    for t in n.targets:
+                        pairs = zip(t.elts, n.value.elts) if isinstance(t, ast.Tuple) and isinstance(n.value, ast.Tuple) else [(t, n.value)]
+                        aliases |= {a.id for a, v in pairs if isinstance(a, ast.Name) and isinstance(v, ast.Attribute) and v.attr == "settings"}
+            ours = lambda v: (isinstance(v, ast.Attribute) and v.attr == "settings") or (isinstance(v, ast.Name) and v.id in aliases)  # noqa: E731
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and ours(n.func.value):
+                    if n.func.attr in ("get", "setdefault", "pop") and n.args and isinstance(n.args[0], ast.Constant):
+                        out.append((mod, n.lineno, n.args[0].value, n.func.attr, n))
+                    elif n.func.attr == "update":
+                        out += [(mod, n.lineno, kw.arg, "update", n) for kw in n.keywords if kw.arg]
+                elif isinstance(n, ast.Subscript) and ours(n.value) and isinstance(n.slice, ast.Constant):
+                    out.append((mod, n.lineno, n.slice.value, "[]", n))
+    return out
+
+
+def test_every_setting_is_declared():
+    """Every settings key used is in condense/settings.py's KEYS (its default, type and what it is), so there is one
+    place to see them all."""
+    from condense.settings import declared
+    uses = _settings_uses()
+    assert len({k for _m, _l, k, _h, _n in uses}) > 50  # (the scan finds them)
+    undeclared = sorted({f"{k} ({m}:{line})" for m, line, k, _h, _n in uses if declared(k) is None})
+    assert not undeclared, undeclared
+
+
+def test_settings_defaults_in_one_place():
+    """A declared setting is read without a default of its own: Settings.get gives the one in KEYS."""
+    from condense.settings import declared
+    own = [f"{m}:{line} {k}" for m, line, k, how, n in _settings_uses()
+           if how == "get" and len(n.args) > 1 and declared(k) is not None]
+    assert not own, own

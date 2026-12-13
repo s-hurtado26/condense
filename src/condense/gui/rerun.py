@@ -1,5 +1,20 @@
 """Re-transcribe a passage / re-run speaker detection."""
-from condense.gui._common import *  # noqa: F401,F403
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import ttk
+from condense.asr.runner import is_harmless_output, runner_command
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import drop_empty_segments, short_ts
+from condense.gui.theme import THEME, WHISPER_LANGUAGES
+from condense.gui.widgets import kbd
+from condense.platform import DEFAULT_BACKEND, GPU_DIARIZATION, WHISPER_BACKENDS, MacAppInstaller
 from condense.asr.worker import WhisperWorker, WorkerGone
 from condense.media import ff
 

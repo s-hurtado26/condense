@@ -5,7 +5,18 @@ import queue as _queue
 import threading
 
 from condense.core import project as proj
-from condense.gui._common import *  # noqa: F401,F403
+import os
+import re
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import ttk
+from condense.core.util import short_ts
+from condense.gui import rounded
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import THEME, VIDEO_EXTS
+from condense.gui.widgets import IS_MAC, kbd
+from condense.platform import APP_SUPPORT_DIR
 from condense.gui.widgets import CanvasScroll
 
 ROLE_TITLES = (("session", "Sessions"), ("interview", "Interviews"), ("other", "Other recordings"))
@@ -208,7 +219,7 @@ class ProjectPanelMixin:
         return re.sub(r"^(.*?\d)\s+(\d{4}[-.]\d{2}[-.]\d{2})$", r"\1 · \2", name)
 
     def _pp_arrangement(self) -> int:
-        return 1 if int(self.settings.get("pp_arrange", 0) or 0) == 1 else 0
+        return 1 if int(self.settings.get("pp_arrange") or 0) == 1 else 0
 
     def _pp_set_arrange(self, k: int):
         self.settings["pp_arrange"] = k

@@ -3,7 +3,15 @@ navigation.py, history.py and review_marks.py."""
 from condense.core import cuts as cutlib
 from condense.core import episodes as eplib
 from condense.gui import textrender
-from condense.gui._common import *  # noqa: F401,F403
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import is_blank_text, short_ts
+from condense.gui import rounded
+from condense.gui.popup import PopupMenu
+from condense.gui.theme import MARKERS, SPEAKER_COLORS, THEME
+from condense.gui.widgets import EDIT_MOD, IS_MAC, MOD, is_shortcut, kbd
 
 
 
@@ -160,7 +168,7 @@ class EditorMixin:
         self._persist["preview_original"] = self.var_preview_original
         self.var_preview_original.trace_add("write", lambda *a: self.after_idle(self._video_refresh))
         self.var_show_video.trace_add("write", lambda *a: self.after_idle(self._toggle_video_panel))
-        self.var_subtitles = tk.BooleanVar(value=bool(self.settings.get("video_subtitles", False)))
+        self.var_subtitles = tk.BooleanVar(value=bool(self.settings.get("video_subtitles")))
         self.var_subtitles.trace_add("write", lambda *a: self._set_subtitles(bool(self.var_subtitles.get())))
         # playing only: the video's own things (add, link, pictures, the reference …) are in the video's ⋯
         player.add(self._dropdown(player, "Playback ▾", [

@@ -6,7 +6,12 @@ moved file, rename, remove.
 """
 from condense.core import cliplink as cl
 from condense.core import videolink
-from condense.gui._common import *  # noqa: F401,F403
+import os
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Tuple
+import tkinter as tk
+from condense.core.util import short_ts
+from condense.gui.theme import MEDIA_FILETYPES, THEME
 from condense.gui.widgets import ScrollFrame
 from condense.media import trim as trimlib
 

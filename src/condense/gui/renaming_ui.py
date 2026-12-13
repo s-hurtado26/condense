@@ -8,7 +8,13 @@ from condense.core import renaming as rn
 from condense.core.transcript import TranscriptDocument
 from condense.core import patterns as patlib
 from condense.core.log import logged
-from condense.gui._common import *  # noqa: F401,F403
+import os
+from pathlib import Path
+from typing import Dict, Optional
+import tkinter as tk
+from tkinter import simpledialog, ttk
+from condense.gui.theme import THEME
+from condense.gui.widgets import later
 
 TOKENS_HELP = patlib.HELP  # (core/patterns.py: the same placeholders as the study's folder template)
 

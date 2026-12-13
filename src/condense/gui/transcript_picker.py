@@ -1,6 +1,8 @@
 """Which transcripts a dialog works on — the open one, or the project's narrowed by its folder levels (Day, Group …)
 and Type — shared by the report, export and video dialogs, so each chooses the same way."""
-from condense.gui._common import *  # noqa: F401,F403
+from typing import Dict, List, Optional
+import tkinter as tk
+from condense.gui.theme import THEME
 from condense.gui.widgets import FlowFrame
 
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.54.0 — 2026-12-12
+
+Where names and settings come from. (The interface, step eight.) Everything looks and works the same.
+
+- **Every module says where its names come from.** The interface's 38 modules imported everything through one
+  shared module (`from _common import *`), and six others did the same with the core helpers. Each now imports what
+  it uses, from where it is defined; the shared module is gone.
+- **Two missing names fixed on the way:**
+  - Opening a transcript whose text needed matching to its timed words called a helper that wasn't imported (a
+    method of the same name hid it from the checks).
+  - Since 0.50.0, the rounded buttons' colour lookup would have failed on a closed window instead of skipping it.
+- **One place for every setting** (`condense/settings.py`): its default, its type and what it is (58 settings). The
+  defaults used to be written at each place a setting was read. A setting of the wrong type in the settings file now
+  falls back to its default (and says so in the log) instead of reaching the code.
+- Tests: no `import *`; every name a function looks up exists, checked scope by scope; every setting used is
+  declared, and read without a default of its own.
+
 ## 0.53.0 — 2026-12-12
 
 The last long functions, in parts. (The interface, step seven.) Everything looks and works the same.

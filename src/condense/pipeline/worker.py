@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from condense.core.util import *  # noqa: F401,F403
+from condense.core.util import ffconcat_line, is_within, now_iso, short_error
 from condense.media import ff
 from condense.media.losslesscut import LosslessCutHelper
 from condense.pipeline.encode import EncodeMixin

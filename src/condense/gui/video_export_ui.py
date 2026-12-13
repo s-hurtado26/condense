@@ -3,7 +3,10 @@ picker), then what kind: a copy for MAXQDA and any player (H.264), with subtitle
 cut parts (a trimmed video with a transcript timed to it), or the interviews and phases as clips. Each kind then has
 its own options, as before.
 """
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict
+import tkinter as tk
+from condense.gui.theme import THEME
 
 KINDS = (("maxqda", "A copy for MAXQDA and any player (H.264 MP4, 720p or 1080p)", True),
          ("subtitles", "With subtitles — a subtitle track, or burned into the picture", True),

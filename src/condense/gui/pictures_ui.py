@@ -5,7 +5,12 @@ timeline's Pictures lane, and the export as a Word document with the images.
 from typing import Sequence
 
 from condense.core import pictures as piclib
-from condense.gui._common import *  # noqa: F401,F403
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, Optional, Tuple
+import tkinter as tk
+from condense.core.util import short_ts
+from condense.gui.theme import THEME
 from condense.core.log import logged
 
 PHOTO_FILETYPES = [("Photos", " ".join(f"*{e} *{e.upper()}" for e in piclib.PHOTO_TYPES)), ("All Files", "*.*")]

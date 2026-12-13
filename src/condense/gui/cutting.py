@@ -1,7 +1,14 @@
 """Cutting: leave parts of a recording out (X), and export a trimmed video with a transcript timed to it."""
 from condense import __version__
 from condense.core import cuts as cutlib
-from condense.gui._common import *  # noqa: F401,F403
+import json
+import threading
+from pathlib import Path
+from typing import Dict, Optional
+import tkinter as tk
+from condense.core.util import now_iso, short_ts
+from condense.gui.theme import THEME
+from condense.gui.widgets import IS_MAC
 from condense.media import trim as trimlib
 
 
@@ -77,14 +84,14 @@ class CuttingMixin:
                          "The transcript is re-timed to the trimmed file, so MAXQDA links it correctly — import the trimmed "
                          "video together with the trimmed transcript.", font="small", fg=T["fg_secondary"], bg=T["bg_panel"],
                     justify=tk.LEFT, wraplength=520).pack(anchor="w", pady=(4, 10))
-        v_mode = tk.StringVar(value=self.settings.get("trim_mode", "exact"))
+        v_mode = tk.StringVar(value=self.settings.get("trim_mode"))
         for value, text in (("exact", "Exact — cuts exactly where you cut (re-encodes: H.264, slower)"),
                             ("lossless", "Lossless — fast, no quality loss, but cuts can only start on a keyframe: up to a "
                                          "few seconds of a cut part may remain. Not for removing sensitive passages.")):
             tk.Radiobutton(win, text=text, variable=v_mode, value=value, bg=T["bg_panel"], fg=T["fg_primary"], selectcolor=T["bg_input"],
                            activebackground=T["bg_panel"], font=self.f["small"], justify=tk.LEFT, wraplength=520, anchor="w"
                            ).pack(anchor="w", fill=tk.X)
-        v_llc = tk.BooleanVar(value=bool(self.settings.get("trim_save_llc", False)))
+        v_llc = tk.BooleanVar(value=bool(self.settings.get("trim_save_llc")))
         tk.Checkbutton(win, text="Also save the cuts as a LosslessCut project next to the recording", variable=v_llc, bg=T["bg_panel"],
                        fg=T["fg_primary"], selectcolor=T["bg_input"], activebackground=T["bg_panel"], font=self.f["small"]
                        ).pack(anchor="w", pady=(8, 0))

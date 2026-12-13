@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from condense.core.util import *  # noqa: F401,F403
+from condense.core.util import ffconcat_line
 from condense.media import ff
 
 

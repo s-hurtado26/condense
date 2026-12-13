@@ -10,7 +10,12 @@ the words through edits, have a lane on the timeline and are listed with the cod
 from condense.core import coding as cod
 from condense.core import commentary as cm
 from condense.core import project as proj
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from condense.core.util import short_ts
+from condense.gui.theme import THEME
+from condense.gui.widgets import IS_MAC, MOD, kbd
 
 
 class CommentsMixin:
@@ -21,7 +26,7 @@ class CommentsMixin:
 
     def _comment_minutes(self) -> int:
         try:
-            m = int(self.settings.get("commentary_minutes", 5))
+            m = int(self.settings.get("commentary_minutes"))
         except (TypeError, ValueError):
             m = 5
         return m if m in cm.BLOCK_MINUTES else 5

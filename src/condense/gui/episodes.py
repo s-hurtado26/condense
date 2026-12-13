@@ -10,7 +10,17 @@ from condense.core import videolink
 from condense.core import episodes as eplib
 from condense.core import project as proj
 from condense.core.util import is_system_junk
-from condense.gui._common import *  # noqa: F401,F403
+import queue
+import time
+from pathlib import Path
+from typing import Dict, List, Optional
+import tkinter as tk
+from tkinter import ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import now_iso, short_ts
+from condense.gui.theme import THEME
+from condense.gui.widgets import IS_MAC, later
+from condense.platform import APP_SUPPORT_DIR
 from condense.media import trim as trimlib
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".mts", ".m2ts", ".webm", ".m4a", ".wav", ".mp3", ".aac", ".flac"}
@@ -158,7 +168,7 @@ class EpisodesMixin:
             default_name = ep.get("label") or f"{doc.base_name}_{ep['type']}"
         v_name = tk.StringVar(value=default_name)
         v_dir = tk.StringVar(value=str(self._episode_default_dir(ep)))
-        v_mode = tk.StringVar(value=self.settings.get("episode_mode", "exact"))
+        v_mode = tk.StringVar(value=self.settings.get("episode_mode"))
         grid = tk.Frame(win, bg=T["bg_panel"])
         grid.pack(fill=tk.X)
         self._label(grid, "Name", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=0, column=0, sticky="w")

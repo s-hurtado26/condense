@@ -2,12 +2,21 @@
 import webbrowser
 
 from condense import __version__, updates
-from condense.gui._common import *  # noqa: F401,F403
+import os
+import queue
+import subprocess
+import sys
+import time
+from typing import Dict, Optional
+import tkinter as tk
+from condense.gui.theme import THEME
+from condense.platform import PLATFORM
+from condense.settings import SettingsStore
 
 
 class UpdatesMixin:
     def _init_updates(self):
-        self.var_update_auto = tk.BooleanVar(value=bool(self.settings.get("update_auto_check", True)))
+        self.var_update_auto = tk.BooleanVar(value=bool(self.settings.get("update_auto_check")))
         self._update_q: "queue.Queue" = queue.Queue()
         self._update_busy = False
         self._update_info: Optional[Dict] = None

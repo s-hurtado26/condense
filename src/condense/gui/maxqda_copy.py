@@ -2,7 +2,10 @@
 1080p), for MAXQDA and every player, when the working copy is AV1. Optional; it can always be made again."""
 import threading
 
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional
+import tkinter as tk
+from condense.gui.theme import THEME
 from condense.media import compress as complib
 from condense.media import ff
 
@@ -40,7 +43,7 @@ class MaxqdaCopyMixin:
                 lines.append(f"• {j['name']} — {info['width']}×{info['height']} {codec}, {info['size'] / 1e9:.1f} GB")
         self._label(win, "\n".join(lines[:12]) + (f"\n… and {len(lines) - 12} more" if len(lines) > 12 else ""), font="small",
                     bg=T["bg_panel"], justify=tk.LEFT).pack(anchor="w", pady=(8, 4))
-        v_h = tk.IntVar(value=int(self.settings.get("maxqda_copy_height", 720)))
+        v_h = tk.IntVar(value=int(self.settings.get("maxqda_copy_height")))
         for value, text in ((720, "720p — what MAXQDA recommends: small, enough for a video window (about 1 GB per hour)"),
                             (1080, "1080p — sharper, about twice the size")):
             tk.Radiobutton(win, text=text, variable=v_h, value=value, bg=T["bg_panel"], fg=T["fg_primary"], selectcolor=T["bg_input"],

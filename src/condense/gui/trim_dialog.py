@@ -4,7 +4,15 @@ The cuts are saved as a LosslessCut project next to the video (<video>-proj.llc)
 transcribing (Settings: "Apply LosslessCut (.llc) trims"), and LosslessCut opens the same cuts.
 """
 from condense.core import cuts as cutlib
-from condense.gui._common import *  # noqa: F401,F403
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Dict, List, Tuple
+import tkinter as tk
+from condense.core.util import last_error_line, short_ts
+from condense.gui.theme import THEME
+from condense.gui.widgets import later
 from condense.media import ff
 from condense.core.log import log
 from condense.media import trim as trimlib

@@ -5,7 +5,10 @@ import gc
 import time
 from collections import deque
 
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, Optional
+import tkinter as tk
+from condense.gui.theme import THEME
 from condense.core import memory as memlib
 
 

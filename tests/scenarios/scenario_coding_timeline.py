@@ -320,7 +320,7 @@ a, b = app._cdt_view()
 assert a < 91 < b, (a, b)  # the part shown moved to the middle of the session
 ok("a band of named sections under the ruler; Section zooms to the one at the playhead, ◀ ▶ step; the overview moves the view")
 
-from condense.gui._common import SPEAKER_COLORS
+from condense.gui.theme import SPEAKER_COLORS
 from condense.gui import coding_timeline as coding_timeline_mod
 print("[15] zoomed out, the speakers' bar is one shape per run of pixels — not one per segment")
 dd = app.active_doc

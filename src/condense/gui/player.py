@@ -1,5 +1,17 @@
 """Timeline strip and audio player."""
-from condense.gui._common import *  # noqa: F401,F403
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import simpledialog, ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import is_blank_text, last_error_line, parse_time, short_ts
+from condense.gui.theme import SPEAKER_COLORS, THEME
+from condense.gui.widgets import EDIT_MOD_LABEL, IS_MAC, MOD, kbd
 from condense.media import ff
 
 
@@ -407,7 +419,7 @@ class PlayerMixin:
 
     def _skip_step(self) -> int:
         try:
-            s = int(self.settings.get("skip_step", 10))
+            s = int(self.settings.get("skip_step"))
         except (TypeError, ValueError):
             s = 10
         return s if s in self.SKIP_STEPS else 10

@@ -5,7 +5,13 @@ import threading
 
 from condense.core import project as proj
 from condense.core.util import is_within
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional
+import tkinter as tk
+from tkinter import ttk
+from condense.core.transcript import TranscriptDocument
+from condense.gui.theme import THEME
+from condense.settings import SettingsStore
 from condense.core.log import logged
 
 INTRO = ("A project is the folder of one study: the transcripts in it and in its subfolders belong to it. Condense keeps "

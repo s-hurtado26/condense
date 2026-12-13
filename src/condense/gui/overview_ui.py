@@ -12,7 +12,15 @@ from typing import Sequence
 from condense.core import attributes as attrlib
 from condense.core import names as nameslib
 from condense.core import project as proj
-from condense.gui._common import *  # noqa: F401,F403
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+import tkinter as tk
+from tkinter import simpledialog, ttk
+from condense.core.transcript import TranscriptDocument
+from condense.core.util import short_ts
+from condense.gui.theme import THEME
+from condense.gui.widgets import later
+from condense.platform import APP_SUPPORT_DIR
 
 
 class OverviewMixin:
