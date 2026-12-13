@@ -363,47 +363,47 @@ def main():
     timed(app, "switch to Code mode (first time)", lambda: app._set_tx_mode("code"))
     timed(app, "Code → Edit (⌘E)", lambda: app._set_tx_mode("edit"))
     timed(app, "Edit → Code again", lambda: app._set_tx_mode("code"))
-    profiled(app, "a speaker from Code mode (⌃2)", lambda: (app._cd.__setitem__("word", len(app._cd["words"]) // 3),
+    profiled(app, "a speaker from Code mode (⌃2)", lambda: (app.code_mode.state.__setitem__("word", len(app.code_mode.state["words"]) // 3),
                                                        app.editor.assign_speaker_number(2)))
-    profiled(app, "redraw Code mode (_cd_render)", lambda: app._cd_render(app.active_doc))
-    timed(app, "  the coding list (_cd_fill_list)", app._cd_fill_list)
-    timed(app, "  the stripes (_cd_draw_stripes)", app._cd_draw_stripes)
+    profiled(app, "redraw Code mode (_cd_render)", lambda: app.code_mode.render(app.active_doc))
+    timed(app, "  the coding list (_cd_fill_list)", app.code_mode.fill_list)
+    timed(app, "  the stripes (_cd_draw_stripes)", app.code_mode.draw_stripes)
     timed(app, "  the timeline (_cdt_draw)", app._cdt_draw)
-    timed(app, "  the codebook (_cd_fill_codebook)", app._cd_fill_codebook)
-    t = app.cd_text
+    timed(app, "  the codebook (_cd_fill_codebook)", app.code_mode.fill_codebook)
+    t = app.code_mode.text
     t.yview_moveto(0.5)
     pump(app, 0.2)
-    wl = app._cd["words"]
+    wl = app.code_mode.state["words"]
     mid = len(wl) // 2
 
     def select_and_code():
         a, b = wl[mid], wl[mid + 6]
         t.tag_remove("sel", "1.0", tk.END)
         t.tag_add("sel", f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
-        return app._cd_apply(codes[0])
+        return app.code_mode.apply(codes[0])
 
     kid = profiled(app, "code selected words (↩)", select_and_code)
-    timed(app, "select a coding (click)", lambda: app._cd_select_coding(kid))
-    timed(app, "give it another code", lambda: app._cd_change_code(kid, codes[1]))
+    timed(app, "select a coding (click)", lambda: app.code_mode.select_coding(kid))
+    timed(app, "give it another code", lambda: app.code_mode.change_code(kid, codes[1]))
     app.play_pos = 9000.0
     app._cdt_set_mark(9000.0, 9020.0)
     kt = timed(app, "code the marked range by time (↩)", lambda: app._cdt_code_mark(codes[2]))
-    timed(app, "delete a coding (Del)", lambda: app._cd_remove(kt))
+    timed(app, "delete a coding (Del)", lambda: app.code_mode.remove(kt))
     profiled(app, "undo (⌘Z)", app._undo)
     timed(app, "timeline: zoom to 2 minutes", lambda: app._cdt_zoom("120"))
     timed(app, "timeline: whole recording", lambda: app._cdt_zoom("whole"))
     profiled(app, "scroll the coded text (page down ×10)", lambda: [t.yview_scroll(1, "pages") or app.update() for _ in range(10)])
     profiled(app, "scroll the coded text (wheel ×40)", lambda: [t.yview_scroll(3, "units") or app.update() for _ in range(40)])
     for k in ("episodes", "codes", "comments"):
-        app.var_cd_show[k].set(False)
+        app.code_mode.var_show[k].set(False)
     pump(app, 0.3)
     profiled(app, "  the same, Show ▾ all off (no tint, no lines)", lambda: [t.yview_scroll(3, "units") or app.update() for _ in range(40)])
     for k in ("episodes", "codes", "comments"):
-        app.var_cd_show[k].set(True)
+        app.code_mode.var_show[k].set(True)
     pump(app, 0.3)
-    profiled(app, "a speaker from Code mode again (⌃3)", lambda: (app._cd.__setitem__("word", len(app._cd["words"]) // 2),
+    profiled(app, "a speaker from Code mode again (⌃3)", lambda: (app.code_mode.state.__setitem__("word", len(app.code_mode.state["words"]) // 2),
                                                                app.editor.assign_speaker_number(3)))
-    timed(app, "playhead moves (follow, ×20)", lambda: [app._cd_follow(9000 + k) or app._cdt_playhead(9000 + k) for k in range(20)])
+    timed(app, "playhead moves (follow, ×20)", lambda: [app.code_mode.follow(9000 + k) or app._cdt_playhead(9000 + k) for k in range(20)])
 
     print("\nPlaying the video while coding", flush=True)
     app.var_show_video.set(True)

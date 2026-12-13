@@ -35,7 +35,7 @@ from condense.gui.find import FindMixin
 from condense.gui.project import ProjectMixin
 from condense.gui.episodes import EpisodesMixin
 from condense.gui.project_panel import ProjectPanel
-from condense.gui.coding_tab import CodingMixin
+from condense.gui.coding_tab import CodeMode
 from condense.gui.coding_timeline import CodingTimelineMixin
 from condense.gui.video import VideoMixin
 from condense.gui.video_sources import VideoSourcesMixin
@@ -58,7 +58,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -81,6 +81,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self.msg_queue: queue.Queue = queue.Queue()
         self.queue = QueuePanel(self)  # the task queue: its tasks, details and running (gui/queue_panel.py)
         self.project_panel = ProjectPanel(self)  # the study's recordings and transcripts (gui/project_panel.py)
+        self.code_mode = CodeMode(self)  # Code mode: the codebook, the coded transcript, the codings (gui/coding_tab.py)
         self.editor = TranscriptEditor(self)  # Edit mode: the transcript, the segment editor (gui/editor.py and its parts)
         self._persist: Dict[str, object] = {}
         self._combo_values: Dict[str, List[str]] = {}
@@ -480,7 +481,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
 
     def _typing_in(self, widget) -> bool:
         """Is widget a box being typed in (not the transcript, which only takes keys as commands)?"""
-        if widget is None or widget in (self.editor.__dict__.get("preview_text"), self.__dict__.get("cd_text")):
+        if widget is None or widget in (self.editor.__dict__.get("preview_text"), self.code_mode.__dict__.get("text")):
             return False
         try:
             return widget.winfo_class() in self.TYPING_CLASSES
@@ -547,7 +548,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         if pt is not None and self.tx_mode == "edit":
             self.after_idle(pt.focus_set)
         else:
-            cd = self.__dict__.get("cd_text")
+            cd = self.code_mode.__dict__.get("text")
             if cd is not None:
                 self.after_idle(cd.focus_set)
 
@@ -1021,7 +1022,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self._build_settings_tab()
         self._build_console_tab()
         self._build_preview_tab()
-        self._build_coding_tab()
+        self.code_mode.build()
         self._build_cd_timeline(self.tl_frame)
         self.notebook.bind("<<NotebookTabChanged>>", lambda e: self._tl_show_for_tab(), add="+")
         self.after(50, self._tl_show_for_tab)

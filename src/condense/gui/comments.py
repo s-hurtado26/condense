@@ -45,17 +45,17 @@ class CommentsMixin:
         doc = self.active_doc
         if doc is None:
             return None
-        if self._cd_visible():
-            span = self._cd_selection_words()
-            words = self._cd.get("words") or []
-            if span is not None and self._cd.get("doc") is doc:
+        if self.code_mode.visible():
+            span = self.code_mode.selection_words()
+            words = self.code_mode.state.get("words") or []
+            if span is not None and self.code_mode.state.get("doc") is doc:
                 a, b = words[span[0]], words[span[1]]
                 wa, wb = doc.segments[a[3]]["words"][a[4]], doc.segments[b[3]]["words"][b[4]]
                 return {"start": float(wa["start"]), "end": float(wb["end"]), "swid": wa.get("wid"), "ewid": wb.get("wid")}
             mark = self._cdt_mark()
             if mark:
                 return {"start": mark[0], "end": mark[1]}
-            segs = self._cd_speaker_segments()
+            segs = self.code_mode.speaker_segments()
             return self._comment_span_of_segments(doc, segs[0], segs[-1]) if segs else None
         mark = self._cdt_mark()
         if mark:
@@ -139,19 +139,19 @@ class CommentsMixin:
                     win.destroy()
                     return None
                 new = cod.add_coding(doc, cod.COMMENT, start, end, target.get("swid"), target.get("ewid"), memo=text)
-                self._cd_commit(f"Comment at {short_ts(start)[:-2]}")
+                self.code_mode.commit(f"Comment at {short_ts(start)[:-2]}")
                 st["kid"] = new
             elif not text:
                 return delete()
             elif cod.update_coding(doc, kid, memo=text):
-                self._cd_commit("Comment changed")
+                self.code_mode.commit("Comment changed")
             win.destroy()
             self._comment_refresh(doc, st["kid"], by_time=not (r.get("words")))
             return st["kid"]
 
         def delete():
             if kid and cod.remove_coding(doc, kid):
-                self._cd_commit("Comment deleted")
+                self.code_mode.commit("Comment deleted")
                 st["kid"] = None
             win.destroy()
             self._comment_refresh(doc, None, by_time=True)
@@ -170,10 +170,10 @@ class CommentsMixin:
     def _comment_refresh(self, doc, kid: Optional[str], by_time: bool):
         """After a comment changed: Code mode shows it at once (a comment by time is a ◆ line: a new layout); the
         timeline in both modes."""
-        if self._cd_visible():
-            self._cd_render(doc) if by_time else self._cd_refresh_codings(doc)
+        if self.code_mode.visible():
+            self.code_mode.render(doc) if by_time else self.code_mode.refresh_codings(doc)
             if kid:
-                self._cd_select_coding(kid)
+                self.code_mode.select_coding(kid)
         self._cdt_draw()
         n = sum(1 for x in cod.codings(doc) if x.get("code") == cod.COMMENT)
         self.lbl_status.config(text=f"{n} comment(s) in this transcript · Export ▾ ▸ Comment report gives them as a Word document with video frames.")
@@ -190,7 +190,7 @@ class CommentsMixin:
         """The transcripts to export, with Day / Group / Type and attributes when they are in a project; and the names
         of the project's attributes (columns)."""
         doc = self.active_doc
-        project = self._cd_project()
+        project = self.code_mode.project()
         if project is None:
             return ([{"doc": doc, "type": "", "levels": []}] if doc is not None else []), []
         rows = proj.overview(project, cache=self._overview_cache(project))
@@ -223,7 +223,7 @@ class CommentsMixin:
     def _commentary_export(self, sessions, target: Path, minutes: int, include, frames: bool, per_sheet: bool, attrs,
                            label=None, wait: bool = False, open_after: bool = True, done=None):
         """Write it in the background (frames take ffmpeg a moment each); the status line says how far it is."""
-        cb = self._cd_codebook()
+        cb = self.code_mode.codebook()
         show = self._report_status(label)
 
         def work():

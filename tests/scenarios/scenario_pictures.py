@@ -168,7 +168,7 @@ from condense.core import project as proj
 from condense.core import coding as cod
 proj.create_project(W)
 app.editor.render_doc(TD.load(d.path))
-cb = app._cd_codebook()
+cb = app.code_mode.codebook()
 assert cb is not None
 k_build = cb.add("Building"); k_tool = cb.add("Tools in use"); cb.save()
 pw = app._open_picture(p2)  # the stretch 0:20–0:31.5
@@ -225,7 +225,7 @@ app.cdt["in"] = app.cdt["out"] = None
 ok("+ Add ▾ offers a comment, a code, an episode and a picture for the marked range; coding it from there")
 doc = app.active_doc
 eid = doc.add_episode("Phase", "Building", 30.0, 45.0)
-app._cd_commit("(test) episode")
+app.code_mode.commit("(test) episode")
 kid = app._code_episode(eid, k_build)
 assert kid and app._code_episode(eid, k_build) == kid  # once
 c = cod.get_coding(app.active_doc, kid)

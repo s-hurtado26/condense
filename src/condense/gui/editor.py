@@ -276,11 +276,11 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
     def rerender(self, keep_view: bool = True):
         if self.app.active_doc is None:
             return
-        if self.app.__dict__.get("tx_mode") == "code" and self.app._cd_visible():
+        if self.app.__dict__.get("tx_mode") == "code" and self.app.code_mode.visible():
             self.tx_stale = True  # hidden while you code: drawn when you go back to Edit mode (it took ~0.5 s each time)
             return
         self.tx_stale = False
-        self.app._cd_stale = True  # (and the other way round: Code mode is drawn again when you switch to it)
+        self.app.code_mode.stale = True  # (and the other way round: Code mode is drawn again when you switch to it)
         keep = None
         if self.current_span is not None and self.current_span < len(self.word_spans):
             sp = self.word_spans[self.current_span]
@@ -619,10 +619,10 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
             self.app._video_stop()
             self.app._toggle_video_panel()
             self.app._video_still(self.app.play_pos)
-        if self.app.__dict__.get("cd_text") is not None and self.app._cd_visible():
-            self.app._cd_refresh()  # the Coding tab shows the same transcript (also after undo)
+        if self.app.code_mode.__dict__.get("text") is not None and self.app.code_mode.visible():
+            self.app.code_mode.refresh()  # the Coding tab shows the same transcript (also after undo)
         else:
-            self.app._cd_stale = True  # (drawn when you switch to Code mode)
+            self.app.code_mode.stale = True  # (drawn when you switch to Code mode)
 
     def _render_tidy(self, doc: TranscriptDocument):
         """A transcript just opened: its text matched to its timed words, empty segments removed (saved, and said)."""

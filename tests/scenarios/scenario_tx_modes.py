@@ -40,7 +40,7 @@ app.notebook.select(app.tab_preview)
 
 print("[1] one tab, two modes")
 assert "tab_coding" not in app.__dict__                     # the Coding tab is gone
-assert app.tx_mode == "edit" and not app._cd_visible()
+assert app.tx_mode == "edit" and not app.code_mode.visible()
 assert app.btn_mode_edit.cget("style") == "SegOn.TButton" and app.btn_mode_code.cget("style") == "Seg.TButton"
 assert set(app._video_screens) <= {"tx", "pop"}               # one video screen in the tab (and the pop-out)
 ok("Edit mode first; no Coding tab, one video screen")
@@ -48,31 +48,31 @@ ok("Edit mode first; no Coding tab, one video screen")
 print("[2] Edit → Code: the same place")
 app.editor.goto_segment(7)
 assert app.editor.edit_seg_idx == 7
-assert app._set_tx_mode("code") == "code" and app._cd_visible() and app.settings["tx_mode"] == "code"
+assert app._set_tx_mode("code") == "code" and app.code_mode.visible() and app.settings["tx_mode"] == "code"
 assert app.btn_mode_code.cget("style") == "SegOn.TButton"
-cb = app._cd_codebook()
-making = cb.add("Making"); cb.save(); app._cd_fill_codebook()
-app._cd_refresh()
-w = app._cd["words"][app._cd["word"]]
+cb = app.code_mode.codebook()
+making = cb.add("Making"); cb.save(); app.code_mode.fill_codebook()
+app.code_mode.refresh()
+w = app.code_mode.state["words"][app.code_mode.state["word"]]
 assert (w[3], w[4]) == (7, 0), w                            # Code mode shows where Edit mode was
 ok("switching keeps the place: the segment being edited is the word shown in Code mode")
 
 print("[3] speakers in Code mode act on what is selected there")
 roster = app._roster()
-words = app._cd["words"]
+words = app.code_mode.state["words"]
 first = next(k for k, x in enumerate(words) if x[3] == 3)
 last = max(k for k, x in enumerate(words) if x[3] == 4)
 a, b = words[first], words[last]
-app.cd_text.tags["sel"] = (f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
+app.code_mode.text.tags["sel"] = (f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
 target = roster.index("Facilitator") + 1
 before7 = TD.load(doc.path).segments[7]["speaker"]
 app.editor.assign_speaker_number(target)
 d = TD.load(doc.path)
 assert d.segments[3]["speaker"] == d.segments[4]["speaker"] == "Facilitator", [s["speaker"] for s in d.segments[:6]]
 assert d.segments[7]["speaker"] == before7                  # not the segment the (hidden) editor had open
-assert app._cd.get("doc") is app.active_doc                 # Code mode shows the new speakers
-app.cd_text.tags.pop("sel", None)
-app._cd["word"] = next(k for k, x in enumerate(app._cd["words"]) if x[3] == 10)
+assert app.code_mode.state.get("doc") is app.active_doc                 # Code mode shows the new speakers
+app.code_mode.text.tags.pop("sel", None)
+app.code_mode.state["word"] = next(k for k, x in enumerate(app.code_mode.state["words"]) if x[3] == 10)
 app.editor.assign_speaker_number(roster.index("Robin") + 1)
 assert TD.load(doc.path).segments[10]["speaker"] == "Robin"
 app._undo()
@@ -80,15 +80,15 @@ assert TD.load(doc.path).segments[10]["speaker"] != "Robin"  # one undo step
 ok("⌃1–9 / Alt+1–9 in Code mode: the selected words' segments, else the clicked word's; the hidden editor is untouched")
 
 print("[4] coding still works, then Code → Edit at the same place")
-app._cd_refresh()
-words = app._cd["words"]
+app.code_mode.refresh()
+words = app.code_mode.state["words"]
 k0 = next(k for k, x in enumerate(words) if x[3] == 12)
 a, b = words[k0], words[k0 + 2]
-app.cd_text.tags["sel"] = (f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
-kid = app._cd_apply(making)
+app.code_mode.text.tags["sel"] = (f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
+kid = app.code_mode.apply(making)
 assert kid and cod.get_coding(TD.load(doc.path), kid)["code"] == making
-app._cd["word"] = k0 + 1
-assert app._set_tx_mode() == "edit" and not app._cd_visible()   # ⌘E: back to Edit
+app.code_mode.state["word"] = k0 + 1
+assert app._set_tx_mode() == "edit" and not app.code_mode.visible()   # ⌘E: back to Edit
 sp = app.editor.word_spans[app.editor.current_span]
 assert (sp["seg"], sp["w"]) == (12, 1), sp
 assert app.editor.edit_seg_idx == 12 and app.settings["tx_mode"] == "edit"
@@ -104,15 +104,15 @@ assert app.tl_shown
 app._set_tx_mode("edit"); app._tl_show_for_tab()
 assert app.tl_shown
 app.notebook.select(app.tab_settings); app._tl_show_for_tab()
-assert not app.tl_shown and not app._cd_visible()
+assert not app.tl_shown and not app.code_mode.visible()
 app._set_tx_mode("code")                                     # ⌘4: the Transcript tab, Code mode
-assert app.notebook.select() == str(app.tab_preview) and app._cd_visible()
+assert app.notebook.select() == str(app.tab_preview) and app.code_mode.visible()
 ok("Find goes to Edit mode; ⌘3 / ⌘4 open the Transcript tab in a mode; one timeline for both modes")
 
 print("[6] back to Code mode: drawn again only if the transcript changed in Edit mode")
 renders = []
-real_render = app._cd_render
-app._cd_render = lambda d: (renders.append(1), real_render(d))[-1]
+real_render = app.code_mode.render
+app.code_mode.render = lambda d: (renders.append(1), real_render(d))[-1]
 app._set_tx_mode("edit"); app._set_tx_mode("code")
 assert renders == [], "redrawn though nothing changed"
 app._set_tx_mode("edit")
@@ -123,9 +123,9 @@ spk_after = app.active_doc.segments[0].get("speaker")
 assert spk_after and spk_after != spk_before, (spk_before, spk_after)
 app._set_tx_mode("code")
 assert renders == [1], "not redrawn after a change in Edit mode"
-assert spk_after in app.cd_text.get("1.0", "end"), "Code mode doesn't show the new speaker"
+assert spk_after in app.code_mode.text.get("1.0", "end"), "Code mode doesn't show the new speaker"
 app._set_tx_mode("edit"); app._set_tx_mode("code")
 assert renders == [1]
-del app._cd_render
+del app.code_mode.render
 ok("Edit → Code without a change keeps Code mode as it was; after a speaker change it is drawn again and shows it")
 print("\nALL TESTS PASSED")

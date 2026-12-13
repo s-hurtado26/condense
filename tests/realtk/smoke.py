@@ -1007,52 +1007,52 @@ def main():
     pump(app, 0.3)
     key(app, app.editor.preview_text, f"<{MOD}-Key-e>")                    # Edit → Code: ⌘E / Ctrl+E
     pump(app, 1.0)
-    assert app.tx_mode == "code" and app._cd_visible(), "⌘E did not switch to Code mode"
-    assert app._cd["words"] and app._cd["resolved"], "Code mode shows nothing"
-    assert app.cd_left.winfo_ismapped() and app.cd_text.winfo_ismapped(), "no codebook / coding text in Code mode"
+    assert app.tx_mode == "code" and app.code_mode.visible(), "⌘E did not switch to Code mode"
+    assert app.code_mode.state["words"] and app.code_mode.state["resolved"], "Code mode shows nothing"
+    assert app.code_mode.left.winfo_ismapped() and app.code_mode.text.winfo_ismapped(), "no codebook / coding text in Code mode"
     on_top = lambda: app.tx_modes.winfo_children()[-1]  # (the modes lie one above the other: the last is shown)
-    assert on_top() is app.cd_split, ("Edit mode still shown", on_top())
-    assert app.cd_bar.winfo_ismapped() and not app.editor.tx_bar.winfo_ismapped()
-    w9 = app._cd["words"][app._cd["word"]]
+    assert on_top() is app.code_mode.split, ("Edit mode still shown", on_top())
+    assert app.code_mode.bar.winfo_ismapped() and not app.editor.tx_bar.winfo_ismapped()
+    w9 = app.code_mode.state["words"][app.code_mode.state["word"]]
     assert w9[3] == 9, w9                                              # the same place as in Edit mode
-    ct = app.cd_text
-    words = app._cd["words"]
+    ct = app.code_mode.text
+    words = app.code_mode.state["words"]
     first = next(n for n, w in enumerate(words) if w[3] == 9)       # "Green, because green is the colour of the river."
     last = max(n for n, w in enumerate(words) if w[3] == 9)
     ct.tag_add("sel", f"{words[first][0]}.{words[first][1]}", f"{words[last][0]}.{words[last][2]}")
-    cb = app._cd_codebook()
+    cb = app.code_mode.codebook()
     feelings = cb.find("Feelings")["id"]
-    app.cd_tree.selection_set(feelings)
+    app.code_mode.tree.selection_set(feelings)
     pump(app, 0.2)
-    kid = app._cd_apply(feelings)
-    assert kid and any(r["id"] == kid for r in app._cd["resolved"])
+    kid = app.code_mode.apply(feelings)
+    assert kid and any(r["id"] == kid for r in app.code_mode.state["resolved"])
     ct.tag_remove("sel", "1.0", "end")
     ct.see(f"{words[first][0]}.0")
     pump(app, 0.5)
-    assert app._cd.get("stripe_hits"), "no coding stripes drawn"
+    assert app.code_mode.state.get("stripe_hits"), "no coding stripes drawn"
     # episodes, codes and comments in Code mode: the episode's text tinted with its line in the margin, codes as
     # lines, a comment as ✎ at the end of its line; each can be switched off (Show ▾) and back on
     w9_index = f"{words[first][0]}.{words[first][1]}"
-    assert app._cd.get("ep_spans"), "no episodes in Code mode"
+    assert app.code_mode.state.get("ep_spans"), "no episodes in Code mode"
     assert any(str(n).startswith("EPB") for n in ct.tag_names(w9_index)), ("segment 9 not tinted", ct.tag_names(w9_index))
-    lines = [i for i in app.cd_stripes.find_all() if app.cd_stripes.type(i) == "line"]
+    lines = [i for i in app.code_mode.stripes.find_all() if app.code_mode.stripes.type(i) == "line"]
     assert len(lines) >= 2, ("no episode and code lines in the margin", len(lines))
     # paging through the coded text settles: the margin beside it only widens (narrowing rewrapped the text, which
     # could widen it again — on Linux, paging down in a 5-hour session never returned)
-    real_stripes, calls = app._cd_draw_stripes, [0]
+    real_stripes, calls = app.code_mode.draw_stripes, [0]
 
     def counted_stripes():
         calls[0] += 1
         if calls[0] <= 400:  # (past that: a loop — stop drawing, so the test fails instead of hanging)
             real_stripes()
-    app._cd_draw_stripes = counted_stripes
+    app.code_mode.draw_stripes = counted_stripes
     widths = []
     ct.yview_moveto(0.0)
     for _ in range(15):
         ct.yview_scroll(1, "pages")
         app.update()
-        widths.append(int(app.cd_stripes.cget("width")))
-    del app._cd_draw_stripes
+        widths.append(int(app.code_mode.stripes.cget("width")))
+    del app.code_mode.draw_stripes
     assert calls[0] < 400 and widths == sorted(widths), (calls[0], widths)
     ok(f"paging through the coded text settles ({calls[0]} margin redraws for 15 pages; it only widens)")
     ct.tag_add("sel", f"{words[first][0]}.{words[first][1]}", f"{words[last][0]}.{words[last][2]}")
@@ -1063,21 +1063,21 @@ def main():
     ct.tag_remove("sel", "1.0", "end")
     ct.see(f"{words[first][0]}.0")
     pump(app, 0.3)
-    assert app._cd.get("pens_shown", 0) >= 1, "no ✎ for the comment"
-    pen = app._cd_pens[0]
+    assert app.code_mode.state.get("pens_shown", 0) >= 1, "no ✎ for the comment"
+    pen = app.code_mode.pens[0]
     assert pen.winfo_ismapped() and pen.winfo_x() > 20, (pen.winfo_ismapped(), pen.winfo_x())
     shot(app, "coding-margin")
     for k in ("episodes", "codes", "comments"):
-        app.var_cd_show[k].set(False)
+        app.code_mode.var_show[k].set(False)
     pump(app, 0.3)
-    assert not app._cd.get("ep_spans") and not app._cd.get("stripe_hits") and not app._cd.get("pens_shown"), "Show ▾ did not hide"
+    assert not app.code_mode.state.get("ep_spans") and not app.code_mode.state.get("stripe_hits") and not app.code_mode.state.get("pens_shown"), "Show ▾ did not hide"
     assert not any(str(n).startswith("EPB") for n in ct.tag_names(w9_index))
     for k in ("episodes", "codes", "comments"):
-        app.var_cd_show[k].set(True)
+        app.code_mode.var_show[k].set(True)
     pump(app, 0.3)
-    assert app._cd.get("ep_spans") and app._cd.get("stripe_hits") and app._cd.get("pens_shown"), "Show ▾ did not show again"
+    assert app.code_mode.state.get("ep_spans") and app.code_mode.state.get("stripe_hits") and app.code_mode.state.get("pens_shown"), "Show ▾ did not show again"
     assert app.settings.get("cd_show_codes") is True
-    assert app._cd_remove(k_c9)
+    assert app.code_mode.remove(k_c9)
     pump(app, 0.3)
     ok("Code mode: an episode tinted with its line, codes as lines, a comment's ✎; Show ▾ hides and shows them")
     shot(app, "coding")
@@ -1085,27 +1085,27 @@ def main():
     roster = app._roster()
     spk10 = app.active_doc.segments[10]["speaker"]
     other = next(k for k, r in enumerate(roster) if r != spk10) + 1
-    w10 = [n for n, w in enumerate(app._cd["words"]) if w[3] == 10]
-    ws = app._cd["words"]
+    w10 = [n for n, w in enumerate(app.code_mode.state["words"]) if w[3] == 10]
+    ws = app.code_mode.state["words"]
     ct.tag_add("sel", f"{ws[w10[0]][0]}.{ws[w10[0]][1]}", f"{ws[w10[-1]][0]}.{ws[w10[-1]][2]}")
-    top_before = app._cd_top_word()
+    top_before = app.code_mode.top_word()
     key(app, ct, f"<{EDIT_MOD}-Key-{other}>")
     pump(app, 0.4)
-    top_after = app._cd_top_word()
+    top_after = app.code_mode.top_word()
     assert top_before and top_after and abs(top_after[0] - top_before[0]) < 0.05 and abs(top_after[1] - top_before[1]) <= app.f["transcript"].metrics("linespace"), (
         "Code mode's view moved", top_before, top_after)
     assert app.active_doc.segments[10]["speaker"] == roster[other - 1], (
-        "no speaker from Code mode", app.lbl_status.cget("text"), app.tx_mode, app._cd_visible(), ct.tag_ranges("sel"),
-        app._cd_speaker_segments(), str(app.focus_get()), ct.bindtags(), errors[-1:] if errors else None)
+        "no speaker from Code mode", app.lbl_status.cget("text"), app.tx_mode, app.code_mode.visible(), ct.tag_ranges("sel"),
+        app.code_mode.speaker_segments(), str(app.focus_get()), ct.bindtags(), errors[-1:] if errors else None)
     app._undo()
     pump(app, 0.4)
     assert app.active_doc.segments[10]["speaker"] == spk10
     ct.tag_remove("sel", "1.0", "end")
-    w_m, tdlg = app._cd_time_dialog(30.0, 36.0)
+    w_m, tdlg = app.code_mode.time_dialog(30.0, 36.0)
     pump(app, 0.3)
     shot(app, "coding-moment", w_m)
     w_m.destroy()
-    w_e, ce = app._cd_edit_code(cb.find("Making")["id"])
+    w_e, ce = app.code_mode.edit_code(cb.find("Making")["id"])
     pump(app, 0.3)
     shot(app, "coding-code", w_e)
     w_e.destroy()
@@ -1153,7 +1153,7 @@ def main():
     assert abs(w_c2.winfo_x() - x_saved) <= 30, (w_c2.winfo_x(), app._comment_geometry)
     w_c2.destroy()
     ok("the comment window is a window of its own (not transient) and opens where the last one was")
-    assert cod.COMMENT in app._cdt_lane_codes(app._cd["resolved"])
+    assert cod.COMMENT in app._cdt_lane_codes(app.code_mode.state["resolved"])
     xst = app._report_dialog()                                  # Report…, in blocks of a few minutes
     w_x = xst["win"]
     xst["layout"].set("blocks")
@@ -1294,9 +1294,9 @@ def main():
     app._toggle_side_panel(True)
     pump(app, 0.4)
     assert not app.side_collapsed
-    app._cd_show_word(12, 0)
+    app.code_mode.show_word(12, 0)
     mode_before = app.tx_mode
-    key(app, app.cd_text, f"<{MOD}-Key-e>")                          # Code → Edit, at the same place
+    key(app, app.code_mode.text, f"<{MOD}-Key-e>")                          # Code → Edit, at the same place
     pump(app, 0.5)
     assert app.tx_mode == "edit" and app.editor.tx_edit_panel.winfo_ismapped() and app.editor.preview_text.winfo_ismapped(), (
         mode_before, app.tx_mode, app.editor.tx_edit_panel.winfo_ismapped(), app.editor.preview_text.winfo_ismapped(), str(app.focus_get()),
@@ -1330,7 +1330,7 @@ def main():
     dropdowns = {}
     def collect(w):
         for c in w.winfo_children():
-            if c in (app.cd_left, app.cd_bar, app.cd_body):
+            if c in (app.code_mode.left, app.code_mode.bar, app.code_mode.body):
                 continue  # Code mode's own menus (its codebook has a More ▾ too)
             if hasattr(c, "menu"):
                 dropdowns[c.cget("text")] = c.menu

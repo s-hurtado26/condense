@@ -102,7 +102,7 @@ app.active_doc.edit_segment_text(i, " a raft with a huge sail")
 app._commit("corrected a word")
 assert TD.load(cdoc.path).segments[1]["text"].strip() == "a raft with a huge sail"
 k = cod.add_coding(app.active_doc, cod.COMMENT, a + 3.0, a + 9.0, memo="the sail idea")
-app._cd_commit("comment")
+app.code_mode.commit("comment")
 assert any(c.get("memo") == "the sail idea" for c in cod.codings(TD.load(cdoc.path)))   # comments go along
 app._undo()
 app._undo()

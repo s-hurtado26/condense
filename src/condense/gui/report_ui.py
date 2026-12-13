@@ -37,14 +37,14 @@ class ReportMixin:
         """preset (from Coded passages): {"layout", "codes", "scope", "filters": {level: {value: bool}}, "only": (rows
         → the rows shown there, a description)} — the dialog opened as it was chosen there."""
         doc = self.active_doc
-        project = self._cd_project()
+        project = self.code_mode.project()
         if doc is None and project is None:
             self.lbl_status.config(text="Open a transcript (or a project) first.")
             return None
         T = THEME
         bg = T["bg_panel"]
         win = self._dialog("Report", bg=bg)
-        st: Dict = {"win": win, "doc": doc, "project": project, "cb": self._cd_codebook(),
+        st: Dict = {"win": win, "doc": doc, "project": project, "cb": self.code_mode.codebook(),
                     "repl": self._comment_report_pseudonyms(project), "only": None}
         outer = ScrollFrame(win, bg=bg, height=560)
         outer.pack(fill=tk.BOTH, expand=True)

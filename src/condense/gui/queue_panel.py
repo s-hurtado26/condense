@@ -402,11 +402,7 @@ class QueuePanel:
 
     def _job_row(self, task: Dict) -> Dict:
         name, status = self.job_values(task)
-        kw = {"text": name, "values": (status,), "tags": (task["status"],)}
-        dot = self.app.__dict__.get("_task_dots", {}).get(task["status"])
-        if dot is not None:
-            kw["image"] = dot
-        return kw
+        return {"text": name, "values": (status,), "tags": (task["status"],)}
 
     def refresh_tree(self):
         sel = set(self.queue_tree.selection())

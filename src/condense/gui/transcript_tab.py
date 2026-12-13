@@ -1,5 +1,6 @@
 """The Transcript tab's layout: the mode switch (Code | Edit) with the mode's toolbar beside it, the player row, the
 summary line with the text size, and the pane beside the video where Edit and Code mode lie one above the other."""
+from typing import Optional, Tuple
 import tkinter as tk
 from tkinter import ttk
 from condense.gui import rounded
@@ -148,3 +149,92 @@ class TranscriptTabMixin:
             return
         if anchor:  # the same words at the top after wrapping anew
             self.after_idle(lambda: self.editor.restore_view_anchor(anchor))
+
+    # ================================================================== Code / Edit
+    def _mode_buttons(self):
+        code = self.__dict__.get("tx_mode") == "code"
+        self.btn_mode_code.configure(style=rounded.style_for(self.btn_mode_code.master, "SegOn" if code else "Seg"))
+        self.btn_mode_edit.configure(style=rounded.style_for(self.btn_mode_edit.master, "Seg" if code else "SegOn"))
+
+    def _tx_word_now(self) -> Optional[Tuple[int, int]]:
+        """(segment, word) of where you are in the mode shown: the word clicked or selected, else the playhead's."""
+        doc = self.active_doc
+        if doc is None:
+            return None
+        if self.__dict__.get("tx_mode") == "code":
+            words = self.code_mode.state.get("words") or []
+            span = self.code_mode.selection_words()
+            n = span[0] if span else self.code_mode.state.get("word")
+            if n is not None and n < len(words) and self.code_mode.state.get("doc") is doc:
+                return words[n][3], words[n][4]
+        else:
+            i = self.editor.__dict__.get("current_span")
+            spans = self.editor.__dict__.get("word_spans") or []
+            if i is not None and i < len(spans):
+                sp = spans[i]
+                if sp.get("seg") is not None:
+                    return sp["seg"], sp.get("w", 0)
+        return None
+
+    def _set_tx_mode(self, mode: Optional[str] = None, select_tab: bool = True):
+        """Code (codebook, stripes, codings) or Edit (segment editor, speakers, review marks) — one transcript, one
+        video, one timeline. ⌘E / Ctrl+E switches; you stay at the same place in the transcript."""
+        cur = self.__dict__.get("tx_mode", "edit")
+        mode = ("edit" if cur == "code" else "code") if mode is None else mode
+        if select_tab:
+            self.notebook.select(self.tab_preview)
+        if mode == cur:
+            if mode == "code":
+                self.code_mode.refresh()
+            return mode
+        here = self._tx_word_now()
+        pos = self._current_pos() if self.active_doc is not None else None
+        # both modes stay where they are, one above the other: nothing is taken out or laid out again, the video
+        # column keeps its width
+        if mode == "code":
+            self.editor.autosave_edit(rerender=False)  # a correction still being typed is kept
+            if self.__dict__.get("_find_visible"):
+                self._hide_find()
+            self.editor.tx_bar.pack_forget()
+            self.code_mode.bar.pack(fill=tk.X, pady=5)
+            self.code_mode.split.tkraise()
+        else:
+            try:
+                if self.code_mode.left.winfo_width() > 1:
+                    self.settings["codebook_width"] = max(200, int(self.code_mode.left.winfo_width()))
+            except tk.TclError:
+                pass
+            self.code_mode.bar.pack_forget()
+            self.editor.tx_bar.pack(fill=tk.X, pady=5)
+            self.tx_text_frame.tkraise()
+        self.tx_mode = mode
+        self.settings["tx_mode"] = mode
+        self._mode_buttons()
+        if mode == "code":
+            self.code_mode.refresh(if_changed=True)  # (drawn again only if the transcript changed in Edit mode)
+            if here is not None:
+                self.code_mode.show_word(*here)
+            elif pos is not None:
+                self.code_mode.follow_to(pos)
+            try:
+                self.code_mode.text.focus_set()
+            except tk.TclError:
+                pass
+        else:
+            if self.editor.__dict__.get("tx_stale"):  # changed while coding: brought up to date now
+                self.editor.rerender()
+            if here is not None:
+                key = (here[0], here[1])
+                i = (self.editor.__dict__.get("span_lookup") or {}).get(key)
+                if i is not None:
+                    self.editor.select_span(i)
+            try:
+                self.editor.preview_text.focus_set()
+            except tk.TclError:
+                pass
+        # (the timeline shows the same in both modes, and the video column keeps its width: neither is drawn again —
+        # if the timeline's height changes below, its own resize draws it)
+        fit = (self.__dict__.get("cdt") or {}).get("fit_h")
+        if fit:  # Edit mode needs more height for the tab (the segment editor): the timeline gives it back
+            self.after_idle(lambda: self._cdt_fit_height(fit))
+        return mode

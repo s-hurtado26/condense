@@ -21,7 +21,7 @@ TOKENS_HELP = patlib.HELP  # (core/patterns.py: the same placeholders as the stu
 
 class RenamingMixin:
     def _rename_dialog(self):
-        project = self._cd_project() if hasattr(self, "_cd_project") else None
+        project = self.code_mode.project()
         if project is None:
             self.lbl_status.config(text="Open the study's project first (Project ▸ Open Project…).")
             return None

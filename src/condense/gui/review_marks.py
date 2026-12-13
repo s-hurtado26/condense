@@ -341,8 +341,8 @@ class ReviewMarksPart:
             return
         roster = self.app._roster()
         if 1 <= number <= len(roster):
-            if self.app._cd_visible():
-                return self.app._cd_assign_speaker(roster[number - 1])
+            if self.app.code_mode.visible():
+                return self.app.code_mode.assign_speaker(roster[number - 1])
             self._assign_speaker(roster[number - 1])
 
     def add_speaker_quick(self):

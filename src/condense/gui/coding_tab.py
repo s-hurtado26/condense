@@ -18,7 +18,6 @@ import tkinter as tk
 from tkinter import simpledialog, ttk
 from condense.core.transcript import TranscriptDocument
 from condense.core.util import is_blank_text, short_ts
-from condense.gui import rounded
 from condense.gui.popup import PopupMenu
 from condense.gui.theme import SPEAKER_COLORS, THEME
 from condense.gui.widgets import EDIT_MOD, IS_MAC, MOD, is_shortcut
@@ -36,76 +35,80 @@ def _mix(color: str, base: str, f: float) -> str:
     return "#%02x%02x%02x" % tuple(round(x * f + y * (1 - f)) for x, y in zip(a, b))
 
 
-class CodingMixin:
+class CodeMode:
+    """Code mode of the Transcript tab: the project's codebook, the open transcript with a coloured line per coding in its margin, and the list of codings. A part of the main window of its own: the app holds it as app.code_mode, and it reaches the rest of the app through self.app."""
+
+    def __init__(self, app):
+        self.app = app
     # ================================================================== building
-    def _build_coding_tab(self):
+    def build(self):
         """Code mode of the Transcript tab: the codebook left of the text, the transcript with stripes, the codings under
         it; its toolbar in place of the Edit toolbar. The player, the video and the timeline are the tab's own."""
         T = THEME
-        self._cd = {"doc": None, "words": [], "line_words": {}, "resolved": [], "sel": None, "tl_drag": None,
+        self.state = {"doc": None, "words": [], "line_words": {}, "resolved": [], "sel": None, "tl_drag": None,
                     "recent": [], "rendered_for": None}
-        self._build_cd_codebook()
-        self._build_cd_toolbar()
+        self._build_codebook()
+        self._build_toolbar()
         # the transcript with stripes, the codings under it (in the tab's text column)
-        body = self.cd_body = tk.PanedWindow(self.cd_split, orient=tk.VERTICAL, sashwidth=6, bd=0, bg=T["bg_panel"],
+        body = self.body = tk.PanedWindow(self.split, orient=tk.VERTICAL, sashwidth=6, bd=0, bg=T["bg_panel"],
                                              showhandle=False)
-        self._build_cd_text(body)
-        self._build_cd_list(body)
-        self.notebook.bind("<<NotebookTabChanged>>", lambda e: self._cd_on_tab(), add="+")
-        self._cd_show_state()
+        self._build_text(body)
+        self._build_list(body)
+        self.app.notebook.bind("<<NotebookTabChanged>>", lambda e: self._on_tab(), add="+")
+        self.show_state()
         for seq in (f"<{MOD}-Key-e>", f"<{MOD}-Key-E>"):
-            self.bind_all(seq, lambda e: (self._set_tx_mode(), "break")[-1])
-        self._bind_comment_keys()
-        self._mode_buttons()
-        self.cd_split.add(self.cd_left, minsize=200, width=int(self.settings.get("codebook_width")), stretch="never")
-        self.cd_split.add(self.cd_body, minsize=320, stretch="always")
-        self.cd_split.place(x=0, y=0, relwidth=1, relheight=1)
-        self.tx_text_frame.tkraise()  # Edit mode on top
-        mode = self.settings.get("tx_mode")
+            self.app.bind_all(seq, lambda e: (self.app._set_tx_mode(), "break")[-1])
+        self.app._bind_comment_keys()
+        self.app._mode_buttons()
+        self.split.add(self.left, minsize=200, width=int(self.app.settings.get("codebook_width")), stretch="never")
+        self.split.add(self.body, minsize=320, stretch="always")
+        self.split.place(x=0, y=0, relwidth=1, relheight=1)
+        self.app.tx_text_frame.tkraise()  # Edit mode on top
+        mode = self.app.settings.get("tx_mode")
         if mode == "code":
-            self.after_idle(lambda: self._set_tx_mode("code", select_tab=False))
+            self.app.after_idle(lambda: self.app._set_tx_mode("code", select_tab=False))
 
-    def _build_cd_codebook(self):
+    def _build_codebook(self):
         """Code mode's half of the tab: the codebook (or: open a project first) and, beside it, the coding view, in the
         same place as Edit mode (tx_modes), under it until you switch (see _set_tx_mode)."""
         T = THEME
-        self.cd_split = tk.PanedWindow(self.tx_modes, orient=tk.HORIZONTAL, sashwidth=6, sashrelief=tk.FLAT, bd=0,
+        self.split = tk.PanedWindow(self.app.tx_modes, orient=tk.HORIZONTAL, sashwidth=6, sashrelief=tk.FLAT, bd=0,
                                        bg=T["bg_panel"], showhandle=False)
-        self.cd_left = tk.Frame(self.cd_split, bg=T["bg_panel"], padx=4)
-        self.cd_none = tk.Frame(self.cd_left, bg=T["bg_panel"])
-        self.cd_none_lbl = self._wrapping_label(self.cd_none, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
-        self.cd_none_lbl.pack(fill=tk.X, pady=(0, 8))
-        row = tk.Frame(self.cd_none, bg=T["bg_panel"])
+        self.left = tk.Frame(self.split, bg=T["bg_panel"], padx=4)
+        self._none = tk.Frame(self.left, bg=T["bg_panel"])
+        self._none_lbl = self.app._wrapping_label(self._none, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
+        self._none_lbl.pack(fill=tk.X, pady=(0, 8))
+        row = tk.Frame(self._none, bg=T["bg_panel"])
         row.pack(fill=tk.X)
-        self._tool(row, "New Project…", self._new_project_dialog, primary=True).pack(side=tk.LEFT)
-        self._tool(row, "Open Project…", self._open_project_dialog).pack(side=tk.LEFT, padx=(6, 0))
+        self.app._tool(row, "New Project…", self.app._new_project_dialog, primary=True).pack(side=tk.LEFT)
+        self.app._tool(row, "Open Project…", self.app._open_project_dialog).pack(side=tk.LEFT, padx=(6, 0))
 
-        left = self.cd_book = tk.Frame(self.cd_left, bg=T["bg_panel"])
+        left = self._book = tk.Frame(self.left, bg=T["bg_panel"])
         hdr = tk.Frame(left, bg=T["bg_panel"])
         hdr.pack(fill=tk.X)
-        self._heading(hdr, "Codebook", bg=T["bg_panel"]).pack(side=tk.LEFT)
-        self.var_cd_search = tk.StringVar(value="")
-        ent = self._entry(left, self.var_cd_search, font="small", width=20)
+        self.app._heading(hdr, "Codebook", bg=T["bg_panel"]).pack(side=tk.LEFT)
+        self._var_search = tk.StringVar(value="")
+        ent = self.app._entry(left, self._var_search, font="small", width=20)
         ent.pack(fill=tk.X, pady=(6, 4))
-        self._placeholder(ent, self.var_cd_search, "Search codes")
-        self.var_cd_search.trace_add("write", lambda *a: self._cd_fill_codebook())
+        self.app._placeholder(ent, self._var_search, "Search codes")
+        self._var_search.trace_add("write", lambda *a: self.fill_codebook())
         # one row: + Code, + Subcode, Edit…; the rest (and what doesn't fit) in ⋯
-        bar = self._flow(left, padx=3, pady=3, bg=T["bg_panel"], one_line=True, extra_menu=lambda: self.cd_book_menu)
+        bar = self.app._flow(left, padx=3, pady=3, bg=T["bg_panel"], one_line=True, extra_menu=lambda: self._book_menu)
         bar.pack(fill=tk.X)
-        bar.add(self._tool(bar, "+ Code", lambda: self._cd_new_code(parent=None), tip="A new top-level code"))
-        bar.add(self._tool(bar, "+ Subcode", lambda: self._cd_new_code(parent=self._cd_selected_code()), tip="A new code under the chosen one"))
-        bar.add(self._tool(bar, "Edit…", lambda: self._cd_edit_code(self._cd_selected_code()), tip="Name, colour and description of the chosen code"))
-        bar.add(self._tool(bar, "Passages…", lambda: self._retrieval_window([self._cd_selected_code()] if self._cd_selected_code() else None),
+        bar.add(self.app._tool(bar, "+ Code", lambda: self.new_code(parent=None), tip="A new top-level code"))
+        bar.add(self.app._tool(bar, "+ Subcode", lambda: self.new_code(parent=self.selected_code()), tip="A new code under the chosen one"))
+        bar.add(self.app._tool(bar, "Edit…", lambda: self.edit_code(self.selected_code()), tip="Name, colour and description of the chosen code"))
+        bar.add(self.app._tool(bar, "Passages…", lambda: self.app._retrieval_window([self.selected_code()] if self.selected_code() else None),
                            tip="Every coded passage across the project — a table to sort and filter, and the counts"))
-        self.cd_book_menu = self._make_menu([
-            ("Merge into another code…", lambda: self._cd_merge_dialog(self._cd_selected_code())),
-            ("Delete code…", lambda: self._cd_delete_code(self._cd_selected_code())),
+        self._book_menu = self.app._make_menu([
+            ("Merge into another code…", lambda: self.merge_dialog(self.selected_code())),
+            ("Delete code…", lambda: self.delete_code(self.selected_code())),
             ("-",),
-            ("Show on the timeline / hide", lambda: self._cdt_set_shown(self._cd_selected_code(),
-                                                                         self._cd_selected_code() not in self._cdt_shown_codes())),
-            ("Timeline: back to the codes used", lambda: [self._cdt_set_shown(c, False) for c in self._cdt_shown_codes()]),
+            ("Show on the timeline / hide", lambda: self.app._cdt_set_shown(self.selected_code(),
+                                                                         self.selected_code() not in self.app._cdt_shown_codes())),
+            ("Timeline: back to the codes used", lambda: [self.app._cdt_set_shown(c, False) for c in self.app._cdt_shown_codes()]),
             ("-",),
-            ("Refresh counts", lambda: self._cd_fill_codebook(recount=True)),
+            ("Refresh counts", lambda: self.fill_codebook(recount=True)),
         ])
         tf = tk.Frame(left, bg=T["bg_panel"])
         tf.pack(fill=tk.BOTH, expand=True, pady=(4, 0))
@@ -116,71 +119,71 @@ class CodingMixin:
         tree.configure(yscrollcommand=sb.set)
         tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
-        tree.bind("<Double-Button-1>", lambda e: self._cd_apply(self._cd_selected_code()))
-        tree.bind("<<TreeviewSelect>>", lambda e: (self._cd_show_code_info(), self._cd_fill_list()))
+        tree.bind("<Double-Button-1>", lambda e: self.apply(self.selected_code()))
+        tree.bind("<<TreeviewSelect>>", lambda e: (self._show_code_info(), self.fill_list()))
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
-            tree.bind(seq, self._cd_code_menu)
-        self.cd_tree = tree
-        self.lbl_cd_info = self._wrapping_label(left, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
-        self.lbl_cd_info.pack(fill=tk.X, pady=(6, 0))
+            tree.bind(seq, self._code_menu)
+        self.tree = tree
+        self._lbl_info = self.app._wrapping_label(left, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
+        self._lbl_info.pack(fill=tk.X, pady=(6, 0))
 
-    def _build_cd_toolbar(self):
+    def _build_toolbar(self):
         """The Code toolbar, in place of the Edit toolbar: one row; the rest in ⋯ (the recent codes' chips at its end)."""
         T = THEME
-        top = self._flow(self.mode_holder, padx=4, pady=5, bg=T["bg_panel"], one_line=True)  # one row; the rest in ⋯
-        self.cd_bar = top
-        top.add(self._tool(top, "Code selection", lambda: self._cd_apply(self._cd_selected_code()),
+        top = self.app._flow(self.app.mode_holder, padx=4, pady=5, bg=T["bg_panel"], one_line=True)  # one row; the rest in ⋯
+        self.bar = top
+        top.add(self.app._tool(top, "Code selection", lambda: self.apply(self.selected_code()),
                            tip="Code the selection with the chosen code  ↩   (or 1–9 for a recent code)"))
-        top.add(self._tool(top, "New code", lambda: self._cd_new_code(parent=self._cd_selected_code(), apply=True),
+        top.add(self.app._tool(top, "New code", lambda: self.new_code(parent=self.selected_code(), apply=True),
                            tip="A new code for the selection  N"))
-        top.add(self._tool(top, "By time…", lambda: self._cd_time_dialog(*(self._cdt_mark() or (None, None))),
+        top.add(self.app._tool(top, "By time…", lambda: self.time_dialog(*(self.app._cdt_mark() or (None, None))),
                            tip="Code a stretch of the video by its times (I and O on the timeline)"))
-        top.add(self._tool(top, "✎ Comment", lambda: self._comment_dialog(), tip="Comment on the selection or the open segment  M"))
-        top.add(self._separator(top))
-        top.add(self._tool(top, "▶ Selection", self._cd_play_selection, tip="Play what is selected"))
-        top.add(self._tool(top, "⇔ Video", self._cd_video_size, tip="Make the video larger or smaller"))
-        self.var_cd_show = {k: tk.BooleanVar(value=bool(self.settings.get(f"cd_show_{k}", True))) for k in SHOW_KINDS}
-        for k, v in self.var_cd_show.items():
-            v.trace_add("write", lambda *_a, k=k: self._cd_show_changed(k))
-        show = self._dropdown(top, "Show ▾", [("check", "Episodes", self.var_cd_show["episodes"]),
-                                              ("check", "Codes", self.var_cd_show["codes"]),
-                                              ("check", "Comments", self.var_cd_show["comments"])])
-        self._tip(show, "What shows in and beside the text: episodes (tinted, with their line), codes (lines), comments (✎)")
-        self.btn_cd_show = show
+        top.add(self.app._tool(top, "✎ Comment", lambda: self.app._comment_dialog(), tip="Comment on the selection or the open segment  M"))
+        top.add(self.app._separator(top))
+        top.add(self.app._tool(top, "▶ Selection", self._play_selection, tip="Play what is selected"))
+        top.add(self.app._tool(top, "⇔ Video", self.video_size, tip="Make the video larger or smaller"))
+        self.var_show = {k: tk.BooleanVar(value=bool(self.app.settings.get(f"cd_show_{k}", True))) for k in SHOW_KINDS}
+        for k, v in self.var_show.items():
+            v.trace_add("write", lambda *_a, k=k: self.show_changed(k))
+        show = self.app._dropdown(top, "Show ▾", [("check", "Episodes", self.var_show["episodes"]),
+                                              ("check", "Codes", self.var_show["codes"]),
+                                              ("check", "Comments", self.var_show["comments"])])
+        self.app._tip(show, "What shows in and beside the text: episodes (tinted, with their line), codes (lines), comments (✎)")
+        self._btn_show = show
         top.add(show)
-        self._cd_recent_items: List = []  # the recent codes: chips at the end of the same row (what doesn't fit: in ⋯)
+        self._recent_items: List = []  # the recent codes: chips at the end of the same row (what doesn't fit: in ⋯)
 
-    def _build_cd_text(self, body):
+    def _build_text(self, body):
         """The transcript with the codes' stripes in its margin: read-only, selectable, its tags and keys."""
         T = THEME
         right = tk.Frame(body, bg=T["bg_panel"])
         body.add(right, minsize=160, stretch="always")
-        self.lbl_cd_doc = self._label(right, "", font="small_bold", bg=T["bg_panel"], anchor="w")
-        self.lbl_cd_doc.pack(fill=tk.X, pady=(0, 2))
+        self._lbl_doc = self.app._label(right, "", font="small_bold", bg=T["bg_panel"], anchor="w")
+        self._lbl_doc.pack(fill=tk.X, pady=(0, 2))
         txt_frame = tk.Frame(right, bg="#0b0d13")
         txt_frame.pack(fill=tk.BOTH, expand=True)
-        self.cd_stripes = tk.Canvas(txt_frame, width=STRIPE_W * 3, bg="#0b0d13", highlightthickness=0, bd=0)
-        self.cd_stripes.pack(side=tk.LEFT, fill=tk.Y)
-        self.cd_text = tk.Text(txt_frame, bg="#0b0d13", fg=T["fg_primary"], font=self.f["transcript"], relief=tk.FLAT, padx=2, pady=10,
+        self.stripes = tk.Canvas(txt_frame, width=STRIPE_W * 3, bg="#0b0d13", highlightthickness=0, bd=0)
+        self.stripes.pack(side=tk.LEFT, fill=tk.Y)
+        self.text = tk.Text(txt_frame, bg="#0b0d13", fg=T["fg_primary"], font=self.app.f["transcript"], relief=tk.FLAT, padx=2, pady=10,
                                wrap=tk.WORD, highlightthickness=0, cursor="xterm", spacing1=2, spacing3=2, exportselection=False,
                                selectbackground="#3b4a63", inactiveselectbackground="#3b4a63")
-        csb = ttk.Scrollbar(txt_frame, orient=tk.VERTICAL, command=self.cd_text.yview)
-        self.cd_text.configure(yscrollcommand=lambda a, b: (csb.set(a, b), self._cd_draw_stripes_soon()))
+        csb = ttk.Scrollbar(txt_frame, orient=tk.VERTICAL, command=self.text.yview)
+        self.text.configure(yscrollcommand=lambda a, b: (csb.set(a, b), self._draw_stripes_soon()))
         csb.pack(side=tk.RIGHT, fill=tk.Y)
-        self.cd_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        t = self.cd_text
-        t.tag_config("SPK", font=self.f["small_bold"], spacing1=10)  # small and quiet, as in Edit mode
-        t.tag_config("TS", foreground=T["fg_dim"], font=self.f["small"])
-        t.tag_config("EP", font=self.f["small_bold"], spacing1=8)
+        self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        t = self.text
+        t.tag_config("SPK", font=self.app.f["small_bold"], spacing1=10)  # small and quiet, as in Edit mode
+        t.tag_config("TS", foreground=T["fg_dim"], font=self.app.f["small"])
+        t.tag_config("EP", font=self.app.f["small_bold"], spacing1=8)
         t.tag_config("CODED", underline=True)
         t.tag_config("PLAYING", background="#1d3a2e")
         t.tag_config("KSEL", background="#47395c")
-        t.tag_config("MOMENT", font=self.f["small_bold"], spacing1=6, spacing3=4)
+        t.tag_config("MOMENT", font=self.app.f["small_bold"], spacing1=6, spacing3=4)
         # the 12 px around the text are margins of every line (BODY), not the widget's padding: so an episode's tint
         # reaches its line in the margin and the right edge
         t.tag_config("BODY", lmargin1=10, lmargin2=10, rmargin=10)
-        self._cd_ep_tints = [_mix(c, TEXT_BG, 0.09) for c in eplib.PALETTE]
-        for k, tint in enumerate(self._cd_ep_tints):
+        self.ep_tints = [_mix(c, TEXT_BG, 0.09) for c in eplib.PALETTE]
+        for k, tint in enumerate(self.ep_tints):
             t.tag_config(f"EPB{k}", background=tint)
             try:
                 t.tag_config(f"EPB{k}", lmargincolor=tint, rmargincolor=tint)  # Tk 8.6.6 and later
@@ -189,33 +192,33 @@ class CodingMixin:
             t.tag_lower(f"EPB{k}")  # under codings, selections and what plays
         t.tag_raise("sel")
         # read-only, but selectable: block typing, keep selection keys
-        t.bind("<Key>", self._cd_key)
+        t.bind("<Key>", self.key)
         for d in range(1, 10):  # speakers (more specific than <Key>, so it doesn't depend on which state bit Alt is)
-            t.bind(f"<{EDIT_MOD}-Key-{d}>", lambda e, d=d: (self.editor.assign_speaker_number(d), "break")[-1])
-        t.bind("<Double-Button-1>", self._cd_play_word)
-        t.bind("<ButtonRelease-1>", lambda e: self._cd_click(e))
+            t.bind(f"<{EDIT_MOD}-Key-{d}>", lambda e, d=d: (self.app.editor.assign_speaker_number(d), "break")[-1])
+        t.bind("<Double-Button-1>", self._play_word)
+        t.bind("<ButtonRelease-1>", lambda e: self._click(e))
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
-            t.bind(seq, self._cd_text_menu)
-        self.cd_stripes.bind("<Button-1>", self._cd_stripe_click)
-        self.cd_text.bind("<Configure>", lambda e: self._cd_draw_stripes_soon())
+            t.bind(seq, self._text_menu)
+        self.stripes.bind("<Button-1>", self._stripe_click)
+        self.text.bind("<Configure>", lambda e: self._draw_stripes_soon())
 
-    def _build_cd_list(self, body):
+    def _build_list(self, body):
         """The codings of this transcript: only the selected code's, if ticked; Memo…, Change code…, Delete."""
         T = THEME
         lst = tk.Frame(body, bg=T["bg_panel"])
         body.add(lst, minsize=110, height=190)
         lbar = tk.Frame(lst, bg=T["bg_panel"])
         lbar.pack(fill=tk.X, pady=(4, 2))
-        self.lbl_cd_list = self._heading(lbar, "Codings", bg=T["bg_panel"])
-        self.lbl_cd_list.pack(side=tk.LEFT)
-        self.var_cd_only = tk.BooleanVar(value=False)
-        self._check(lbar, "only the selected code", self.var_cd_only, bg=T["bg_panel"], font="small").pack(side=tk.LEFT, padx=(10, 0))
-        self.var_cd_only.trace_add("write", lambda *a: self._cd_fill_list())
-        acts = self._flow(lbar, padx=4, pady=2, bg=T["bg_panel"], one_line=True, align="right")  # what doesn't fit: in ⋯
+        self._lbl_list = self.app._heading(lbar, "Codings", bg=T["bg_panel"])
+        self._lbl_list.pack(side=tk.LEFT)
+        self._var_only = tk.BooleanVar(value=False)
+        self.app._check(lbar, "only the selected code", self._var_only, bg=T["bg_panel"], font="small").pack(side=tk.LEFT, padx=(10, 0))
+        self._var_only.trace_add("write", lambda *a: self.fill_list())
+        acts = self.app._flow(lbar, padx=4, pady=2, bg=T["bg_panel"], one_line=True, align="right")  # what doesn't fit: in ⋯
         acts.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
-        acts.add(self._tool(acts, "Memo…", lambda: self._cd_memo(self._cd_list_selected()), tip="A memo on the chosen coding"))
-        acts.add(self._tool(acts, "Change code…", lambda: self._cd_change_code(self._cd_list_selected()), tip="Give the chosen coding another code"))
-        acts.add(self._tool(acts, "Delete", lambda: self._cd_remove(self._cd_list_selected()), tip="Delete the chosen coding  Del"))
+        acts.add(self.app._tool(acts, "Memo…", lambda: self.memo(self._list_selected()), tip="A memo on the chosen coding"))
+        acts.add(self.app._tool(acts, "Change code…", lambda: self.change_code(self._list_selected()), tip="Give the chosen coding another code"))
+        acts.add(self.app._tool(acts, "Delete", lambda: self.remove(self._list_selected()), tip="Delete the chosen coding  Del"))
         # columns that fit the pane: all but the time share the room, none narrower than its heading
         cl = ttk.Treeview(lst, columns=("time", "code", "who", "text"), show="headings", style="Queue.Treeview", height=6, selectmode="browse")
         for c, w, mw, title in (("time", 64, 64, "Time"), ("code", 120, 70, "Code"), ("who", 90, 70, "Speaker"),
@@ -223,15 +226,15 @@ class CodingMixin:
             cl.heading(c, text=title, anchor="w")
             cl.column(c, width=w, minwidth=mw, anchor="w", stretch=c != "time")
         cl.pack(fill=tk.BOTH, expand=True)
-        cl.bind("<Configure>", lambda e: self._cd_fit_columns(e.width), add="+")
-        cl.bind("<<TreeviewSelect>>", lambda e: self._cd_select_coding(self._cd_list_selected(), from_list=True))
-        cl.bind("<Double-Button-1>", lambda e: self._cd_play_coding(self._cd_list_selected()))
-        cl.bind("<Delete>", lambda e: self._cd_remove(self._cd_list_selected()))
-        self.cd_list = cl
+        cl.bind("<Configure>", lambda e: self._fit_columns(e.width), add="+")
+        cl.bind("<<TreeviewSelect>>", lambda e: self.select_coding(self._list_selected(), from_list=True))
+        cl.bind("<Double-Button-1>", lambda e: self.play_coding(self._list_selected()))
+        cl.bind("<Delete>", lambda e: self.remove(self._list_selected()))
+        self._list = cl
 
-    def _cd_fit_columns(self, width: int):
+    def _fit_columns(self, width: int):
         """The codings list's columns share the pane's width (Tk only clips them): the time as it is, the rest in parts."""
-        cl = self.__dict__.get("cd_list")
+        cl = self.__dict__.get("_list")
         if cl is None or width <= 1:
             return
         rest = max(0, width - 66)
@@ -242,141 +245,52 @@ class CodingMixin:
                 return
 
     # ================================================================== state
-    def _cd_project(self) -> Optional[Path]:
-        doc = self.active_doc
+    def project(self) -> Optional[Path]:
+        doc = self.app.active_doc
         if doc is not None:
             f = proj.find_project_file(Path(doc.path).parent)
             if f is not None:
                 return f.parent
-        return self._project_dir()
+        return self.app._project_dir()
 
-    def _cd_codebook(self) -> Optional["cod.Codebook"]:
-        project = self._cd_project()
+    def codebook(self) -> Optional["cod.Codebook"]:
+        project = self.project()
         if project is None:
             return None
-        cb = self.__dict__.get("_cd_cb")
+        cb = self.__dict__.get("_cb")
         if cb is None or cb.path.parent != project:
-            cb = self._cd_cb = cod.Codebook.for_project(project)
-            self._cd_counts = None
+            cb = self._cb = cod.Codebook.for_project(project)
+            self._counts = None
         return cb
 
-    def _cd_show_state(self):
-        project = self._cd_project()
+    def show_state(self):
+        project = self.project()
         if project is None:
-            self.cd_book.pack_forget()
-            self.cd_none_lbl.config(text="Coding works in a project: the codebook is kept in the study's folder and shared by all its "
+            self._book.pack_forget()
+            self._none_lbl.config(text="Coding works in a project: the codebook is kept in the study's folder and shared by all its "
                                          "transcripts. Open or create the project of this study first.")
-            self.cd_none.pack(fill=tk.X, padx=6, pady=10)
+            self._none.pack(fill=tk.X, padx=6, pady=10)
             return False
-        self.cd_none.pack_forget()
-        self.cd_book.pack(fill=tk.BOTH, expand=True)
+        self._none.pack_forget()
+        self._book.pack(fill=tk.BOTH, expand=True)
         return True
 
-    def _cd_visible(self) -> bool:
+    def visible(self) -> bool:
         """Is Code mode on screen (the Transcript tab open, in Code mode)?"""
-        if self.__dict__.get("tx_mode") != "code":
+        if self.app.__dict__.get("tx_mode") != "code":
             return False
         try:
-            return self.notebook.select() == str(self.tab_preview)
+            return self.app.notebook.select() == str(self.app.tab_preview)
         except Exception:
             return False
 
-    # ================================================================== Code / Edit
-    def _mode_buttons(self):
-        code = self.__dict__.get("tx_mode") == "code"
-        self.btn_mode_code.configure(style=rounded.style_for(self.btn_mode_code.master, "SegOn" if code else "Seg"))
-        self.btn_mode_edit.configure(style=rounded.style_for(self.btn_mode_edit.master, "Seg" if code else "SegOn"))
-
-    def _tx_word_now(self) -> Optional[Tuple[int, int]]:
-        """(segment, word) of where you are in the mode shown: the word clicked or selected, else the playhead's."""
-        doc = self.active_doc
-        if doc is None:
-            return None
-        if self.__dict__.get("tx_mode") == "code":
-            words = self._cd.get("words") or []
-            span = self._cd_selection_words()
-            n = span[0] if span else self._cd.get("word")
-            if n is not None and n < len(words) and self._cd.get("doc") is doc:
-                return words[n][3], words[n][4]
-        else:
-            i = self.editor.__dict__.get("current_span")
-            spans = self.editor.__dict__.get("word_spans") or []
-            if i is not None and i < len(spans):
-                sp = spans[i]
-                if sp.get("seg") is not None:
-                    return sp["seg"], sp.get("w", 0)
-        return None
-
-    def _set_tx_mode(self, mode: Optional[str] = None, select_tab: bool = True):
-        """Code (codebook, stripes, codings) or Edit (segment editor, speakers, review marks) — one transcript, one
-        video, one timeline. ⌘E / Ctrl+E switches; you stay at the same place in the transcript."""
-        cur = self.__dict__.get("tx_mode", "edit")
-        mode = ("edit" if cur == "code" else "code") if mode is None else mode
-        if select_tab:
-            self.notebook.select(self.tab_preview)
-        if mode == cur:
-            if mode == "code":
-                self._cd_refresh()
-            return mode
-        here = self._tx_word_now()
-        pos = self._current_pos() if self.active_doc is not None else None
-        # both modes stay where they are, one above the other: nothing is taken out or laid out again, the video
-        # column keeps its width
-        if mode == "code":
-            self.editor.autosave_edit(rerender=False)  # a correction still being typed is kept
-            if self.__dict__.get("_find_visible"):
-                self._hide_find()
-            self.editor.tx_bar.pack_forget()
-            self.cd_bar.pack(fill=tk.X, pady=5)
-            self.cd_split.tkraise()
-        else:
-            try:
-                if self.cd_left.winfo_width() > 1:
-                    self.settings["codebook_width"] = max(200, int(self.cd_left.winfo_width()))
-            except tk.TclError:
-                pass
-            self.cd_bar.pack_forget()
-            self.editor.tx_bar.pack(fill=tk.X, pady=5)
-            self.tx_text_frame.tkraise()
-        self.tx_mode = mode
-        self.settings["tx_mode"] = mode
-        self._mode_buttons()
-        if mode == "code":
-            self._cd_refresh(if_changed=True)  # (drawn again only if the transcript changed in Edit mode)
-            if here is not None:
-                self._cd_show_word(*here)
-            elif pos is not None:
-                self._cd_follow_to(pos)
-            try:
-                self.cd_text.focus_set()
-            except tk.TclError:
-                pass
-        else:
-            if self.editor.__dict__.get("tx_stale"):  # changed while coding: brought up to date now
-                self.editor.rerender()
-            if here is not None:
-                key = (here[0], here[1])
-                i = (self.editor.__dict__.get("span_lookup") or {}).get(key)
-                if i is not None:
-                    self.editor.select_span(i)
-            try:
-                self.editor.preview_text.focus_set()
-            except tk.TclError:
-                pass
-        # (the timeline shows the same in both modes, and the video column keeps its width: neither is drawn again —
-        # if the timeline's height changes below, its own resize draws it)
-        fit = (self.__dict__.get("cdt") or {}).get("fit_h")
-        if fit:  # Edit mode needs more height for the tab (the segment editor): the timeline gives it back
-            self.after_idle(lambda: self._cdt_fit_height(fit))
-        return mode
-
-    def _cd_top_word(self) -> Optional[Tuple[float, int]]:
+    def top_word(self) -> Optional[Tuple[float, int]]:
         """(time, y on screen) of the first word in view of Code mode's text."""
-        t, doc, words = self.cd_text, self._cd.get("doc"), self._cd.get("words") or []
+        t, doc, words = self.text, self.state.get("doc"), self.state.get("words") or []
         try:
             line0 = int(str(t.index("@0,0")).split(".")[0])
             for line in range(line0, line0 + 60):
-                for n in self._cd.get("line_words", {}).get(line, []):
+                for n in self.state.get("line_words", {}).get(line, []):
                     w = words[n]
                     bb = t.bbox(f"{w[0]}.{w[1]}")
                     if isinstance(bb, tuple) and len(bb) == 4 and bb[1] >= 0:
@@ -385,10 +299,10 @@ class CodingMixin:
             return None
         return None
 
-    def _cd_place_word(self, when: float, y: int) -> Optional[int]:
+    def _place_word(self, when: float, y: int) -> Optional[int]:
         """Scroll Code mode's text so that the word at time `when` is (to within a line) y pixels from the top. By
         whole display lines, not pixels: on Linux, pixel scrolling made Tk lay out a long transcript again and again."""
-        doc, words, t = self._cd.get("doc"), self._cd.get("words") or [], self.cd_text
+        doc, words, t = self.state.get("doc"), self.state.get("words") or [], self.text
         if doc is None or not words:
             return None
         try:
@@ -409,144 +323,144 @@ class CodingMixin:
         except Exception:
             return None
 
-    def _cd_show_word(self, seg: int, word: int):
+    def show_word(self, seg: int, word: int):
         """Scroll Code mode's text to a word and remember it as the place you are."""
-        words = self._cd.get("words") or []
+        words = self.state.get("words") or []
         n = next((k for k, w in enumerate(words) if w[3] == seg and w[4] >= word), None)
         if n is None:
             n = next((k for k, w in enumerate(words) if w[3] >= seg), None)
         if n is None:
             return None
-        self._cd["word"] = n
+        self.state["word"] = n
         line, c0, _c1 = words[n][0], words[n][1], words[n][2]
         try:
-            self.cd_text.see(f"{line}.{c0}")
-            self.cd_text.mark_set(tk.INSERT, f"{line}.{c0}")
+            self.text.see(f"{line}.{c0}")
+            self.text.mark_set(tk.INSERT, f"{line}.{c0}")
         except tk.TclError:
             pass
         return n
 
-    def _cd_follow_to(self, pos: float):
-        doc = self._cd.get("doc")
-        words = self._cd.get("words") or []
+    def follow_to(self, pos: float):
+        doc = self.state.get("doc")
+        words = self.state.get("words") or []
         if doc is None or not words:
             return None
         starts = [float(doc.segments[w[3]]["words"][w[4]]["start"]) for w in words]
         n = max(0, bisect.bisect_right(starts, pos) - 1)
-        return self._cd_show_word(words[n][3], words[n][4])
+        return self.show_word(words[n][3], words[n][4])
 
-    def _cd_speaker_segments(self) -> List[int]:
+    def speaker_segments(self) -> List[int]:
         """Code mode: the segments ⌃1–9 / Alt+1–9 give a speaker — those of the selected words, else the clicked word's."""
-        words = self._cd.get("words") or []
-        span = self._cd_selection_words()
+        words = self.state.get("words") or []
+        span = self.selection_words()
         if span is not None:
             return sorted({words[k][3] for k in range(span[0], span[1] + 1)})
-        n = self._cd.get("word")
+        n = self.state.get("word")
         return [words[n][3]] if n is not None and n < len(words) else []
 
-    def _cd_assign_speaker(self, name: str) -> int:
-        segs = self._cd_speaker_segments()  # first: bringing the view up to date (below) would clear the selection
-        doc = self._cd_current()
+    def assign_speaker(self, name: str) -> int:
+        segs = self.speaker_segments()  # first: bringing the view up to date (below) would clear the selection
+        doc = self.current()
         segs = segs if doc is not None else []
         if not segs:
-            self.lbl_status.config(text="Click a word (or select a stretch), then press "
+            self.app.lbl_status.config(text="Click a word (or select a stretch), then press "
                                         f"{'⌃' if IS_MAC else 'Alt+'}1–9 for its speaker.")
             return 0
         changed = [k for k in segs if doc.set_segment_speaker(k, name)]
         if not changed:
-            self.lbl_status.config(text=f"Already {name}.")
+            self.app.lbl_status.config(text=f"Already {name}.")
             return 0
-        if self._commit(f"Assigned {name} to {len(changed)} segment(s) ({'⌘' if IS_MAC else 'Ctrl+'}Z undoes).") is not None:
-            self.editor.rerender()
-            sel = self.cd_text.tag_ranges("sel")
-            self._cd_render(self.active_doc)
+        if self.app._commit(f"Assigned {name} to {len(changed)} segment(s) ({'⌘' if IS_MAC else 'Ctrl+'}Z undoes).") is not None:
+            self.app.editor.rerender()
+            sel = self.text.tag_ranges("sel")
+            self.render(self.app.active_doc)
             if sel:
-                self.cd_text.tag_add("sel", sel[0], sel[-1])
-            self.lbl_status.config(text=f"{name}: {len(changed)} segment(s).")
+                self.text.tag_add("sel", sel[0], sel[-1])
+            self.app.lbl_status.config(text=f"{name}: {len(changed)} segment(s).")
         return len(changed)
 
-    def _cd_on_tab(self):
-        if self._cd_visible():
-            self._cd_refresh()
+    def _on_tab(self):
+        if self.visible():
+            self.refresh()
 
-    def _cd_refresh(self, force: bool = False, if_changed: bool = False):
+    def refresh(self, force: bool = False, if_changed: bool = False):
         """(Re)draw everything for the open transcript. Called when the tab is shown and after changes. if_changed:
         only if it changed since Code mode drew it (switching back from Edit mode: on the Mac the full redraw took
         half a second or more, mostly for nothing)."""
-        if not self._cd_show_state():
+        if not self.show_state():
             return
-        self._cd_fill_codebook(recount=self.__dict__.get("_cd_counts") is None)
-        doc = self.active_doc
+        self.fill_codebook(recount=self.__dict__.get("_counts") is None)
+        doc = self.app.active_doc
         if doc is None:
-            self.lbl_cd_doc.config(text="Open a transcript (Project tab, or Transcript ▸ Open…) to code it.")
-            self.cd_text.delete("1.0", tk.END)
-            self._cd["shown_lines"] = None
+            self._lbl_doc.config(text="Open a transcript (Project tab, or Transcript ▸ Open…) to code it.")
+            self.text.delete("1.0", tk.END)
+            self.state["shown_lines"] = None
             return
-        if if_changed and not force and self._cd_up_to_date(doc):
+        if if_changed and not force and self._up_to_date(doc):
             return
-        self._cd_render(doc)
+        self.render(doc)
 
-    def _cd_up_to_date(self, doc) -> bool:
+    def _up_to_date(self, doc) -> bool:
         """Code mode shows doc as it is now: the same document, saved at the same moment, and Edit mode drew nothing
         new meanwhile."""
-        return (self._cd.get("doc") is doc and self._cd.get("rendered_for") == str(doc.path)
-                and self._cd.get("rendered_updated") == doc.data.get("updated")
-                and not self.__dict__.get("_cd_stale"))
+        return (self.state.get("doc") is doc and self.state.get("rendered_for") == str(doc.path)
+                and self.state.get("rendered_updated") == doc.data.get("updated")
+                and not self.__dict__.get("stale"))
 
     # ================================================================== codebook panel
-    def _cd_selected_code(self) -> Optional[str]:
-        sel = self.cd_tree.selection()
+    def selected_code(self) -> Optional[str]:
+        sel = self.tree.selection()
         return sel[0] if sel else None
 
-    def _cd_exact_counts(self, project: Path) -> Dict[str, int]:
+    def _exact_counts(self, project: Path) -> Dict[str, int]:
         """The counts now (not the ones being counted in the background): before merging or deleting a code."""
         try:
-            return cod.counts(project, cache=proj.RowCache(self._overview_cache(project).path))
+            return cod.counts(project, cache=proj.RowCache(self.app._overview_cache(project).path))
         except Exception:
             return cod.counts(project)
 
-    def _cd_recount(self, project: Path, wait: bool = False):
+    def _recount(self, project: Path, wait: bool = False):
         """Count the codings of every transcript in the background (from the overview's cache: only changed
         transcripts are read); the codebook shows at once and gets its numbers when they are ready."""
-        if self.__dict__.get("_cd_counting") == str(project):
+        if self.__dict__.get("_counting") == str(project):
             return None
-        self._cd_counting = str(project)
-        if self.__dict__.get("_cd_counts") is None:
-            self._cd_counts = {}
-        own = cod.counts(project, paths=[self.active_doc.path]) if self.active_doc is not None else {}
-        cache_path = self._overview_cache(project).path
+        self._counting = str(project)
+        if self.__dict__.get("_counts") is None:
+            self._counts = {}
+        own = cod.counts(project, paths=[self.app.active_doc.path]) if self.app.active_doc is not None else {}
+        cache_path = self.app._overview_cache(project).path
 
         def done(counts):
-            self._cd_counting = None
-            if counts is not None and self._cd_project() == project:
-                self._cd_counts = counts
-                self._cd_fill_codebook()
+            self._counting = None
+            if counts is not None and self.project() == project:
+                self._counts = counts
+                self.fill_codebook()
             return counts
 
         def failed(exc):
-            self._cd_counting = None  # (the codebook keeps the numbers it has; the next change counts again)
-            self._append_log(f"Could not count the codings of the project: {exc}", "WARN")
+            self._counting = None  # (the codebook keeps the numbers it has; the next change counts again)
+            self.app._append_log(f"Could not count the codings of the project: {exc}", "WARN")
             return None
 
         if own:  # this transcript's numbers right away, the project's when counted
             for code, n in own.items():
-                self._cd_counts[code] = max(self._cd_counts.get(code, 0), n)
-        return self._background(lambda: cod.counts(project, cache=proj.RowCache(cache_path)), done, failed,
+                self._counts[code] = max(self._counts.get(code, 0), n)
+        return self.app._background(lambda: cod.counts(project, cache=proj.RowCache(cache_path)), done, failed,
                                 "Counting the codings", wait=wait)
 
-    def _cd_fill_codebook(self, recount: bool = False):
-        cb = self._cd_codebook()
-        tree = self.cd_tree
-        keep = self._cd_selected_code()
+    def fill_codebook(self, recount: bool = False):
+        cb = self.codebook()
+        tree = self.tree
+        keep = self.selected_code()
         for iid in tree.get_children():
             tree.delete(iid)
         if cb is None:
             return
-        if recount or self.__dict__.get("_cd_counts") is None:
-            self._cd_recount(cb.path.parent)
-        counts = self.__dict__.get("_cd_counts") or {}
-        q = self.var_cd_search.get().strip().lower()
-        shown_on_tl = set(self._cdt_shown_codes()) if self.__dict__.get("cdt") is not None else set()
+        if recount or self.__dict__.get("_counts") is None:
+            self._recount(cb.path.parent)
+        counts = self.__dict__.get("_counts") or {}
+        q = self._var_search.get().strip().lower()
+        shown_on_tl = set(self.app._cdt_shown_codes()) if self.app.__dict__.get("cdt") is not None else set()
         shown = set()
         if q:  # a match and the codes above it
             for c in cb.codes:
@@ -569,91 +483,91 @@ class CodingMixin:
         if keep and tree.exists(keep):
             tree.selection_set(keep)
         if not cb.codes:
-            self.lbl_cd_info.config(text="No codes yet. Select some words and press N (or + Code) to start the codebook.")
+            self._lbl_info.config(text="No codes yet. Select some words and press N (or + Code) to start the codebook.")
 
-    def _cd_show_code_info(self):
-        cb, cid = self._cd_codebook(), self._cd_selected_code()
+    def _show_code_info(self):
+        cb, cid = self.codebook(), self.selected_code()
         c = cb.get(cid) if cb and cid else None
         if c is None:
-            self.lbl_cd_info.config(text="")
+            self._lbl_info.config(text="")
             return
         parts = [cb.path_name(cid)]
         for k, label in (("definition", "Definition"), ("use_when", "Use when"), ("not_when", "Not when"), ("example", "Example"), ("memo", "Memo")):
             if c.get(k):
                 parts.append(f"{label}: {c[k]}")
-        self.lbl_cd_info.config(text="\n".join(parts))
+        self._lbl_info.config(text="\n".join(parts))
 
-    def _cd_code_menu(self, event):
-        iid = self.cd_tree.identify_row(event.y)
+    def _code_menu(self, event):
+        iid = self.tree.identify_row(event.y)
         if iid:
-            self.cd_tree.selection_set(iid)
-        m = PopupMenu(self)
+            self.tree.selection_set(iid)
+        m = PopupMenu(self.app)
         if iid:
-            m.add_command(label="Code the selection (or the marked range) with it", command=lambda: self._cd_apply(iid))
-            on = iid in self._cdt_shown_codes()
-            m.add_command(label="Hide from the timeline" if on else "Show on the timeline", command=lambda: self._cdt_set_shown(iid, not on))
-            m.add_command(label="New subcode…", command=lambda: self._cd_new_code(parent=iid))
-            m.add_command(label="Edit…", command=lambda: self._cd_edit_code(iid))
-            m.add_command(label="Its passages across the project…", command=lambda: self._retrieval_window([iid]))
-            m.add_command(label="Merge into another code…", command=lambda: self._cd_merge_dialog(iid))
-            m.add_command(label="Delete…", command=lambda: self._cd_delete_code(iid))
+            m.add_command(label="Code the selection (or the marked range) with it", command=lambda: self.apply(iid))
+            on = iid in self.app._cdt_shown_codes()
+            m.add_command(label="Hide from the timeline" if on else "Show on the timeline", command=lambda: self.app._cdt_set_shown(iid, not on))
+            m.add_command(label="New subcode…", command=lambda: self.new_code(parent=iid))
+            m.add_command(label="Edit…", command=lambda: self.edit_code(iid))
+            m.add_command(label="Its passages across the project…", command=lambda: self.app._retrieval_window([iid]))
+            m.add_command(label="Merge into another code…", command=lambda: self.merge_dialog(iid))
+            m.add_command(label="Delete…", command=lambda: self.delete_code(iid))
             m.add_separator()
-        m.add_command(label="New code…", command=lambda: self._cd_new_code(parent=None))
+        m.add_command(label="New code…", command=lambda: self.new_code(parent=None))
         try:
             m.tk_popup(event.x_root, event.y_root)
         finally:
             m.grab_release()
         return m
 
-    def _cd_code_choices(self) -> List[Tuple[str, str]]:
-        cb = self._cd_codebook()
+    def code_choices(self) -> List[Tuple[str, str]]:
+        cb = self.codebook()
         return [(c["id"], ("   " * d) + c["name"]) for d, c in cb.ordered()] if cb else []
 
-    def _cd_new_code(self, parent: Optional[str] = None, apply: bool = False, name: Optional[str] = None):
-        cb = self._cd_codebook()
+    def new_code(self, parent: Optional[str] = None, apply: bool = False, name: Optional[str] = None):
+        cb = self.codebook()
         if cb is None:
             return None
-        if apply and not self._cd_selection_words() and self._cdt_mark() is None:
-            self.lbl_cd_doc.config(text="Select the words to code first, or mark a range on the timeline.")
+        if apply and not self.selection_words() and self.app._cdt_mark() is None:
+            self._lbl_doc.config(text="Select the words to code first, or mark a range on the timeline.")
             return None
         where = f" under “{cb.get(parent)['name']}”" if parent and cb.get(parent) else ""
         if name is None:
-            name = simpledialog.askstring("New code", f"Name of the new code{where}:", parent=self)
+            name = simpledialog.askstring("New code", f"Name of the new code{where}:", parent=self.app)
         if not name:
             return None
         try:
             cid = cb.add(name, parent=parent)
         except ValueError as exc:
-            self._report_error("New code", str(exc), parent=self)
+            self.app._report_error("New code", str(exc), parent=self.app)
             return None
         cb.save()
-        self._cd_fill_codebook()
-        self.cd_tree.selection_set(cid)
+        self.fill_codebook()
+        self.tree.selection_set(cid)
         if apply:
-            self._cd_apply(cid)
+            self.apply(cid)
         return cid
 
-    def _cd_edit_code(self, cid: Optional[str]):
-        cb = self._cd_codebook()
+    def edit_code(self, cid: Optional[str]):
+        cb = self.codebook()
         c = cb.get(cid) if cb and cid else None
         if c is None:
             return None
         T = THEME
-        win = self._dialog(f"Code — {c['name']}")
+        win = self.app._dialog(f"Code — {c['name']}")
         v_name = tk.StringVar(value=c["name"])
-        others = [(i, n) for i, n in self._cd_code_choices() if i != cid and i not in cb.descendants(cid)]
+        others = [(i, n) for i, n in self.code_choices() if i != cid and i not in cb.descendants(cid)]
         TOP = "(top level)"
         v_parent = tk.StringVar(value=next((n.strip() for i, n in others if i == c.get("parent")), TOP))
         v_color = tk.StringVar(value=c["color"])
         r = 0
-        for label, widget in (("Name", self._entry(win, v_name, font="small", width=44)),
+        for label, widget in (("Name", self.app._entry(win, v_name, font="small", width=44)),
                               ("Under", ttk.Combobox(win, textvariable=v_parent, values=[TOP] + [n.strip() for _, n in others], state="readonly",
-                                                     width=42, font=self.f["small"]))):
-            self._label(win, label, font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="w", padx=(0, 8), pady=3)
+                                                     width=42, font=self.app.f["small"]))):
+            self.app._label(win, label, font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="w", padx=(0, 8), pady=3)
             widget.grid(row=r, column=1, sticky="we", pady=3)
             r += 1
         crow = tk.Frame(win, bg=T["bg_panel"])
-        self._label(win, "Colour", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="w", padx=(0, 8), pady=3)
+        self.app._label(win, "Colour", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="w", padx=(0, 8), pady=3)
         crow.grid(row=r, column=1, sticky="w", pady=3)
         swatches = []
         for col in cod.COLORS:
@@ -665,15 +579,15 @@ class CodingMixin:
         r += 1
         texts = {}
         for key, label in (("definition", "Definition"), ("use_when", "Use when"), ("not_when", "Not when"), ("example", "Example"), ("memo", "Memo")):
-            self._label(win, label, font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="nw", padx=(0, 8), pady=3)
-            box = tk.Text(win, height=4 if key == "memo" else 2, width=52, wrap=tk.WORD, font=self.f["small"], bg=T["bg_input"],
+            self.app._label(win, label, font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=r, column=0, sticky="nw", padx=(0, 8), pady=3)
+            box = tk.Text(win, height=4 if key == "memo" else 2, width=52, wrap=tk.WORD, font=self.app.f["small"], bg=T["bg_input"],
                           fg=T["fg_primary"], insertbackground=T["fg_primary"], relief=tk.FLAT, highlightthickness=1,
                           highlightbackground=T["border"])
             box.insert("1.0", c.get(key, ""))
             box.grid(row=r, column=1, sticky="we", pady=3)
             texts[key] = box
             r += 1
-        lbl_err = self._label(win, "", font="small", fg=T["warn"], bg=T["bg_panel"])
+        lbl_err = self.app._label(win, "", font="small", fg=T["warn"], bg=T["bg_panel"])
         lbl_err.grid(row=r, column=0, columnspan=2, sticky="w")
         r += 1
 
@@ -689,53 +603,53 @@ class CodingMixin:
                 return False
             cb.save()
             win.destroy()
-            self._cd_fill_codebook()
-            self._cd_show_code_info()
-            if self.active_doc is not None and self._cd_visible():
-                self._cd_render(self.active_doc)
+            self.fill_codebook()
+            self._show_code_info()
+            if self.app.active_doc is not None and self.visible():
+                self.render(self.app.active_doc)
             return True
 
         bar = tk.Frame(win, bg=T["bg_panel"])
         bar.grid(row=r, column=0, columnspan=2, sticky="e", pady=(10, 0))
-        self._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
-        self._tool(bar, "Save", save, primary=True).pack(side=tk.LEFT)
+        self.app._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
+        self.app._tool(bar, "Save", save, primary=True).pack(side=tk.LEFT)
         return win, {"name": v_name, "parent": v_parent, "color": v_color, "texts": texts, "save": save, "error": lbl_err}
 
-    def _cd_save_other(self, doc, message: str):
+    def _save_other(self, doc, message: str):
         """Save a transcript changed outside the editor (merging or deleting codes): backup and an undo step."""
         previous = doc.path.read_text(encoding="utf-8") if doc.path.exists() else None
         doc.save(backup=True)
         if previous is not None:
-            self._push_undo(doc.path, message, previous)
+            self.app._push_undo(doc.path, message, previous)
 
-    def _cd_merge_dialog(self, cid: Optional[str], target: Optional[str] = None):
-        cb = self._cd_codebook()
+    def merge_dialog(self, cid: Optional[str], target: Optional[str] = None):
+        cb = self.codebook()
         c = cb.get(cid) if cb and cid else None
         if c is None:
             return None
-        choices = [(i, n) for i, n in self._cd_code_choices() if i != cid and i not in cb.descendants(cid)]
+        choices = [(i, n) for i, n in self.code_choices() if i != cid and i not in cb.descendants(cid)]
         if target is None:
             T = THEME
-            win = self._dialog("Merge code")
-            self._label(win, f"All codings of “{c['name']}” (and its subcodes, which move along) go to:", font="small",
+            win = self.app._dialog("Merge code")
+            self.app._label(win, f"All codings of “{c['name']}” (and its subcodes, which move along) go to:", font="small",
                         bg=T["bg_panel"]).pack(anchor="w")
             v = tk.StringVar(value="")
-            ttk.Combobox(win, textvariable=v, values=[n.strip() for _, n in choices], state="readonly", width=40, font=self.f["small"]).pack(anchor="w", pady=8)
+            ttk.Combobox(win, textvariable=v, values=[n.strip() for _, n in choices], state="readonly", width=40, font=self.app.f["small"]).pack(anchor="w", pady=8)
             bar = tk.Frame(win, bg=T["bg_panel"])
             bar.pack(fill=tk.X)
-            go = lambda: (win.destroy(), self._cd_merge_dialog(cid, next((i for i, n in choices if n.strip() == v.get()), None)))
-            self._tool(bar, "Cancel", win.destroy).pack(side=tk.RIGHT)
-            self._tool(bar, "Merge", go, primary=True).pack(side=tk.RIGHT, padx=(0, 6))
+            go = lambda: (win.destroy(), self.merge_dialog(cid, next((i for i, n in choices if n.strip() == v.get()), None)))
+            self.app._tool(bar, "Cancel", win.destroy).pack(side=tk.RIGHT)
+            self.app._tool(bar, "Merge", go, primary=True).pack(side=tk.RIGHT, padx=(0, 6))
             return win, {"var": v, "go": go}
         if cb.get(target) is None:
             return None
-        n = self._cd_exact_counts(cb.path.parent).get(cid, 0)
-        if not self._confirm("Merge code", f"Merge “{c['name']}” into “{cb.get(target)['name']}”?\n\n{n} coding(s) change code. Its "
+        n = self._exact_counts(cb.path.parent).get(cid, 0)
+        if not self.app._confirm("Merge code", f"Merge “{c['name']}” into “{cb.get(target)['name']}”?\n\n{n} coding(s) change code. Its "
                                    "subcodes move under the new code. Each changed transcript keeps a backup and can be undone "
-                                   "when open; the codebook change is recorded in its log.", parent=self, danger=True):
+                                   "when open; the codebook change is recorded in its log.", parent=self.app, danger=True):
             return None
-        self._cd_flush_active()
-        moved = cod.recode_everywhere(cb.path.parent, {cid: target}, save_doc=self._cd_save_other)
+        self._flush_active()
+        moved = cod.recode_everywhere(cb.path.parent, {cid: target}, save_doc=self._save_other)
         for child in cb.children(cid):
             cb.move(child["id"], target)
         memo = c.get("memo")
@@ -745,22 +659,22 @@ class CodingMixin:
             cb.update(target, memo=((t.get("memo") or "") + f"\n[merged from {c['name']}] {memo}").strip())
         cb._log("merge", code=cid, into=target, codings=moved)
         cb.save()
-        self._cd_after_project_change(f"Merged “{c['name']}” into “{cb.get(target)['name']}” ({moved} coding(s)).")
+        self._after_project_change(f"Merged “{c['name']}” into “{cb.get(target)['name']}” ({moved} coding(s)).")
         return moved
 
-    def _cd_delete_code(self, cid: Optional[str]):
-        cb = self._cd_codebook()
+    def delete_code(self, cid: Optional[str]):
+        cb = self.codebook()
         c = cb.get(cid) if cb and cid else None
         if c is None:
             return None
         ids = [cid] + cb.descendants(cid)
-        counts = self._cd_exact_counts(cb.path.parent)
+        counts = self._exact_counts(cb.path.parent)
         n = sum(counts.get(i, 0) for i in ids)
         sub = f" and its {len(ids) - 1} subcode(s)" if len(ids) > 1 else ""
-        if not self._confirm("Delete code", f"Delete “{c['name']}”{sub}?" + (f"\n\nIts {n} coding(s) are removed from the transcripts "
-                                   "(each keeps a backup and can be undone when open)." if n else ""), parent=self, danger=True):
+        if not self.app._confirm("Delete code", f"Delete “{c['name']}”{sub}?" + (f"\n\nIts {n} coding(s) are removed from the transcripts "
+                                   "(each keeps a backup and can be undone when open)." if n else ""), parent=self.app, danger=True):
             return None
-        self._cd_flush_active()
+        self._flush_active()
         if True:  # every transcript is checked, whatever the (cached) count said
             from condense.core.transcript import TranscriptDocument as TD
             for p in cod.project_transcripts(cb.path.parent):
@@ -772,27 +686,27 @@ class CodingMixin:
                 doc.data["codings"] = [k for k in cod.codings(doc) if k["code"] not in ids]
                 if len(cod.codings(doc)) < before:
                     doc.log_edit("uncode_code", codes=ids, codings=before - len(cod.codings(doc)))
-                    self._cd_save_other(doc, f"Code “{c['name']}” deleted")
+                    self._save_other(doc, f"Code “{c['name']}” deleted")
         cb.remove(cid)
         cb.save()
-        self._cd_after_project_change(f"Deleted “{c['name']}”{sub}.")
+        self._after_project_change(f"Deleted “{c['name']}”{sub}.")
         return ids
 
-    def _cd_flush_active(self):
+    def _flush_active(self):
         """Pending text edits in the editor are saved before codes are changed in the files."""
-        if self.active_doc is not None:
-            self.editor.autosave_edit(rerender=False)
+        if self.app.active_doc is not None:
+            self.app.editor.autosave_edit(rerender=False)
 
-    def _cd_after_project_change(self, message: str):
-        self._cd_counts = None
-        if self.active_doc is not None:
-            self.active_doc = TranscriptDocument.load(self.active_doc.path)  # the file was changed on disk
-            self.editor.rerender()
-        self._cd_refresh()
-        self._append_log(message, "INFO")
+    def _after_project_change(self, message: str):
+        self._counts = None
+        if self.app.active_doc is not None:
+            self.app.active_doc = TranscriptDocument.load(self.app.active_doc.path)  # the file was changed on disk
+            self.app.editor.rerender()
+        self.refresh()
+        self.app._append_log(message, "INFO")
 
     # ================================================================== the transcript with stripes
-    def _cd_put_para(self, doc, out, group, roster, cache, new_cache, words, line_words):
+    def _put_para(self, doc, out, group, roster, cache, new_cache, words, line_words):
         """One speaker's paragraph (its header, then its words on one line): drawn once, then reused from the last
         drawing while its segments, speaker and words stay the same — a change in a 5-hour session builds one paragraph
         again instead of 40,000 words."""
@@ -829,30 +743,30 @@ class CodingMixin:
             words.append((line, c0, c1, i, k, wid))
             line_words.setdefault(line, []).append(len(words) - 1)
 
-    def _cd_render(self, doc):
-        t = self.cd_text
-        self._cd["doc"] = doc
-        same = self._cd.get("rendered_for") == str(doc.path)
+    def render(self, doc):
+        t = self.text
+        self.state["doc"] = doc
+        same = self.state.get("rendered_for") == str(doc.path)
         y = t.yview()[0] if same else 0.0
-        top_word = self._cd_top_word() if same else None  # (time, y): stays where it is, as in Edit mode
+        top_word = self.top_word() if same else None  # (time, y): stays where it is, as in Edit mode
         words: List[Tuple] = []  # (line, c0, c1, seg, wi, wid)
         line_words: Dict[int, List[int]] = {}
-        roster = self._roster()
+        roster = self.app._roster()
         colors = {n: SPEAKER_COLORS[i % len(SPEAKER_COLORS)] for i, n in enumerate(roster)}
-        known = self.__dict__.setdefault("_cd_moment_tags", {})
+        known = self.__dict__.setdefault("_moment_tags", {})
         for n, col in colors.items():
             tag = f"SPKC{roster.index(n)}"
             if known.get(tag) != col:  # (a tag_config lays out every line carrying the tag: only when it changes)
                 t.tag_config(tag, foreground=col)
                 known[tag] = col
-        cb = self._cd_codebook()
+        cb = self.codebook()
         res = cod.resolve(doc)
         moments = [r for r in res if r.get("kind") == "time"]
         eps = doc.episodes
         next_ep, mi = 0, 0
         last_spk = None
         ep_heads: List[Tuple[Dict, int]] = []  # each episode and the line of its ▶ heading
-        cache = self._cd_para_cache if self.__dict__.get("_cd_para_cache_doc") is doc else {}
+        cache = self.para_cache if self.__dict__.get("_para_cache_doc") is doc else {}
         new_cache: Dict = {}
         para: List[int] = []  # the segments of the paragraph being collected (one speaker, nothing in between)
 
@@ -861,7 +775,7 @@ class CodingMixin:
 
         def flush():
             if para:
-                self._cd_put_para(doc, out, para, roster, cache, new_cache, words, line_words)
+                self._put_para(doc, out, para, roster, cache, new_cache, words, line_words)
                 para.clear()
 
         for i, seg in enumerate(doc.segments):
@@ -874,11 +788,11 @@ class CodingMixin:
                 next_ep += 1
                 ep_heads.append((ep, out.line + 1))
                 put(f"\n▶ {ep['type']} {ep.get('label') or ''}   {'≈ ' if ep.get('approx') else ''}{short_ts(ep['start'])[:-2]} – "
-                    f"{short_ts(ep['end'])[:-2]}\n", "EP", self._episode_tag(ep["type"]))
+                    f"{short_ts(ep['end'])[:-2]}\n", "EP", self.app._episode_tag(ep["type"]))
                 last_spk = None
             while mi < len(moments) and moments[mi]["start"] <= s0:
                 flush()
-                self._cd_put_moment(put, moments[mi], cb)
+                self._put_moment(put, moments[mi], cb)
                 mi += 1
                 last_spk = None
             spk = seg.get("speaker") or ""
@@ -888,83 +802,83 @@ class CodingMixin:
             para.append(i)
         flush()
         for r in moments[mi:]:
-            self._cd_put_moment(put, r, cb)
-        self._cd_para_cache, self._cd_para_cache_doc = new_cache, doc
-        self._cd["shown_lines"] = textrender.show_lines(t, self._cd.get("shown_lines"), out.lines)
+            self._put_moment(put, r, cb)
+        self.para_cache, self._para_cache_doc = new_cache, doc
+        self.state["shown_lines"] = textrender.show_lines(t, self.state.get("shown_lines"), out.lines)
         for tag in ("sel", "KSEL", "PLAYING", "CODED"):  # as after a full redraw; painted again below where needed
             t.tag_remove(tag, "1.0", tk.END)
-        self._cd.update(words=words, line_words=line_words, resolved=res, rendered_for=str(doc.path), starts=None,
+        self.state.update(words=words, line_words=line_words, resolved=res, rendered_for=str(doc.path), starts=None,
                         rendered_updated=doc.data.get("updated"))
-        self._cd_stale = False
-        self._cd["wid_index"] = {w[5]: n for n, w in enumerate(words) if w[5]}
-        self._cd["pos_index"] = {(w[3], w[4]): n for n, w in enumerate(words)}
-        self._cd["ep_heads"] = ep_heads
-        self._cd_paint_episodes()
-        self._cd_mark_coded()
+        self.stale = False
+        self.state["wid_index"] = {w[5]: n for n, w in enumerate(words) if w[5]}
+        self.state["pos_index"] = {(w[3], w[4]): n for n, w in enumerate(words)}
+        self.state["ep_heads"] = ep_heads
+        self._paint_episodes()
+        self._mark_coded()
         t.yview_moveto(y)
         if top_word is not None:
-            self._cd_place_word(*top_word)
-        self._cd_header(doc, res)
-        self._cd_fill_list()
-        self._cd_fill_recent()
-        self.after_idle(self._cd_draw_stripes)
-        self._cd_draw_timeline()
+            self._place_word(*top_word)
+        self._header(doc, res)
+        self.fill_list()
+        self._fill_recent()
+        self.app.after_idle(self.draw_stripes)
+        self._draw_timeline()
 
-    def _cd_header(self, doc, res: List[Dict]):
+    def _header(self, doc, res: List[Dict]):
         moments = sum(1 for r in res if r.get("kind") == "time")
         n_orph = sum(1 for r in res if r.get("orphan"))
-        self.lbl_cd_doc.config(text=f"{doc.base_name} · {len(res)} coding(s)" + (f" · {moments} coded by time" if moments else "")
+        self._lbl_doc.config(text=f"{doc.base_name} · {len(res)} coding(s)" + (f" · {moments} coded by time" if moments else "")
                                + (f" · ⚠ {n_orph} coding(s) whose words were deleted" if n_orph else ""))
 
-    def _cd_refresh_codings(self, doc):
+    def refresh_codings(self, doc):
         """After a change to codings of words (the text is the same): only what shows codings — highlights, the list,
         the stripes, the timeline. A 5-hour transcript's 40,000 words are not laid out again. Codings by time are in the
         text (◆ lines), so a change to one of them redraws everything."""
-        if self._cd.get("doc") is not doc or self._cd.get("rendered_for") != str(doc.path):
-            return self._cd_render(doc)
+        if self.state.get("doc") is not doc or self.state.get("rendered_for") != str(doc.path):
+            return self.render(doc)
         res = cod.resolve(doc)
-        self._cd["resolved"] = res
+        self.state["resolved"] = res
         for tag in ("sel", "KSEL"):  # as after a full redraw: the selection is coded, so it goes
-            self.cd_text.tag_remove(tag, "1.0", tk.END)
-        self._cd_mark_coded()
-        self._cd_header(doc, res)
-        self._cd_fill_list()
-        self._cd_fill_recent()
-        self.after_idle(self._cd_draw_stripes)
-        self._cd_draw_timeline()
+            self.text.tag_remove(tag, "1.0", tk.END)
+        self._mark_coded()
+        self._header(doc, res)
+        self.fill_list()
+        self._fill_recent()
+        self.app.after_idle(self.draw_stripes)
+        self._draw_timeline()
         return res
 
-    def _cd_put_moment(self, put, r, cb):
+    def _put_moment(self, put, r, cb):
         c = cb.get(r["code"]) if cb else None
         name = c["name"] if c else "?"
         tag = f"MC{r['id']}"
         col = c["color"] if c else THEME["fg_dim"]
-        known = self.__dict__.setdefault("_cd_moment_tags", {})
+        known = self.__dict__.setdefault("_moment_tags", {})
         if known.get(tag) != col:  # once, and when its colour changes: a tag_config on every redraw (200 of them in a
-            self.cd_text.tag_config(tag, foreground=col)  # 5-hour session) took ~1.8 s
+            self.text.tag_config(tag, foreground=col)  # 5-hour session) took ~1.8 s
             if tag not in known:
-                self.cd_text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"], pid=r.get("picture"):
-                                      self._open_picture(pid) if pid else self._cd_select_coding(k))
+                self.text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"], pid=r.get("picture"):
+                                      self.app._open_picture(pid) if pid else self.select_coding(k))
             known[tag] = col
         put(f"\n◆ {name}  {short_ts(r['start'])[:-2]} – {short_ts(r['end'])[:-2]}", "MOMENT", tag)
         put(f"   {r['memo']}" if r.get("memo") else "   (by time)", "MOMENT", tag)
         put("\n")
 
-    def _cd_current(self):
+    def current(self):
         """The open transcript. If the Coding tab still shows an older copy of it (after undo or an edit in the
         Transcript tab), it is shown again first, so codings always go into the transcript as it is now."""
-        doc = self.active_doc
+        doc = self.app.active_doc
         if doc is None:
             return None
-        if self._cd.get("doc") is not doc:
-            self._cd_render(doc)
+        if self.state.get("doc") is not doc:
+            self.render(doc)
         return doc
 
-    def _cd_word_index(self, r: Dict) -> Optional[Tuple[int, int]]:
+    def _word_index(self, r: Dict) -> Optional[Tuple[int, int]]:
         if not r.get("words"):
             return None
         a, b = r["words"]
-        pi = self._cd.get("pos_index") or {}
+        pi = self.state.get("pos_index") or {}
         ia, ib = pi.get(tuple(a)), pi.get(tuple(b))
         if ia is None or ib is None:  # an end word is cut or empty: the nearest shown words inside
             shown = [n for (seg, wi), n in pi.items() if tuple(a) <= (seg, wi) <= tuple(b)]
@@ -973,69 +887,69 @@ class CodingMixin:
             ia, ib = min(shown), max(shown)
         return ia, ib
 
-    def _cd_mark_coded(self):
-        t = self.cd_text
+    def _mark_coded(self):
+        t = self.text
         t.tag_remove("CODED", "1.0", tk.END)
-        words = self._cd["words"]
-        for r in self._cd["resolved"]:
-            span = self._cd_word_index(r)
+        words = self.state["words"]
+        for r in self.state["resolved"]:
+            span = self._word_index(r)
             if span:
                 a, b = words[span[0]], words[span[1]]
                 t.tag_add("CODED", f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
 
     # ------------------------------------------------------------------ episodes, codes and comments, as lines
-    def _cd_shown(self, kind: str) -> bool:
-        v = (self.__dict__.get("var_cd_show") or {}).get(kind)
+    def _shown(self, kind: str) -> bool:
+        v = (self.__dict__.get("var_show") or {}).get(kind)
         return True if v is None else bool(v.get())
 
-    def _cd_show_changed(self, kind: str):
-        self.settings[f"cd_show_{kind}"] = self._cd_shown(kind)
+    def show_changed(self, kind: str):
+        self.app.settings[f"cd_show_{kind}"] = self._shown(kind)
         if kind == "episodes":
-            self._cd_paint_episodes()
+            self._paint_episodes()
         if kind == "codes":
-            self.cd_text.tag_config("CODED", underline=self._cd_shown("codes"))
-        self._cd_draw_stripes()
+            self.text.tag_config("CODED", underline=self._shown("codes"))
+        self.draw_stripes()
 
-    def _cd_paint_episodes(self):
+    def _paint_episodes(self):
         """Each episode's text faintly in its colour, from its ▶ heading to its last words (its line is drawn in the
         margin with the codes'). Only the tags change: the text is not laid out again."""
-        t = self.cd_text
+        t = self.text
         t.tag_add("BODY", "1.0", tk.END)
         for k in range(len(eplib.PALETTE)):
             t.tag_remove(f"EPB{k}", "1.0", tk.END)
         spans: List[Tuple[int, int, str]] = []
-        self._cd["ep_spans"] = spans
-        doc, words = self._cd.get("doc"), self._cd.get("words") or []
-        if doc is None or not self._cd_shown("episodes"):
+        self.state["ep_spans"] = spans
+        doc, words = self.state.get("doc"), self.state.get("words") or []
+        if doc is None or not self._shown("episodes"):
             return spans
         last_line: Dict[int, int] = {}
         for w in words:
             last_line[w[3]] = w[0]
-        for ep, head in self._cd.get("ep_heads") or []:
+        for ep, head in self.state.get("ep_heads") or []:
             end = max([last_line[i] for i in doc.episode_segments(ep) if i in last_line] + [head])
-            t.tag_add(f"EPB{self._episode_tag(ep['type'])[3:]}", f"{head}.0", f"{end}.end+1c")
-            spans.append((head, end, self._episode_color(ep["type"])))
+            t.tag_add(f"EPB{self.app._episode_tag(ep['type'])[3:]}", f"{head}.0", f"{end}.end+1c")
+            spans.append((head, end, self.app._episode_color(ep["type"])))
         return spans
 
-    def _cd_draw_stripes_soon(self):
+    def _draw_stripes_soon(self):
         """Once, when Tk is next idle: a scroll or a switch sends the text's scroll position and size many times over
         (55 margins were drawn for two switches)."""
-        if self.__dict__.get("_cd_stripes_job") is None:
-            self._cd_stripes_job = self.after_idle(self._cd_stripes_now)
+        if self.__dict__.get("_stripes_job") is None:
+            self._stripes_job = self.app.after_idle(self._stripes_now)
 
-    def _cd_stripes_now(self):
-        self._cd_stripes_job = None
-        self._cd_draw_stripes()
+    def _stripes_now(self):
+        self._stripes_job = None
+        self.draw_stripes()
 
-    def _cd_draw_stripes(self):
+    def draw_stripes(self):
         """The margin, for what is on screen: a line for each coding (in its code's colour, side by side where they
         overlap), each episode's line next to the text, and a ✎ at the end of each comment's line."""
-        cv = self.__dict__.get("cd_stripes")
-        if cv is None or self._cd.get("doc") is None:
+        cv = self.__dict__.get("stripes")
+        if cv is None or self.state.get("doc") is None:
             return
         cv.delete("all")
-        t, words = self.cd_text, self._cd["words"]
-        cb = self._cd_codebook()
+        t, words = self.text, self.state["words"]
+        cb = self.codebook()
         try:
             h = int(t.winfo_height())
             top_line = int(str(t.index("@0,0")).split(".")[0])
@@ -1062,11 +976,11 @@ class CodingMixin:
             return out, min(len(cols), MAX_COLS)
 
         codes, comments = [], []
-        for r in self._cd["resolved"]:
+        for r in self.state["resolved"]:
             is_comment = r.get("code") == cod.COMMENT
-            if not self._cd_shown("comments" if is_comment else "codes"):
+            if not self._shown("comments" if is_comment else "codes"):
                 continue
-            span = self._cd_word_index(r)
+            span = self._word_index(r)
             if not span:
                 continue
             a, b = words[span[0]], words[span[1]]
@@ -1079,7 +993,7 @@ class CodingMixin:
             y1 = y_of(f"{b[0]}.{b[1]}", True)
             codes.append((0 if y0 is None else y0, h if y1 is None else y1, r))
         eps = []
-        for head, end, color in self._cd.get("ep_spans") or []:
+        for head, end, color in self.state.get("ep_spans") or []:
             if end < top_line or head > bot_line:
                 continue
             y0 = y_of(f"{head}.0", False) if head >= top_line else None
@@ -1093,31 +1007,31 @@ class CodingMixin:
         # the margin only widens while the same view is shown: it sits beside the text, so a narrower margin rewraps
         # the text, which changes what is on screen — and that could make it wider again, back and forth for ever
         # (on Linux paging down in Code mode never returned). Another transcript or Show ▾ starts it afresh.
-        view = (self._cd.get("rendered_for"), tuple(self._cd_shown(k) for k in ("codes", "comments", "episodes")))
-        if self._cd.get("stripes_view") != view:
-            self._cd["stripes_view"], self._cd["stripes_w"] = view, 0
-        width = max(width, self._cd.get("stripes_w") or 0)
-        self._cd["stripes_w"] = width
-        self._cd["stripe_hits"] = []
+        view = (self.state.get("rendered_for"), tuple(self._shown(k) for k in ("codes", "comments", "episodes")))
+        if self.state.get("stripes_view") != view:
+            self.state["stripes_view"], self.state["stripes_w"] = view, 0
+        width = max(width, self.state.get("stripes_w") or 0)
+        self.state["stripes_w"] = width
+        self.state["stripe_hits"] = []
         for col, (y0, y1, r) in code_cols:
             x = 3 + col * (STRIPE_W + STRIPE_GAP) + STRIPE_W // 2
             c = cb.get(r["code"]) if cb else None
-            sel = self._cd.get("sel") == r["id"]
+            sel = self.state.get("sel") == r["id"]
             cv.create_line(x, y0 + 3, x, max(y0 + 4, y1 - 3), fill=c["color"] if c else THEME["fg_dim"],
                            width=STRIPE_W + 2 if sel else STRIPE_W, capstyle="round")
-            self._cd["stripe_hits"].append((x - STRIPE_W, y0, x + STRIPE_W, y1, r["id"]))
+            self.state["stripe_hits"].append((x - STRIPE_W, y0, x + STRIPE_W, y1, r["id"]))
         for col, (y0, y1, color) in ep_cols:  # the outermost next to the text, where its tint starts
             x = width - 2 - col * EP_LANE
             cv.create_line(x, y0 + 2, x, max(y0 + 3, y1 - 2), fill=color, width=3, capstyle="round")
         if int(cv.cget("width")) != width:
             cv.configure(width=width)
-        self._cd_place_pens(comments)
+        self._place_pens(comments)
 
-    def _cd_place_pens(self, comments):
+    def _place_pens(self, comments):
         """A ✎ just after the last word's line of each comment on screen: click it to select the comment, rest the
         mouse on it to read it. Small labels laid on the text (kept and moved, not made anew on every scroll)."""
-        t = self.cd_text
-        pens = self.__dict__.setdefault("_cd_pens", [])
+        t = self.text
+        pens = self.__dict__.setdefault("pens", [])
         try:
             tw = int(t.winfo_width())
         except tk.TclError:
@@ -1129,9 +1043,9 @@ class CodingMixin:
             if not isinstance(info, tuple):
                 continue
             if used == len(pens):
-                lbl = tk.Label(t, text="✎", font=self.f["small"], bd=0, padx=1, pady=0, cursor="hand2")
-                lbl.bind("<Button-1>", lambda e, l=lbl: self._cd_select_coding(l.condense_kid))
-                self._tip(lbl, lambda l=lbl: l.condense_memo)
+                lbl = tk.Label(t, text="✎", font=self.app.f["small"], bd=0, padx=1, pady=0, cursor="hand2")
+                lbl.bind("<Button-1>", lambda e, l=lbl: self.select_coding(l.condense_kid))
+                self.app._tip(lbl, lambda l=lbl: l.condense_memo)
                 pens.append(lbl)
             lbl = pens[used]
             used += 1
@@ -1142,8 +1056,8 @@ class CodingMixin:
             except tk.TclError:
                 tags = ()
             ep = next((int(n[3:]) for n in reversed(tuple(tags)) if str(n).startswith("EPB")), None)
-            bg = self._cd_ep_tints[ep] if ep is not None else TEXT_BG
-            fg = THEME["fg_primary"] if self._cd.get("sel") == r["id"] else THEME["fg_secondary"]
+            bg = self.ep_tints[ep] if ep is not None else TEXT_BG
+            fg = THEME["fg_primary"] if self.state.get("sel") == r["id"] else THEME["fg_secondary"]
             lbl.configure(bg=bg, fg=fg)
             x = int(info[0] + info[2]) + 2
             if tw:
@@ -1151,36 +1065,36 @@ class CodingMixin:
             lbl.place(x=x, y=int(info[1]), height=int(info[3]))
         for lbl in pens[used:]:
             lbl.place_forget()
-        self._cd["pens_shown"] = used
+        self.state["pens_shown"] = used
 
-    def _cd_stripe_click(self, event):
-        for x0, y0, x1, y1, kid in self._cd.get("stripe_hits") or []:
+    def _stripe_click(self, event):
+        for x0, y0, x1, y1, kid in self.state.get("stripe_hits") or []:
             if x0 - 2 <= event.x <= x1 + 2 and y0 <= event.y <= y1:
-                return self._cd_select_coding(kid)
+                return self.select_coding(kid)
         return None
 
-    def _cd_draw_timeline(self):
-        return self._timeline_redraw()  # once things settle: a change asks for it too (one drawing for both)
+    def _draw_timeline(self):
+        return self.app._timeline_redraw()  # once things settle: a change asks for it too (one drawing for both)
 
-    def _cd_video_size(self):
+    def video_size(self):
         """The video column: a third of the tab, or more than half of it (for watching closely)."""
-        if not self.__dict__.get("_video_panel_shown"):
-            self.var_show_video.set(True)
-            self._toggle_video_panel()
+        if not self.app.__dict__.get("_video_panel_shown"):
+            self.app.var_show_video.set(True)
+            self.app._toggle_video_panel()
         try:
-            panes = self.tx_paned.panes()
-            width = int(self.tx_paned.winfo_width())
-            big = not self.__dict__.get("_cd_video_big")
+            panes = self.app.tx_paned.panes()
+            width = int(self.app.tx_paned.winfo_width())
+            big = not self.__dict__.get("_video_big")
             x = int(width * (0.42 if big else 0.67))
-            self.tx_paned.sash_place(len(panes) - 2, x, 0)
-            self._cd_video_big = big
-            self.after(120, lambda: self._video_resized(self._video_screen()))
+            self.app.tx_paned.sash_place(len(panes) - 2, x, 0)
+            self._video_big = big
+            self.app.after(120, lambda: self.app._video_resized(self.app._video_screen()))
         except Exception:
             return None
-        return self._cd_video_big
+        return self._video_big
 
     # ================================================================== selecting and coding
-    def _cd_key(self, event):
+    def key(self, event):
         nav = {"Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Shift_L", "Shift_R", "Control_L", "Control_R"}
         mods = is_shortcut(event)
         if event.keysym in nav or (mods and event.keysym.lower() in ("c", "a")):
@@ -1189,98 +1103,98 @@ class CodingMixin:
             return None  # other shortcuts (undo …) go to the app
         k = event.keysym
         if k in ("Return", "KP_Enter"):
-            self._cd_apply(self._cd_selected_code())
+            self.apply(self.selected_code())
         elif k in ("n", "N"):
-            self._cd_new_code(parent=self._cd_selected_code(), apply=True)
+            self.new_code(parent=self.selected_code(), apply=True)
         elif k in ("Delete", "BackSpace"):
-            self._cd_remove(self._cd.get("sel"))
+            self.remove(self.state.get("sel"))
         elif k == "space":
-            self._toggle_play()
+            self.app._toggle_play()
         elif k.isdigit() and k != "0":
-            rec = self._cd["recent"]
+            rec = self.state["recent"]
             if int(k) <= len(rec):
                 code = rec[int(k) - 1]
-                if self._cd_selection_words() is None and self._cdt_mark() is None and (
-                        self.__dict__.get("playing") or code in (self.cdt.get("live") or {})):
-                    self._cdt_live_toggle(code)  # while watching: start, and end, a coding at the playhead
+                if self.selection_words() is None and self.app._cdt_mark() is None and (
+                        self.app.__dict__.get("playing") or code in (self.app.cdt.get("live") or {})):
+                    self.app._cdt_live_toggle(code)  # while watching: start, and end, a coding at the playhead
                 else:
-                    self._cd_apply(code)
+                    self.apply(code)
         else:
-            self._cdt_key(k)
+            self.app._cdt_key(k)
         return "break"
 
-    def _cd_selection_words(self) -> Optional[Tuple[int, int]]:
-        rng = self.cd_text.tag_ranges("sel")
+    def selection_words(self) -> Optional[Tuple[int, int]]:
+        rng = self.text.tag_ranges("sel")
         if not rng:
             return None
         a, b = str(rng[0]), str(rng[-1])
         la, ca = map(int, a.split("."))
         lb, cb_ = map(int, b.split("."))
-        words = self._cd["words"]
+        words = self.state["words"]
         inside = [n for n, (line, c0, c1, *_r) in enumerate(words) if (line, c1) > (la, ca) and (line, c0) < (lb, cb_)]
         return (inside[0], inside[-1]) if inside else None
 
-    def _cd_apply(self, code_id: Optional[str]):
-        doc = self._cd_current()
-        cb = self._cd_codebook()
+    def apply(self, code_id: Optional[str]):
+        doc = self.current()
+        cb = self.codebook()
         if doc is None or cb is None:
             return None
         if not code_id or cb.get(code_id) is None:
-            self.lbl_cd_doc.config(text="Choose a code in the codebook first (or press N for a new one).")
+            self._lbl_doc.config(text="Choose a code in the codebook first (or press N for a new one).")
             return None
-        span = self._cd_selection_words()
-        if span is None and self._cdt_mark() is not None:
-            return self._cdt_code_mark(code_id)  # the range marked on the timeline: by time
+        span = self.selection_words()
+        if span is None and self.app._cdt_mark() is not None:
+            return self.app._cdt_code_mark(code_id)  # the range marked on the timeline: by time
         if span is None:
-            self.lbl_cd_doc.config(text="Select the words to code first (drag over them), or mark a range on the timeline.")
+            self._lbl_doc.config(text="Select the words to code first (drag over them), or mark a range on the timeline.")
             return None
-        words = self._cd["words"]
+        words = self.state["words"]
         a, b = words[span[0]], words[span[1]]
         wa = doc.segments[a[3]]["words"][a[4]]
         wb = doc.segments[b[3]]["words"][b[4]]
         kid = cod.add_coding(doc, code_id, float(wa["start"]), float(wb["end"]), wa["wid"], wb["wid"])
-        self._cd_commit(f"Coded “{cb.get(code_id)['name']}”: {short_ts(float(wa['start']))[:-2]}")
-        self._cd_count(code_id, +1)
-        self._cd_use_recent(code_id)
-        self._cd_refresh_codings(doc)
-        self._cd_fill_codebook()
-        self._cd_select_coding(kid)
+        self.commit(f"Coded “{cb.get(code_id)['name']}”: {short_ts(float(wa['start']))[:-2]}")
+        self.count(code_id, +1)
+        self.use_recent(code_id)
+        self.refresh_codings(doc)
+        self.fill_codebook()
+        self.select_coding(kid)
         return kid
 
-    def _cd_time_dialog(self, start: Optional[float] = None, end: Optional[float] = None, coding_id: Optional[str] = None):
+    def time_dialog(self, start: Optional[float] = None, end: Optional[float] = None, coding_id: Optional[str] = None):
         """A moment without speech (interaction with the materials, a gesture …): code, time and what happens."""
-        doc = self._cd_current()
-        cb = self._cd_codebook()
+        doc = self.current()
+        cb = self.codebook()
         if doc is None or cb is None:
             return None
         T = THEME
         existing = cod.get_coding(doc, coding_id) if coding_id else None
         if start is None:
-            pos = self._current_pos()
+            pos = self.app._current_pos()
             start, end = (existing["start"], existing["end"]) if existing else (pos, pos + 10)
-        choices = self._cd_code_choices()
-        win = self._dialog("Code by time")
-        self._label(win, "Code a stretch of the recording by time — what happens without words (materials, devices, gestures), "
+        choices = self.code_choices()
+        win = self.app._dialog("Code by time")
+        self.app._label(win, "Code a stretch of the recording by time — what happens without words (materials, devices, gestures), "
                          "or before the transcript is checked. It shows in the transcript at its time, with your description.", font="small", fg=T["fg_secondary"],
                     bg=T["bg_panel"], wraplength=460, justify=tk.LEFT).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
         v_start, v_end = tk.StringVar(value=short_ts(start)), tk.StringVar(value=short_ts(end))
-        sel_name = next((n.strip() for i, n in choices if i == ((existing or {}).get("code") or self._cd_selected_code())), "")
+        sel_name = next((n.strip() for i, n in choices if i == ((existing or {}).get("code") or self.selected_code())), "")
         v_code = tk.StringVar(value=sel_name)
-        self._label(win, "From", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=1, column=0, sticky="w")
-        self._entry(win, v_start, font="small", width=12).grid(row=1, column=1, sticky="w")
-        self._label(win, "To", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=2, column=0, sticky="w")
-        self._entry(win, v_end, font="small", width=12).grid(row=2, column=1, sticky="w")
-        self._tool(win, "▶ Play", lambda: (eplib.parse_time(v_start.get()) is not None and self._player_start(
+        self.app._label(win, "From", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=1, column=0, sticky="w")
+        self.app._entry(win, v_start, font="small", width=12).grid(row=1, column=1, sticky="w")
+        self.app._label(win, "To", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=2, column=0, sticky="w")
+        self.app._entry(win, v_end, font="small", width=12).grid(row=2, column=1, sticky="w")
+        self.app._tool(win, "▶ Play", lambda: (eplib.parse_time(v_start.get()) is not None and self.app._player_start(
             eplib.parse_time(v_start.get()), max(1.0, (eplib.parse_time(v_end.get()) or 0) - eplib.parse_time(v_start.get()))))).grid(row=1, column=2, padx=(8, 0))
-        self._label(win, "Code", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self.app._label(win, "Code", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=3, column=0, sticky="w", pady=(6, 0))
         ttk.Combobox(win, textvariable=v_code, values=[n.strip() for _, n in choices], state="readonly", width=34,
-                     font=self.f["small"]).grid(row=3, column=1, columnspan=2, sticky="w", pady=(6, 0))
-        self._label(win, "What happens", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=4, column=0, sticky="nw", pady=(6, 0))
-        memo = tk.Text(win, height=4, width=48, wrap=tk.WORD, font=self.f["small"], bg=T["bg_input"], fg=T["fg_primary"],
+                     font=self.app.f["small"]).grid(row=3, column=1, columnspan=2, sticky="w", pady=(6, 0))
+        self.app._label(win, "What happens", font="small", fg=T["fg_secondary"], bg=T["bg_panel"]).grid(row=4, column=0, sticky="nw", pady=(6, 0))
+        memo = tk.Text(win, height=4, width=48, wrap=tk.WORD, font=self.app.f["small"], bg=T["bg_input"], fg=T["fg_primary"],
                        insertbackground=T["fg_primary"], relief=tk.FLAT, highlightthickness=1, highlightbackground=T["border"])
         memo.insert("1.0", (existing or {}).get("memo", ""))
         memo.grid(row=4, column=1, columnspan=2, sticky="we", pady=(6, 0))
-        lbl = self._label(win, "", font="small", fg=T["warn"], bg=T["bg_panel"])
+        lbl = self.app._label(win, "", font="small", fg=T["warn"], bg=T["bg_panel"])
         lbl.grid(row=5, column=0, columnspan=3, sticky="w")
 
         def save():
@@ -1299,101 +1213,101 @@ class CodingMixin:
                 kid = existing["id"]
             else:
                 kid = cod.add_coding(doc, code, a, b, memo=text)
-                self._cd_count(code, +1)
-            self._cd_commit(f"Moment coded “{cb.get(code)['name']}” {short_ts(a)[:-2]}–{short_ts(b)[:-2]}")
-            self._cd_use_recent(code)
+                self.count(code, +1)
+            self.commit(f"Moment coded “{cb.get(code)['name']}” {short_ts(a)[:-2]}–{short_ts(b)[:-2]}")
+            self.use_recent(code)
             win.destroy()
-            self._cd_render(doc)
-            self._cd_fill_codebook()
-            self._cd_select_coding(kid)
+            self.render(doc)
+            self.fill_codebook()
+            self.select_coding(kid)
             return kid
 
         bar = tk.Frame(win, bg=T["bg_panel"])
         bar.grid(row=6, column=0, columnspan=3, sticky="e", pady=(10, 0))
-        self._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
-        self._tool(bar, "Save", save, primary=True).pack(side=tk.LEFT)
+        self.app._tool(bar, "Cancel", win.destroy).pack(side=tk.LEFT, padx=(0, 6))
+        self.app._tool(bar, "Save", save, primary=True).pack(side=tk.LEFT)
         return win, {"start": v_start, "end": v_end, "code": v_code, "memo": memo, "save": save, "error": lbl}
 
-    def _cd_commit(self, message: str):
+    def commit(self, message: str):
         """Codings don't change the exports: save the transcript with a backup and an undo step, nothing else."""
-        doc = self.active_doc
+        doc = self.app.active_doc
         if doc is None:
             return
         try:
             previous = doc.saved_text() if doc.path.exists() else None
             doc.save(backup=True)
         except Exception as exc:
-            self._report_error("Could not save transcript", str(exc), parent=self)
+            self.app._report_error("Could not save transcript", str(exc), parent=self.app)
             return
         if previous is not None:
-            self._push_undo(doc.path, message, previous)
-        self.lbl_status.config(text=message)
-        self._sync_linked_clips(doc)  # codings and comments in a linked interview go into its clip too
+            self.app._push_undo(doc.path, message, previous)
+        self.app.lbl_status.config(text=message)
+        self.app._sync_linked_clips(doc)  # codings and comments in a linked interview go into its clip too
 
-    def _cd_count(self, code_id: str, delta: int):
-        counts = self.__dict__.get("_cd_counts")
+    def count(self, code_id: str, delta: int):
+        counts = self.__dict__.get("_counts")
         if counts is None:
-            counts = self._cd_counts = {}
+            counts = self._counts = {}
         counts[code_id] = max(0, counts.get(code_id, 0) + delta)
 
-    def _cd_use_recent(self, code_id: str):
-        rec = [c for c in self._cd["recent"] if c != code_id]
-        self._cd["recent"] = ([code_id] + rec)[:9]
-        self._cd_fill_recent()
+    def use_recent(self, code_id: str):
+        rec = [c for c in self.state["recent"] if c != code_id]
+        self.state["recent"] = ([code_id] + rec)[:9]
+        self._fill_recent()
 
-    def _cd_fill_recent(self):
-        fr = self.cd_bar
-        for w in self._cd_recent_items:
+    def _fill_recent(self):
+        fr = self.bar
+        for w in self._recent_items:
             fr.remove(w)
-        self._cd_recent_items = []
-        cb = self._cd_codebook()
-        rec = [c for c in self._cd["recent"] if cb and cb.get(c)]
-        self._cd["recent"] = rec
+        self._recent_items = []
+        cb = self.codebook()
+        rec = [c for c in self.state["recent"] if cb and cb.get(c)]
+        self.state["recent"] = rec
         if not rec:
             return
-        sep = self._separator(fr)
+        sep = self.app._separator(fr)
         fr.add(sep)
-        self._cd_recent_items.append(sep)
+        self._recent_items.append(sep)
         for k, cid in enumerate(rec):
             c = cb.get(cid)
             # no outline: the code's name in its colour, the key before it
-            chip = self._name_chip(fr, f"{k + 1}  {c['name']}", c["color"], lambda cid=cid: self._cd_apply(cid),
+            chip = self.app._name_chip(fr, f"{k + 1}  {c['name']}", c["color"], lambda cid=cid: self.apply(cid),
                                    bg=THEME["bg_panel"], tip=f"Code the selection with “{c['name']}”  {k + 1}")
             fr.add(chip)
-            self._cd_recent_items.append(chip)
+            self._recent_items.append(chip)
 
     # ================================================================== codings: select, list, change
-    def _cd_click(self, event):
+    def _click(self, event):
         """A click (not a drag) on coded words selects the innermost coding there."""
-        t = self.cd_text
+        t = self.text
         if t.tag_ranges("sel"):
             return None  # a selection was made: that's for coding
         idx = t.index(f"@{event.x},{event.y}")
         line, col = map(int, idx.split("."))
-        ws = self._cd["line_words"].get(line, [])
-        n = next((n for n in ws if self._cd["words"][n][1] <= col <= self._cd["words"][n][2]), None)
+        ws = self.state["line_words"].get(line, [])
+        n = next((n for n in ws if self.state["words"][n][1] <= col <= self.state["words"][n][2]), None)
         if n is None:
             return None
-        self._cd["word"] = n  # where you are: ⌃1–9 / Alt+1–9 give this word's segment a speaker, ⌘E edits it
+        self.state["word"] = n  # where you are: ⌃1–9 / Alt+1–9 give this word's segment a speaker, ⌘E edits it
         hits = []
-        for r in self._cd["resolved"]:
-            span = self._cd_word_index(r)
+        for r in self.state["resolved"]:
+            span = self._word_index(r)
             if span and span[0] <= n <= span[1]:
                 hits.append((span[1] - span[0], r["id"]))
         if hits:
-            return self._cd_select_coding(min(hits)[1])
-        self._cd_select_coding(None)
+            return self.select_coding(min(hits)[1])
+        self.select_coding(None)
         return None
 
-    def _cd_select_coding(self, kid: Optional[str], from_list: bool = False):
-        self._cd["sel"] = kid
-        t = self.cd_text
+    def select_coding(self, kid: Optional[str], from_list: bool = False):
+        self.state["sel"] = kid
+        t = self.text
         t.tag_remove("KSEL", "1.0", tk.END)
-        r = next((r for r in self._cd["resolved"] if r["id"] == kid), None) if kid else None
+        r = next((r for r in self.state["resolved"] if r["id"] == kid), None) if kid else None
         if r is not None:
-            span = self._cd_word_index(r)
+            span = self._word_index(r)
             if span:
-                a, b = self._cd["words"][span[0]], self._cd["words"][span[1]]
+                a, b = self.state["words"][span[0]], self.state["words"][span[1]]
                 t.tag_add("KSEL", f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
                 t.see(f"{a[0]}.{a[1]}")
             elif r.get("kind") == "time":
@@ -1401,30 +1315,30 @@ class CodingMixin:
                 if rng:
                     t.tag_add("KSEL", rng[0], rng[-1])
                     t.see(rng[0])
-            if not from_list and self.cd_list.exists(kid):
-                self.cd_list.selection_set(kid)
-                self.cd_list.see(kid)
-        self._cd_draw_stripes()
+            if not from_list and self._list.exists(kid):
+                self._list.selection_set(kid)
+                self._list.see(kid)
+        self.draw_stripes()
         return kid
 
-    def _cd_list_selected(self) -> Optional[str]:
-        sel = self.cd_list.selection()
-        return sel[0] if sel else self._cd.get("sel")
+    def _list_selected(self) -> Optional[str]:
+        sel = self._list.selection()
+        return sel[0] if sel else self.state.get("sel")
 
-    def _cd_fill_list(self):
-        lst = self.__dict__.get("cd_list")
-        doc = self._cd.get("doc") if self.__dict__.get("_cd") else None
+    def fill_list(self):
+        lst = self.__dict__.get("_list")
+        doc = self.state.get("doc") if self.__dict__.get("state") else None
         if lst is None:
             return
         for iid in lst.get_children():
             lst.delete(iid)
         if doc is None:
             return
-        cb = self._cd_codebook()
-        only = self._cd_selected_code() if self.var_cd_only.get() else None
+        cb = self.codebook()
+        only = self.selected_code() if self._var_only.get() else None
         keep = set([only] + cb.descendants(only)) if only and cb else None
         n = 0
-        for r in self._cd["resolved"]:
+        for r in self.state["resolved"]:
             if keep is not None and r["code"] not in keep:
                 continue
             c = cb.get(r["code"]) if cb else None
@@ -1443,95 +1357,95 @@ class CodingMixin:
             lst.insert("", tk.END, iid=r["id"], values=(short_ts(r["start"])[:-2], cb.path_name(r["code"]) if c else "?",
                                                         ", ".join(cod.speakers_of(doc, r)), text[:300]), tags=(tag,) if tag else ())
             n += 1
-        self.lbl_cd_list.config(text=f"Codings ({n})")
+        self._lbl_list.config(text=f"Codings ({n})")
 
-    def _cd_remove(self, kid: Optional[str]):
-        doc = self._cd_current()
+    def remove(self, kid: Optional[str]):
+        doc = self.current()
         if doc is None or not kid:
             return False
         c = cod.get_coding(doc, kid)
         if c is None or not cod.remove_coding(doc, kid):
             return False
-        self._cd_count(c["code"], -1)
-        self._cd_commit("Coding removed")
-        self._cd["sel"] = None
-        self._cd_render(doc) if c.get("kind") == "time" else self._cd_refresh_codings(doc)
-        self._cd_fill_codebook()
+        self.count(c["code"], -1)
+        self.commit("Coding removed")
+        self.state["sel"] = None
+        self.render(doc) if c.get("kind") == "time" else self.refresh_codings(doc)
+        self.fill_codebook()
         return True
 
-    def _cd_change_code(self, kid: Optional[str], code_id: Optional[str] = None):
+    def change_code(self, kid: Optional[str], code_id: Optional[str] = None):
         """Give a coding another code — also how a code that grew too big is split: make the new code, then move the
         codings that belong to it, one by one from the list."""
-        doc, cb = self._cd_current(), self._cd_codebook()
+        doc, cb = self.current(), self.codebook()
         c = cod.get_coding(doc, kid) if doc is not None and kid else None
         if c is None or cb is None:
             return None
         if c.get("kind") == "time" and code_id is None:
-            return self._cd_time_dialog(coding_id=kid)
+            return self.time_dialog(coding_id=kid)
         if code_id is None:
-            choices = self._cd_code_choices()
+            choices = self.code_choices()
             T = THEME
-            win = self._dialog("Change code")
+            win = self.app._dialog("Change code")
             v = tk.StringVar(value=next((n.strip() for i, n in choices if i == c["code"]), ""))
-            ttk.Combobox(win, textvariable=v, values=[n.strip() for _, n in choices], state="readonly", width=40, font=self.f["small"]).pack(anchor="w")
-            go = lambda: (win.destroy(), self._cd_change_code(kid, next((i for i, n in choices if n.strip() == v.get()), None)))
-            self._tool(win, "Change", go, primary=True).pack(anchor="e", pady=(10, 0))
+            ttk.Combobox(win, textvariable=v, values=[n.strip() for _, n in choices], state="readonly", width=40, font=self.app.f["small"]).pack(anchor="w")
+            go = lambda: (win.destroy(), self.change_code(kid, next((i for i, n in choices if n.strip() == v.get()), None)))
+            self.app._tool(win, "Change", go, primary=True).pack(anchor="e", pady=(10, 0))
             return win, {"var": v, "go": go}
         if cb.get(code_id) is None or not cod.update_coding(doc, kid, code=code_id):
             return None
-        self._cd_count(c["code"], -1)
-        self._cd_count(code_id, +1)
-        self._cd_commit(f"Coding moved to “{cb.get(code_id)['name']}”")
-        self._cd_render(doc) if c.get("kind") == "time" else self._cd_refresh_codings(doc)
-        self._cd_fill_codebook()
-        self._cd_select_coding(kid)
+        self.count(c["code"], -1)
+        self.count(code_id, +1)
+        self.commit(f"Coding moved to “{cb.get(code_id)['name']}”")
+        self.render(doc) if c.get("kind") == "time" else self.refresh_codings(doc)
+        self.fill_codebook()
+        self.select_coding(kid)
         return kid
 
-    def _cd_memo(self, kid: Optional[str], text: Optional[str] = None):
-        doc = self._cd_current()
+    def memo(self, kid: Optional[str], text: Optional[str] = None):
+        doc = self.current()
         c = cod.get_coding(doc, kid) if doc is not None and kid else None
         if c is None:
             return None
         if c.get("code") == cod.COMMENT and text is None:
-            return self._comment_dialog(kid)
+            return self.app._comment_dialog(kid)
         if c.get("kind") == "time" and text is None:
-            return self._cd_time_dialog(coding_id=kid)
+            return self.time_dialog(coding_id=kid)
         if text is None:
-            text = simpledialog.askstring("Memo", "Memo for this coding:", initialvalue=c.get("memo", ""), parent=self)
+            text = simpledialog.askstring("Memo", "Memo for this coding:", initialvalue=c.get("memo", ""), parent=self.app)
             if text is None:
                 return None
         if cod.update_coding(doc, kid, memo=text):
-            self._cd_commit("Coding memo changed")
-            self._cd_render(doc)
-            self._cd_select_coding(kid)
+            self.commit("Coding memo changed")
+            self.render(doc)
+            self.select_coding(kid)
         return kid
 
-    def _cd_text_menu(self, event):
-        m = PopupMenu(self)
-        sel = self._cd_selection_words()
-        code = self._cd_selected_code()
-        cb = self._cd_codebook()
+    def _text_menu(self, event):
+        m = PopupMenu(self.app)
+        sel = self.selection_words()
+        code = self.selected_code()
+        cb = self.codebook()
         if sel and code and cb and cb.get(code):
-            m.add_command(label=f"Code with “{cb.get(code)['name']}”", command=lambda: self._cd_apply(code))
+            m.add_command(label=f"Code with “{cb.get(code)['name']}”", command=lambda: self.apply(code))
         if sel:
-            m.add_command(label="New code from selection…", command=lambda: self._cd_new_code(parent=code, apply=True))
-            for k, cid in enumerate(self._cd["recent"][:9]):
+            m.add_command(label="New code from selection…", command=lambda: self.new_code(parent=code, apply=True))
+            for k, cid in enumerate(self.state["recent"][:9]):
                 if cb and cb.get(cid):
-                    m.add_command(label=f"{k + 1}  {cb.get(cid)['name']}", command=lambda cid=cid: self._cd_apply(cid))
-        m.add_command(label="✎ Comment on this…  (M)", command=lambda: self._comment_dialog())
-        kid = self._cd.get("sel")
-        c = cod.get_coding(self.active_doc, kid) if kid and self.active_doc is not None else None
+                    m.add_command(label=f"{k + 1}  {cb.get(cid)['name']}", command=lambda cid=cid: self.apply(cid))
+        m.add_command(label="✎ Comment on this…  (M)", command=lambda: self.app._comment_dialog())
+        kid = self.state.get("sel")
+        c = cod.get_coding(self.app.active_doc, kid) if kid and self.app.active_doc is not None else None
         if c is not None and c.get("code") == cod.COMMENT:
             m.add_separator()
-            m.add_command(label="Edit this comment…", command=lambda: self._comment_dialog(kid))
-            m.add_command(label="Delete this comment", command=lambda: self._cd_remove(kid))
+            m.add_command(label="Edit this comment…", command=lambda: self.app._comment_dialog(kid))
+            m.add_command(label="Delete this comment", command=lambda: self.remove(kid))
         elif kid:
             m.add_separator()
-            m.add_command(label="Memo for this coding…", command=lambda: self._cd_memo(kid))
-            m.add_command(label="Change its code…", command=lambda: self._cd_change_code(kid))
-            m.add_command(label="Delete this coding", command=lambda: self._cd_remove(kid))
+            m.add_command(label="Memo for this coding…", command=lambda: self.memo(kid))
+            m.add_command(label="Change its code…", command=lambda: self.change_code(kid))
+            m.add_command(label="Delete this coding", command=lambda: self.remove(kid))
         m.add_separator()
-        m.add_command(label="Code by time…", command=lambda: self._cd_time_dialog(*(self._cdt_mark() or (None, None))))
+        m.add_command(label="Code by time…", command=lambda: self.time_dialog(*(self.app._cdt_mark() or (None, None))))
         try:
             m.tk_popup(event.x_root, event.y_root)
         finally:
@@ -1539,51 +1453,51 @@ class CodingMixin:
         return m
 
     # ================================================================== playing
-    def _cd_play_word(self, event):
-        t = self.cd_text
+    def _play_word(self, event):
+        t = self.text
         line, col = map(int, t.index(f"@{event.x},{event.y}").split("."))
-        n = next((n for n in self._cd["line_words"].get(line, []) if self._cd["words"][n][1] <= col <= self._cd["words"][n][2]), None)
+        n = next((n for n in self.state["line_words"].get(line, []) if self.state["words"][n][1] <= col <= self.state["words"][n][2]), None)
         if n is not None:
-            w = self._cd["words"][n]
-            self._player_start(float(self._cd["doc"].segments[w[3]]["words"][w[4]]["start"]))
+            w = self.state["words"][n]
+            self.app._player_start(float(self.state["doc"].segments[w[3]]["words"][w[4]]["start"]))
         return "break"
 
-    def _cd_play_selection(self):
-        span = self._cd_selection_words()
-        doc = self._cd_current()
+    def _play_selection(self):
+        span = self.selection_words()
+        doc = self.current()
         if not span or doc is None:
-            r = next((r for r in self._cd["resolved"] if r["id"] == self._cd.get("sel")), None)
+            r = next((r for r in self.state["resolved"] if r["id"] == self.state.get("sel")), None)
             if r is not None:
-                return self._cd_play_coding(r["id"])
+                return self.play_coding(r["id"])
             return None
-        a, b = self._cd["words"][span[0]], self._cd["words"][span[1]]
+        a, b = self.state["words"][span[0]], self.state["words"][span[1]]
         t0 = float(doc.segments[a[3]]["words"][a[4]]["start"])
         t1 = float(doc.segments[b[3]]["words"][b[4]]["end"])
-        self._player_start(t0, t1 - t0 + 0.3)
+        self.app._player_start(t0, t1 - t0 + 0.3)
         return t0
 
-    def _cd_play_coding(self, kid: Optional[str]):
-        r = next((r for r in self._cd["resolved"] if r["id"] == kid), None)
+    def play_coding(self, kid: Optional[str]):
+        r = next((r for r in self.state["resolved"] if r["id"] == kid), None)
         if r is None:
             return None
-        self._cd_select_coding(kid)
-        self._player_start(max(0.0, r["start"] - 0.3), r["end"] - r["start"] + 0.6)
+        self.select_coding(kid)
+        self.app._player_start(max(0.0, r["start"] - 0.3), r["end"] - r["start"] + 0.6)
         return r["start"]
 
-    def _cd_follow(self, pos: float):
+    def follow(self, pos: float):
         """While playing: the word being spoken, in the Coding tab too."""
-        if self.__dict__.get("_cd") is None or self._cd.get("doc") is None or not self._cd_visible():
+        if self.__dict__.get("state") is None or self.state.get("doc") is None or not self.visible():
             return
-        doc, words = self._cd["doc"], self._cd["words"]
+        doc, words = self.state["doc"], self.state["words"]
         if not words:
             return
-        starts = self._cd.get("starts")
+        starts = self.state.get("starts")
         if starts is None or len(starts) != len(words):
-            starts = self._cd["starts"] = [float(doc.segments[w[3]]["words"][w[4]]["start"]) for w in words]
+            starts = self.state["starts"] = [float(doc.segments[w[3]]["words"][w[4]]["start"]) for w in words]
         n = max(0, bisect.bisect_right(starts, pos) - 1)
         w = words[n]
-        t = self.cd_text
+        t = self.text
         t.tag_remove("PLAYING", "1.0", tk.END)
         t.tag_add("PLAYING", f"{w[0]}.{w[1]}", f"{w[0]}.{w[2]}")
-        if self.var_follow.get():
+        if self.app.var_follow.get():
             t.see(f"{w[0]}.{w[1]}")

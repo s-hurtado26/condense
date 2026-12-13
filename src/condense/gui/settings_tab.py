@@ -288,7 +288,7 @@ class SettingsTabMixin:
             units = self._wheel_units(event, units_override) if pixels is None else 0
             amount, what = (pixels, "pixels") if pixels is not None else (units, "units")
             target = {str(self.editor.__dict__.get("check_bar")): self.editor.__dict__.get("preview_text"),
-                      str(self.__dict__.get("cd_stripes")): self.__dict__.get("cd_text")}.get(str(widget))
+                      str(self.code_mode.__dict__.get("stripes")): self.code_mode.__dict__.get("text")}.get(str(widget))
             try:
                 if target is not None:
                     if amount:

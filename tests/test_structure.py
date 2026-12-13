@@ -323,6 +323,7 @@ COMPONENTS = [  # (module file, class, the app's attribute for it)
     ("queue_panel.py", "QueuePanel", "queue"),
     ("project_panel.py", "ProjectPanel", "project_panel"),
     ("editor.py", "TranscriptEditor", "editor"),
+    ("coding_tab.py", "CodeMode", "code_mode"),
 ]
 PARTS_OF = {"editor.py": ["segments.py", "navigation.py", "review_marks.py"]}  # a component's other modules
 
@@ -366,9 +367,10 @@ def test_components_are_parts_of_their_own(module, cls_name, attr):
                 continue
             if not (isinstance(key, ast.Constant) and key.value in own):
                 continue
-            mine = (path.name in files and isinstance(recv, ast.Name) and recv.id == "self") or \
-                (isinstance(recv, ast.Attribute) and recv.attr == attr)
-            if not mine:
+            in_a_component = any(path.name in component_files(c[0]) for c in COMPONENTS)
+            asks_the_app = (isinstance(recv, ast.Name) and recv.id == "self" and not in_a_component) or \
+                (isinstance(recv, ast.Name) and recv.id == "app") or (isinstance(recv, ast.Attribute) and recv.attr == "app")
+            if asks_the_app:  # the app asked for one of the component's names (a component's own self, or an event, is fine)
                 found.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
     assert not found, found
 
@@ -407,6 +409,10 @@ def test_components_ask_the_app_for_the_apps_things(module):
         own |= {n.slice.value for n in ast.walk(ast.parse((ROOT / "src/condense/gui" / f).read_text(encoding="utf-8")))
                 if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Attribute)
                 and n.value.attr == "__dict__" and isinstance(n.slice, ast.Constant)}  # self.__dict__["x"] = …
+        own |= {n.args[0].value for n in ast.walk(ast.parse((ROOT / "src/condense/gui" / f).read_text(encoding="utf-8")))
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "setdefault"
+                and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.func.value, ast.Attribute)
+                and n.func.value.attr == "__dict__"}  # self.__dict__.setdefault("x", …)
     found = []
     for node in ast.walk(ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8"))):
         if isinstance(node, ast.Compare) and any(isinstance(c, ast.Name) and c.id == "self"
@@ -455,3 +461,61 @@ def test_no_name_in_two_mixins():
                     seen[name].append(cls.__name__)
     twice = {name: owners for name, owners in seen.items() if len(owners) > 1}
     assert not twice, twice
+
+
+def test_what_the_app_looks_up_by_name_exists():
+    """Every attribute looked up on the app by name (`self.__dict__.get("x")`, getattr, hasattr in the app's own
+    classes; `self.app.__dict__.get("x")` in a component) is one the app sets. When a part becomes a component its
+    names move and are renamed, and a lookup by the old name would find nothing, silently (0.55.0's lesson)."""
+    import inspect
+    import textwrap
+    from condense.gui.app import CondenseApp
+    sets, mixin_files = set(dir(CondenseApp)), set()
+    for cls in CondenseApp.__mro__:
+        try:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(cls)))
+        except (TypeError, OSError):
+            continue
+        if cls.__module__.startswith("condense.gui"):
+            mixin_files.add(cls.__module__.split(".")[-1] + ".py")
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and getattr(n.value, "id", "") == "self":
+                sets.add(n.attr)
+            if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Attribute) \
+                    and n.value.attr == "__dict__" and isinstance(n.slice, ast.Constant):
+                sets.add(n.slice.value)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "setdefault" and n.args \
+                    and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "__dict__" \
+                    and isinstance(n.args[0], ast.Constant):
+                sets.add(n.args[0].value)  # self.__dict__.setdefault("x", …) sets it
+    for path in (ROOT / "src" / "condense" / "gui").glob("*.py"):  # windows and parts: app.__dict__.setdefault("x", …)
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "setdefault" and n.args \
+                    and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "__dict__" \
+                    and isinstance(n.args[0], ast.Constant) and (getattr(n.func.value.value, "id", "") == "app"
+                                                                 or getattr(n.func.value.value, "attr", "") == "app"):
+                sets.add(n.args[0].value)
+    component_paths = {f for c in COMPONENTS for f in component_files(c[0])}
+    found = []
+    for path in (ROOT / "src" / "condense" / "gui").glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        ranges = [(n.lineno, n.end_lineno) for n in tree.body if isinstance(n, ast.ClassDef)
+                  and (n.name.endswith("Mixin") or n.name == "CondenseApp")]
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if isinstance(node.func, ast.Name) and node.func.id in ("getattr", "hasattr") and len(node.args) >= 2:
+                recv, key = node.args[0], node.args[1]
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in ("get", "setdefault") and node.args \
+                    and isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "__dict__":
+                recv, key = node.func.value.value, node.args[0]
+            else:
+                continue
+            if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+                continue
+            on_app = (isinstance(recv, ast.Name) and recv.id == "self" and path.name in mixin_files
+                      and any(a <= node.lineno <= b for a, b in ranges)) or \
+                (isinstance(recv, ast.Attribute) and recv.attr == "app" and path.name in component_paths)
+            if on_app and key.value not in sets and not key.value.isupper():  # (a constant: a test may override it)
+                found.append(f"{path.name}:{node.lineno} {ast.unparse(node)[:90]}")
+    assert not found, found
