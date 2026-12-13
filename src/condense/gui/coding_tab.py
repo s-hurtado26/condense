@@ -48,7 +48,7 @@ class CodeMode:
         self.state = {"doc": None, "words": [], "line_words": {}, "resolved": [], "sel": None, "tl_drag": None,
                     "recent": [], "rendered_for": None}
         frame = self.app.tx_text_frame  # one transcript for both modes: Code mode's parts are put around it
-        self._build_codebook(frame)
+        self._build_codebook(self.app.tab_codes)
         self._build_toolbar()
         self._build_text(frame)
         self._build_list(frame)
@@ -62,18 +62,12 @@ class CodeMode:
         if mode == "code":
             self.app.after_idle(lambda: self.app._set_tx_mode("code", select_tab=False))
 
-    def _build_codebook(self, frame):
-        """Code mode's column left of the transcript: the codebook (or: open a project first). It folds away to a thin
-        strip (◂ / ▸, remembered), and it takes its room from the video, not from the transcript: the text keeps its
-        width, so it isn't wrapped again (see show_codebook)."""
+    def _build_codebook(self, tab):
+        """The codebook (or: open a project first), in the side panel's Codes tab: Code mode brings it up, and the
+        side panel's ◂ hides it with the rest. The transcript keeps its width in both modes."""
         T = THEME
-        self.left = tk.Frame(frame, bg=T["bg_panel"], padx=4, width=int(self.app.settings.get("codebook_width")))
-        self.left.grid_propagate(False)
-        self.left.pack_propagate(False)
-        self.folded_strip = tk.Frame(frame, bg=T["bg_panel"])
-        self.app._tool(self.folded_strip, "▸", lambda: self.fold_codebook(False), tip="Show the codebook").pack(side=tk.TOP, pady=(2, 0))
-        self.app._label(self.folded_strip, "C\no\nd\ne\ns", font="small", fg=T["fg_dim"], bg=T["bg_panel"]).pack(side=tk.TOP, pady=6)
-        self.folded_strip.bind("<Button-1>", lambda e: self.fold_codebook(False))
+        self.left = tk.Frame(tab, bg=T["bg_panel"], padx=2)
+        self.left.pack(fill=tk.BOTH, expand=True)
         self._none = tk.Frame(self.left, bg=T["bg_panel"])
         self._none_lbl = self.app._wrapping_label(self._none, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
         self._none_lbl.pack(fill=tk.X, pady=(0, 8))
@@ -86,7 +80,6 @@ class CodeMode:
         hdr = tk.Frame(left, bg=T["bg_panel"])
         hdr.pack(fill=tk.X)
         self.app._heading(hdr, "Codebook", bg=T["bg_panel"]).pack(side=tk.LEFT)
-        self.app._tool(hdr, "◂", lambda: self.fold_codebook(True), tip="Fold the codebook away (more room for the video)").pack(side=tk.RIGHT)
         self._var_search = tk.StringVar(value="")
         ent = self.app._entry(left, self._var_search, font="small", width=20)
         ent.pack(fill=tk.X, pady=(6, 4))
@@ -802,7 +795,7 @@ class CodeMode:
             ed.check_bar.pack(side=tk.RIGHT, fill=tk.Y)
             for pen in self.__dict__.get("pens") or ():
                 pen.place_forget()
-        self._column(on)
+        self._side_tab(on)
         self._looks(on)
         t.tag_config("MOMENT", elide=not on)  # (cut segments look the same in both: struck through)
 
@@ -853,43 +846,24 @@ class CodeMode:
                 except tk.TclError:
                     pass
 
-    def fold_codebook(self, folded: bool):
-        """◂ folds the codebook away to a thin strip, ▸ brings it back (remembered). The room goes to the video."""
-        self.app.settings["codebook_folded"] = bool(folded)
-        if self.app.__dict__.get("tx_mode") == "code":
-            self._column(True)
-
-    def _column(self, on: bool):
-        """The codebook column left of the text (folded: a thin strip; Edit mode: none). It takes its width from the
-        video beside the transcript (the divider moves by as much), so the text keeps its width and isn't wrapped
-        again (a 5-hour transcript took up to 2 s on the Mac)."""
-        folded = bool(self.app.settings.get("codebook_folded"))
-        want = None if not on else (self.folded_strip if folded else self.left)
-        shown = self.__dict__.get("_column_shown")
-        if want is shown:
-            return
-        old_w = self.column_width(shown)
-        if shown is not None:
-            shown.grid_remove()
-        if want is not None:
-            want.grid(row=0, column=0, rowspan=2, sticky="ns", padx=(0, 4))
-        self._column_shown = want
-        borrowed = self.__dict__.get("_borrowed", 0)  # from the video, so far
-        if want is None:  # all of it back
-            self.app.keep_text_width(-borrowed)
-            self._borrowed = 0
-        else:
-            self._borrowed = borrowed + self.app.keep_text_width(self.column_width(want) - old_w)
-
-    def column_width(self, w) -> int:
-        if w is None:
-            return 0
-        if w is self.left:
-            return int(self.app.settings.get("codebook_width")) + 4
+    def _side_tab(self, on: bool):
+        """Code mode brings up the side panel's Codes tab (unless the side panel is hidden); Edit mode goes back to the
+        tab that was shown before."""
+        app = self.app
         try:
-            return int(w.winfo_reqwidth()) + 4
-        except tk.TclError:
-            return 30
+            shown = str(app.left_tabs.select())
+        except (tk.TclError, AttributeError):
+            return
+        if on:
+            if shown != str(app.tab_codes):
+                self._tab_before = shown
+                app.left_tabs.select(app.tab_codes)
+        elif shown == str(app.tab_codes) and self.__dict__.get("_tab_before"):
+            try:
+                app.left_tabs.select(self._tab_before)
+            except tk.TclError:
+                pass
+            self._tab_before = None
 
     def moment_tag(self, r, cb) -> str:
         """The tag of a coding by time's ◆ line (the editor writes the line): its code's colour, and a click selects it

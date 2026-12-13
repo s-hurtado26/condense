@@ -969,15 +969,16 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         # collapsed, the side panel is a thin strip at the left: the analysis (Transcript, Coding) gets the room
         self.side_strip = tk.Frame(self, bg=THEME["bg_panel"], padx=2, pady=6)
         self._tool(self.side_strip, "▸", self._toggle_side_panel).pack(fill=tk.X)
-        for name, which in (("Tasks", "tasks"), ("Project", "project")):
+        for name, which in (("Tasks", "tasks"), ("Project", "project"), ("Codes", "codes")):
             lab = tk.Label(self.side_strip, text="\n".join(name), font=self.f["small"], fg=THEME["fg_secondary"], bg=THEME["bg_panel"],
                            cursor="hand2", pady=8)
             lab.pack(fill=tk.X, pady=(10, 0))
             lab.bind("<Button-1>", lambda e, w=which: self._toggle_side_panel(show=w))
         self.after(80, self._restore_sash)
 
-        # Tasks and the project's recordings share the left side: a Project | Tasks switch (not tabs) above them, and ◂
-        # beside it hides the side panel. The project is shown when one is open.
+        # Tasks, the project's recordings and Code mode's codebook share the left side: a Project | Tasks | Codes switch
+        # (not tabs) above them, and ◂ beside it hides the side panel. The project is shown when one is open; the codebook
+        # when you switch to Code mode (so the transcript keeps its width in both modes).
         head = tk.Frame(left, bg=THEME["bg_panel"])
         head.pack(fill=tk.X, pady=(0, 6))
         switch = tk.Frame(head, bg=THEME["bg_panel"])
@@ -986,7 +987,9 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
                                            command=lambda: self.left_tabs.select(self.tab_project))
         self.btn_side_tasks = ttk.Button(switch, text="Tasks", style=rounded.style_for(switch, "Seg"),
                                          command=lambda: self.left_tabs.select(self.tab_tasks))
-        for b in (self.btn_side_project, self.btn_side_tasks):
+        self.btn_side_codes = ttk.Button(switch, text="Codes", style=rounded.style_for(switch, "Seg"),
+                                         command=lambda: self.left_tabs.select(self.tab_codes))
+        for b in (self.btn_side_project, self.btn_side_tasks, self.btn_side_codes):
             self._no_focus(b)
             b.pack(side=tk.LEFT)
         hide = self._tool(head, "◂", self._toggle_side_panel, tip="Hide the side panel (the transcript gets the room)")
@@ -996,8 +999,10 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self.left_tabs.bind("<<NotebookTabChanged>>", lambda e: self._side_switch_shown(), add="+")
         self.tab_tasks = tk.Frame(self.left_tabs, bg=THEME["bg_panel"], padx=2, pady=2)
         self.tab_project = tk.Frame(self.left_tabs, bg=THEME["bg_panel"], padx=2, pady=2)
+        self.tab_codes = tk.Frame(self.left_tabs, bg=THEME["bg_panel"], padx=2, pady=2)  # (Code mode's codebook)
         self.left_tabs.add(self.tab_tasks, text="Tasks")
         self.left_tabs.add(self.tab_project, text="Project")
+        self.left_tabs.add(self.tab_codes, text="Codes")
         self.queue.build(self.tab_tasks)
         self.project_panel.build(self.tab_project)
         if self._project_dir() is not None:
@@ -1073,23 +1078,27 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             self.paned.forget(self.side_left)
             self.side_strip.pack(side=tk.LEFT, fill=tk.Y, padx=(10, 0), pady=(6, 4), before=self.paned)
             self.side_collapsed = True
-        if show in ("tasks", "project"):
-            self.left_tabs.select(self.tab_tasks if show == "tasks" else self.tab_project)
+        if show in ("tasks", "project", "codes"):
+            self.left_tabs.select({"tasks": self.tab_tasks, "project": self.tab_project, "codes": self.tab_codes}[show])
         self.var_side_panel.set(not self.side_collapsed)
         self.settings["side_collapsed"] = self.side_collapsed
         self.after(150, lambda: self.video.resized(self.video.screen()))  # more room: fit the picture again
         return not self.side_collapsed
 
     def _side_switch_shown(self):
-        """The Project | Tasks switch follows what is shown; Tasks says how many are waiting."""
+        """The Project | Tasks | Codes switch follows what is shown; Tasks says how many are waiting."""
         try:
-            on_tasks = str(self.left_tabs.select()) == str(self.tab_tasks)
+            shown = str(self.left_tabs.select())
         except Exception:  # noqa: BLE001
             return
+        on_tasks = shown == str(self.tab_tasks)
         waiting = sum(1 for t in (self.queue.jobs if self.__dict__.get("queue") is not None else []) if t.get("status") in ("Pending", "Running"))
         self.btn_side_tasks.configure(text=f"Tasks · {waiting}" if waiting else "Tasks",
                                       style=rounded.style_for(self.btn_side_tasks.master, "SegOn" if on_tasks else "Seg"))
-        self.btn_side_project.configure(style=rounded.style_for(self.btn_side_project.master, "Seg" if on_tasks else "SegOn"))
+        self.btn_side_project.configure(style=rounded.style_for(self.btn_side_project.master,
+                                                                "SegOn" if shown == str(self.tab_project) else "Seg"))
+        self.btn_side_codes.configure(style=rounded.style_for(self.btn_side_codes.master,
+                                                              "SegOn" if shown == str(self.tab_codes) else "Seg"))
 
     def _restore_sash(self):
         if self.side_collapsed:

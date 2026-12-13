@@ -24,8 +24,6 @@ KEYS: Dict[str, Setting] = {
     "sash_fraction": Setting(0.36, float, "the tasks & project panel's share of the window's width"),
     "side_collapsed": Setting(None, bool, "the tasks & project panel folded away (⌘B)"),
     "timeline_height": Setting(170, int, "the timeline's height in pixels, as dragged"),
-    "codebook_width": Setting(260, int, "Code mode's codebook width in pixels"),
-    "codebook_folded": Setting(False, bool, "Code mode's codebook folded away to a thin strip (◂ / ▸)"),
     "tx_mode": Setting(None, str, "the Transcript tab's mode when last closed: \"edit\" or \"code\""),
     "vars": Setting(None, dict, "the Settings tab's and the toolbars' choices, by name (their defaults: each variable's)"),
     # ----- where things were

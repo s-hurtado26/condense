@@ -203,8 +203,8 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
             for hook in self.scroll_hooks:
                 hook()
         self.preview_text.configure(yscrollcommand=scrolled)
-        # columns: Code mode's codebook (0), the margin (1), the text (2), its scrollbar (3); under them (row 1) the
-        # segment editor in Edit mode, the codings in Code mode
+        # columns: the margin (1), the text (2), its scrollbar (3); under them (row 1) the segment editor in Edit mode,
+        # the codings in Code mode (Code mode's codebook is in the side panel's Codes tab)
         frame.columnconfigure(0, weight=0)
         frame.columnconfigure(1, weight=0)
         frame.columnconfigure(2, weight=1)
