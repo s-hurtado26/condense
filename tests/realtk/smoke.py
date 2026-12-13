@@ -1017,7 +1017,7 @@ def main():
     assert app.code_mode.stripes.winfo_ismapped() and not app.editor.check_bar.winfo_ismapped(), "no stripes in the margin"
     def expected_width():  # the codebook's room comes from the video (down to what it keeps), the rest from the text
         shown = app.code_mode.__dict__.get("_column_shown")
-        return width_edit - (app.code_mode._column_width(shown) - app.code_mode.__dict__.get("_borrowed", 0))
+        return width_edit - (app.code_mode.column_width(shown) - app.code_mode.__dict__.get("_borrowed", 0))
     assert abs(app.editor.preview_text.winfo_width() - expected_width()) <= 3, (
         "the transcript's width", width_edit, app.editor.preview_text.winfo_width(), expected_width())
     folded0 = bool(app.settings.get("codebook_folded"))
@@ -1320,7 +1320,7 @@ def main():
     assert app.tx_mode == "edit" and app.editor.tx_edit_panel.winfo_ismapped() and app.editor.preview_text.winfo_ismapped(), (
         mode_before, app.tx_mode, app.editor.tx_edit_panel.winfo_ismapped(), app.editor.preview_text.winfo_ismapped(), str(app.focus_get()),
         app.lbl_status.cget("text"), errors[-1:] if errors else None)
-    assert on_top() is app.tx_text_frame and app.editor.edit_seg_idx == 12, (on_top(), app.editor.edit_seg_idx)
+    assert not app.code_mode.list_panel.winfo_ismapped() and app.editor.edit_seg_idx == 12, app.editor.edit_seg_idx
     ok("Code mode (⌘E): demo codebook, a real selection coded, stripes, speakers by key, moment and code dialogs; "
        "timeline: coded by I/O, zoomed to 2 min with video frames; side panel collapsed and back; ⌘E back to Edit")
 

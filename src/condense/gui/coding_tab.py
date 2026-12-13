@@ -785,6 +785,12 @@ class CodeMode:
         marks look (plain in the other mode), the ◆ lines (Code) and cut segments (Edit)."""
         ed, t = self.app.editor, self.text
         if on:
+            try:  # as tall as the segment editor it replaces: the text keeps its height too
+                h = int(ed.tx_edit_panel.winfo_height())
+                if h > 1:
+                    self.list_panel.configure(height=max(110, h))
+            except (tk.TclError, TypeError, ValueError):
+                pass
             ed.tx_edit_panel.grid_remove()
             self.list_panel.grid(row=1, column=1, columnspan=3, sticky="ew", pady=(8, 0))
             ed.check_bar.pack_forget()
@@ -844,7 +850,7 @@ class CodeMode:
         shown = self.__dict__.get("_column_shown")
         if want is shown:
             return
-        old_w = self._column_width(shown)
+        old_w = self.column_width(shown)
         if shown is not None:
             shown.grid_remove()
         if want is not None:
@@ -855,9 +861,9 @@ class CodeMode:
             self.app.keep_text_width(-borrowed)
             self._borrowed = 0
         else:
-            self._borrowed = borrowed + self.app.keep_text_width(self._column_width(want) - old_w)
+            self._borrowed = borrowed + self.app.keep_text_width(self.column_width(want) - old_w)
 
-    def _column_width(self, w) -> int:
+    def column_width(self, w) -> int:
         if w is None:
             return 0
         if w is self.left:
