@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.64.0 — 2026-12-13
+
+The codebook in the side panel. (Speed, step three, part two.)
+
+- **The codebook is a tab in the side panel,** next to Project and Tasks (Project | Tasks | Codes). Switching to Code
+  mode brings it up; going back to Edit mode shows the tab you had before. The side panel's ◂ hides it with the rest,
+  and its strip has a Codes label to bring it back.
+- **The transcript keeps its width in both modes,** whatever the window's size: nothing beside it comes or goes. So
+  switching never wraps a long transcript again, and the video keeps its width too.
+- The codebook's own fold (◂ / ▸) and its width setting are gone: the side panel's width is the codebook's.
+
 ## 0.63.0 — 2026-12-13
 
 One transcript for Edit and Code mode. (Speed, step three.)

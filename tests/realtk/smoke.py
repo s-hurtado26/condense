@@ -1011,24 +1011,15 @@ def main():
     assert app.tx_mode == "code" and app.code_mode.visible(), "⌘E did not switch to Code mode"
     assert app.code_mode.state["words"] and app.code_mode.state["resolved"], "Code mode shows nothing"
     assert app.code_mode.text is app.editor.preview_text, "Code mode has a text of its own"  # one transcript
-    shown = app.code_mode.folded_strip if app.settings.get("codebook_folded") else app.code_mode.left
-    assert shown.winfo_ismapped() and app.code_mode.text.winfo_ismapped(), "no codebook / transcript in Code mode"
+    tab_shown = str(app.left_tabs.select())
+    assert app.side_collapsed or (tab_shown == str(app.tab_codes) and app.code_mode.left.winfo_ismapped()), (
+        "the Codes tab isn't shown in Code mode", tab_shown)
+    assert app.code_mode.text.winfo_ismapped(), "no transcript in Code mode"
     assert app.code_mode.list_panel.winfo_ismapped() and not app.editor.tx_edit_panel.winfo_ismapped(), "Edit mode's panel shown"
     assert app.code_mode.stripes.winfo_ismapped() and not app.editor.check_bar.winfo_ismapped(), "no stripes in the margin"
-    def expected_width():  # the codebook's room comes from the video (down to what it keeps), the rest from the text
-        shown = app.code_mode.__dict__.get("_column_shown")
-        return width_edit - (app.code_mode.column_width(shown) - app.code_mode.__dict__.get("_borrowed", 0))
-    assert abs(app.editor.preview_text.winfo_width() - expected_width()) <= 3, (
-        "the transcript's width", width_edit, app.editor.preview_text.winfo_width(), expected_width())
-    folded0 = bool(app.settings.get("codebook_folded"))
-    for fold in (not folded0, folded0):
-        app.code_mode.fold_codebook(fold)
-        pump(app, 0.4)
-        shown = app.code_mode.folded_strip if fold else app.code_mode.left
-        assert shown.winfo_ismapped(), ("codebook fold", fold)
-        assert abs(app.editor.preview_text.winfo_width() - expected_width()) <= 3, (
-            "folding: the transcript's width", fold, app.editor.preview_text.winfo_width(), expected_width())
-    ok("one transcript for both modes: Code mode around it (codebook, stripes, codings); the codebook's room from the video, also folded")
+    assert abs(app.editor.preview_text.winfo_width() - width_edit) <= 1, ("the transcript's width changed",
+                                                                           width_edit, app.editor.preview_text.winfo_width())
+    ok("one transcript for both modes, the same width: Code mode around it (stripes, codings), its codebook in the side panel")
     assert app.code_mode.bar.winfo_ismapped() and not app.editor.tx_bar.winfo_ismapped()
     w9 = app.code_mode.state["words"][app.code_mode.state["word"]]
     assert w9[3] == 9, w9                                              # the same place as in Edit mode
@@ -1325,6 +1316,7 @@ def main():
         mode_before, app.tx_mode, app.editor.tx_edit_panel.winfo_ismapped(), app.editor.preview_text.winfo_ismapped(), str(app.focus_get()),
         app.lbl_status.cget("text"), errors[-1:] if errors else None)
     assert not app.code_mode.list_panel.winfo_ismapped() and app.editor.edit_seg_idx == 12, app.editor.edit_seg_idx
+    assert app.side_collapsed or str(app.left_tabs.select()) != str(app.tab_codes), "Edit mode kept the Codes tab"
     ok("Code mode (⌘E): demo codebook, a real selection coded, stripes, speakers by key, moment and code dialogs; "
        "timeline: coded by I/O, zoomed to 2 min with video frames; side panel collapsed and back; ⌘E back to Edit")
 
@@ -1353,7 +1345,7 @@ def main():
     dropdowns = {}
     def collect(w):
         for c in w.winfo_children():
-            if c in (app.code_mode.left, app.code_mode.bar, app.code_mode.list_panel, app.code_mode.folded_strip):
+            if c in (app.code_mode.left, app.code_mode.bar, app.code_mode.list_panel):
                 continue  # Code mode's own menus (its codebook has a More ▾ too)
             if hasattr(c, "menu"):
                 dropdowns[c.cget("text")] = c.menu

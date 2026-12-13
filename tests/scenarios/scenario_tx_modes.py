@@ -57,11 +57,8 @@ w = app.code_mode.state["words"][app.code_mode.state["word"]]
 assert (w[3], w[4]) == (7, 0), w                            # Code mode shows where Edit mode was
 ok("switching keeps the place: the segment being edited is the word shown in Code mode")
 assert app.code_mode.text is app.editor.preview_text                      # one transcript for both modes
-app.code_mode.fold_codebook(True)
-assert app.settings["codebook_folded"] and app.code_mode.__dict__["_column_shown"] is app.code_mode.folded_strip
-app.code_mode.fold_codebook(False)
-assert not app.settings["codebook_folded"] and app.code_mode.__dict__["_column_shown"] is app.code_mode.left
-ok("one transcript; the codebook folds away and comes back (remembered)")
+assert app.code_mode.__dict__.get("_tab_before") is not None             # Code mode brought up the Codes tab
+ok("one transcript; the codebook in the side panel's Codes tab")
 
 print("[3] speakers in Code mode act on what is selected there")
 roster = app._roster()
