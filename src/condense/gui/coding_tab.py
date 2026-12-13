@@ -349,6 +349,7 @@ class CodeMode:
         return [words[n][3]] if n is not None and n < len(words) else []
 
     def assign_speaker(self, name: str) -> int:
+        top = (self.app.editor.view_anchor() or {}).get("top")  # the first word on screen stays put (saving and redrawing move it)
         segs = self.speaker_segments()  # first: bringing the view up to date (below) would clear the selection
         doc = self.current()
         segs = segs if doc is not None else []
@@ -366,6 +367,8 @@ class CodeMode:
             self.render(self.app.active_doc)
             if sel:
                 self.text.tag_add("sel", sel[0], sel[-1])
+            if top is not None:
+                self.app.editor.place_word(*top)
             self.app.lbl_status.config(text=f"{name}: {len(changed)} segment(s).")
         return len(changed)
 
@@ -715,10 +718,10 @@ class CodeMode:
         moments = sorted((c for c in cod.codings(doc) if c.get("kind") == "time"),
                          key=lambda c: (float(c.get("start", 0.0)), float(c.get("end", 0.0))))
         if ed.__dict__.get("_render_cache_doc") is not doc or ed.__dict__.get("moments_drawn") != moments_key(moments):
-            word = self.top_word() if self.state.get("rendered_for") == str(doc.path) else None
+            top = (ed.view_anchor() or {}).get("top") if self.state.get("rendered_for") == str(doc.path) else None
             ed.render_doc(doc, reset_editor=False)  # (the editor draws the text, ◆ lines included; the view stays)
-            if word is not None:
-                self.place_word(*word)
+            if top is not None:
+                ed.place_word(*top)
         res = cod.resolve(doc)
         segs = doc.segments
         words: List[Tuple] = []  # (line, c0, c1, seg, wi, wid)
@@ -847,8 +850,12 @@ class CodeMode:
         if want is not None:
             want.grid(row=0, column=0, rowspan=2, sticky="ns", padx=(0, 4))
         self._column_shown = want
-        new_w = self._column_width(want)
-        self.app.keep_text_width(new_w - old_w)
+        borrowed = self.__dict__.get("_borrowed", 0)  # from the video, so far
+        if want is None:  # all of it back
+            self.app.keep_text_width(-borrowed)
+            self._borrowed = 0
+        else:
+            self._borrowed = borrowed + self.app.keep_text_width(self._column_width(want) - old_w)
 
     def _column_width(self, w) -> int:
         if w is None:

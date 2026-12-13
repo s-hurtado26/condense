@@ -1015,18 +1015,20 @@ def main():
     assert shown.winfo_ismapped() and app.code_mode.text.winfo_ismapped(), "no codebook / transcript in Code mode"
     assert app.code_mode.list_panel.winfo_ismapped() and not app.editor.tx_edit_panel.winfo_ismapped(), "Edit mode's panel shown"
     assert app.code_mode.stripes.winfo_ismapped() and not app.editor.check_bar.winfo_ismapped(), "no stripes in the margin"
-    if app.video.__dict__.get("panel_shown"):  # the codebook takes its room from the video: the text isn't wrapped again
-        assert abs(app.editor.preview_text.winfo_width() - width_edit) <= 2, ("the transcript's width changed",
-                                                                               width_edit, app.editor.preview_text.winfo_width())
-        folded0 = bool(app.settings.get("codebook_folded"))
-        for fold in (not folded0, folded0):
-            app.code_mode.fold_codebook(fold)
-            pump(app, 0.4)
-            shown = app.code_mode.folded_strip if fold else app.code_mode.left
-            assert shown.winfo_ismapped(), ("codebook fold", fold)
-            assert abs(app.editor.preview_text.winfo_width() - width_edit) <= 2, ("folding changed the transcript's width",
-                                                                                   fold, app.editor.preview_text.winfo_width())
-    ok("one transcript for both modes: Code mode around it (codebook, stripes, codings); its width kept, also folding the codebook")
+    def expected_width():  # the codebook's room comes from the video (down to what it keeps), the rest from the text
+        shown = app.code_mode.__dict__.get("_column_shown")
+        return width_edit - (app.code_mode._column_width(shown) - app.code_mode.__dict__.get("_borrowed", 0))
+    assert abs(app.editor.preview_text.winfo_width() - expected_width()) <= 3, (
+        "the transcript's width", width_edit, app.editor.preview_text.winfo_width(), expected_width())
+    folded0 = bool(app.settings.get("codebook_folded"))
+    for fold in (not folded0, folded0):
+        app.code_mode.fold_codebook(fold)
+        pump(app, 0.4)
+        shown = app.code_mode.folded_strip if fold else app.code_mode.left
+        assert shown.winfo_ismapped(), ("codebook fold", fold)
+        assert abs(app.editor.preview_text.winfo_width() - expected_width()) <= 3, (
+            "folding: the transcript's width", fold, app.editor.preview_text.winfo_width(), expected_width())
+    ok("one transcript for both modes: Code mode around it (codebook, stripes, codings); the codebook's room from the video, also folded")
     assert app.code_mode.bar.winfo_ismapped() and not app.editor.tx_bar.winfo_ismapped()
     w9 = app.code_mode.state["words"][app.code_mode.state["word"]]
     assert w9[3] == 9, w9                                              # the same place as in Edit mode
@@ -1078,7 +1080,9 @@ def main():
     ct.tag_remove("sel", "1.0", "end")
     ct.see(f"{words[first][0]}.0")
     pump(app, 0.3)
-    assert app.code_mode.state.get("pens_shown", 0) >= 1, "no ✎ for the comment"
+    assert app.code_mode.state.get("pens_shown", 0) >= 1, ("no ✎ for the comment", app.code_mode.visible(),
+        app.code_mode.stripes.winfo_ismapped(), ct.dlineinfo(f"{words[last][0]}.{words[last][2]}"), ct.yview(),
+        [r.get("kind") for r in app.code_mode.state.get("resolved") or []], app.code_mode.state.get("pens_shown"))
     pen = app.code_mode.pens[0]
     assert pen.winfo_ismapped() and pen.winfo_x() > 20, (pen.winfo_ismapped(), pen.winfo_x())
     shot(app, "coding-margin")

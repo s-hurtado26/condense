@@ -102,25 +102,35 @@ class TranscriptTabMixin:
         frame.columnconfigure(0, weight=1)
         return frame
 
-    def keep_text_width(self, delta: int):
+    VIDEO_KEEPS = 360  # px the video keeps when Code mode's codebook borrows room from it
+
+    def keep_text_width(self, delta: int) -> int:
         """Something `delta` px wide came (or went, < 0) left of the transcript: the divider to the video moves by as
-        much, so the text keeps its width (a narrower text wraps again: up to 2 s for a 5-hour session on the Mac)."""
+        much, so the text keeps its width (a narrower text wraps again: up to 2 s for a 5-hour session on the Mac).
+        Returns how far it moved (Tk stops it at the video's least width): what is to be given back later."""
         if not delta:
-            return
+            return 0
         try:
             n = len(self.tx_paned.panes())
         except (tk.TclError, TypeError):
-            return
+            return 0
         if n < 2 or not self.video.__dict__.get("panel_shown"):
-            return  # no video beside it: the text gives the room
+            return 0  # no video beside it: the text gives the room
         try:
             x, y = self.tx_paned.sash_coord(n - 2)
+            if delta > 0:  # the video keeps a useful width: beyond that, the text gives the rest (and wraps again)
+                video_w = int(self.tx_paned.winfo_width()) - int(x) - int(self.tx_paned.cget("sashwidth"))
+                delta = min(int(delta), max(0, video_w - self.VIDEO_KEEPS))
+                if not delta:
+                    return 0
             self._tx_keep_width = True
             self.tx_paned.sash_place(n - 2, int(x) + int(delta), int(y))
-        except (tk.TclError, ValueError, TypeError):
+            moved = int(self.tx_paned.sash_coord(n - 2)[0]) - int(x)
+        except (tk.TclError, ValueError, TypeError, IndexError):
             self.__dict__.pop("_tx_keep_width", None)
-            return
+            return 0
         later(self, 300, lambda: self.__dict__.pop("_tx_keep_width", None))
+        return moved
 
     def _tx_frame_resized(self, event):
         """While the window (or a divider) is dragged, the transcript keeps its width: Tk would wrap a long session

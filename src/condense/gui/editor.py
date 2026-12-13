@@ -302,11 +302,11 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
             return
         coding = self.app.__dict__.get("tx_mode") == "code"
         self.app.code_mode.stale = True  # (its marks are painted again when it shows: below, or at the switch)
-        if coding:  # one transcript for both modes: while you code, Code mode's first word on screen stays put
-            word = self.app.code_mode.top_word() if keep_view else None
+        if coding:  # one transcript for both modes: while you code, the first word on screen stays put
+            top = (self.view_anchor() or {}).get("top") if keep_view else None
             self.render_doc(self.app.active_doc, reset_editor=False)
-            if word is not None:
-                self.app.code_mode.place_word(*word)
+            if top is not None:
+                self.place_word(*top)
             return
         keep = None
         if self.current_span is not None and self.current_span < len(self.word_spans):
