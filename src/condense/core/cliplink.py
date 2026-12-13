@@ -31,6 +31,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from condense.core import coding as cod
 from condense.core import videolink
+from condense.core.log import logged
 from condense.core.transcript import TranscriptDocument, now_iso
 
 SEG_KEEP = ("speaker", "speaker_manual", "checked", "note", "language")  # what a segment carries besides text and time
@@ -252,10 +253,8 @@ def push(session, ep: Dict, force: bool = False, resolved=None, backup: bool = T
             return "clip changed"
     write_into(session, ep, clip, segs, cods, cuts, h_session, a)
     clip.save(backup=backup)
-    try:
+    with logged(f"Writing {clip.base_name}'s TXT, SRT …"):
         clip.export_all()  # (its TXT, SRT … next to it stay as the transcript is)
-    except Exception:  # noqa: BLE001
-        pass
     return "written"
 
 
@@ -298,10 +297,8 @@ def make_linked(session, ep: Dict, path: Path, video: Path) -> "TranscriptDocume
     clip.data["next_wid"] = int(session.data.get("next_wid") or 0)
     write_into(session, ep, clip, segs, cods, cuts, content_hash(segs, cods, cuts), a)
     clip.save()
-    try:
+    with logged(f"Writing {clip.base_name}'s TXT, SRT …"):
         clip.export_all()
-    except Exception:  # noqa: BLE001
-        pass
     return clip
 
 

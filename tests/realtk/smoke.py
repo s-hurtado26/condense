@@ -997,6 +997,24 @@ def main():
     assert any(str(n).startswith("EPB") for n in ct.tag_names(w9_index)), ("segment 9 not tinted", ct.tag_names(w9_index))
     lines = [i for i in app.cd_stripes.find_all() if app.cd_stripes.type(i) == "line"]
     assert len(lines) >= 2, ("no episode and code lines in the margin", len(lines))
+    # paging through the coded text settles: the margin beside it only widens (narrowing rewrapped the text, which
+    # could widen it again — on Linux, paging down in a 5-hour session never returned)
+    real_stripes, calls = app._cd_draw_stripes, [0]
+
+    def counted_stripes():
+        calls[0] += 1
+        if calls[0] <= 400:  # (past that: a loop — stop drawing, so the test fails instead of hanging)
+            real_stripes()
+    app._cd_draw_stripes = counted_stripes
+    widths = []
+    ct.yview_moveto(0.0)
+    for _ in range(15):
+        ct.yview_scroll(1, "pages")
+        app.update()
+        widths.append(int(app.cd_stripes.cget("width")))
+    del app._cd_draw_stripes
+    assert calls[0] < 400 and widths == sorted(widths), (calls[0], widths)
+    ok(f"paging through the coded text settles ({calls[0]} margin redraws for 15 pages; it only widens)")
     ct.tag_add("sel", f"{words[first][0]}.{words[first][1]}", f"{words[last][0]}.{words[last][2]}")
     w_c9, c9 = app._comment_dialog()
     c9["text"].insert("1.0", "Green like the river.")

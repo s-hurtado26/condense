@@ -88,3 +88,18 @@ def test_one_way_to_run_ffmpeg():
                     and node.elts[0].value in ("ffmpeg", "ffprobe")):
                 by_hand.append(f"{mod}:{node.lineno}")
     assert not by_hand, by_hand
+
+
+def test_one_kind_of_popup_menu():
+    """Right-click and ▾ menus are PopupMenu (themed; the system's own on the Mac). tk.Menu is for the menu bar only:
+    on Linux a tk.Menu popup looks like another program's and didn't close on a click elsewhere."""
+    allowed = {"condense.gui.popup", "condense.gui.app", "condense.gui.project"}  # (the menu bar and its submenus)
+    elsewhere = []
+    for path, mod in _modules():
+        if mod in allowed:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "Menu"
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "tk"):
+                elsewhere.append(f"{mod}:{node.lineno}")
+    assert not elsewhere, elsewhere

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from condense.core import sections as seclib
+from condense.core.log import logged
 
 SLOT_CHOICES = (60, 120, 300, 600, 900)
 
@@ -64,10 +65,8 @@ def build(project: Path, rows: Sequence[Dict], slot_s: int = 300, episode_types:
         all_days.add(d)
         all_groups.add(g)
         by_day_group.setdefault((d, g), []).append(r)
-    try:
+    with logged("Reading the project's groups for the overview"):
         all_groups |= set(proj.groups_in(project)) if group_level else set()
-    except Exception:  # noqa: BLE001
-        pass
     want_days = set(days) if days is not None else None
     want_groups = set(groups) if groups is not None else None
     day_list = sorted((d for d in all_days if d and (want_days is None or d in want_days)), key=_natural)
