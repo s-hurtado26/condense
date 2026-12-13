@@ -68,19 +68,19 @@ kid = st["save"]()
 c = cod.get_coding(TD.load(docs[0].path), kid)
 assert c["code"] == cod.COMMENT and c["memo"] == "They test the raft together.\nSam leads." and c.get("start_wid")
 assert app.code_mode.state["sel"] == kid
-lanes = app._cdt_lane_codes(app.code_mode.state["resolved"])
+lanes = app.timeline.lane_codes(app.code_mode.state["resolved"])
 assert lanes[0] == cod.COMMENT                                        # a Comments lane, first
 assert cb.get(cod.COMMENT)["name"] == "✎ Comment"
 ok("selected words → a comment (paragraphs kept), on its words; the timeline gets a Comments lane")
 
 print("[2] a range marked on the timeline, then Edit mode: the open segment")
 app.code_mode.text.tags.pop("sel", None)
-app._cdt_set_mark(100.0, 130.0)
+app.timeline.set_mark(100.0, 130.0)
 win, st = app._comment_dialog()
 st["text"].insert("1.0", "Everyone at the table, nobody talks")
 k_time = st["save"]()
 assert cod.get_coding(TD.load(docs[0].path), k_time)["kind"] == "time"
-app._cdt_clear_mark()
+app.timeline.clear_mark()
 app._set_tx_mode("edit")
 app.editor.goto_segment(12)
 win, st = app._comment_dialog()
@@ -89,7 +89,7 @@ k_seg = st["save"]()
 cs = cod.get_coding(TD.load(docs[0].path), k_seg)
 seg12 = TD.load(docs[0].path).segments[12]
 assert abs(cs["start"] - seg12["words"][0]["start"]) < 1e-6 and abs(cs["end"] - seg12["words"][-1]["end"]) < 1e-6
-assert [i for i in app._cdt_items() if i[0] == "lane"][0][3] == cod.COMMENT   # Edit mode's timeline shows them too
+assert [i for i in app.timeline.items() if i[0] == "lane"][0][3] == cod.COMMENT   # Edit mode's timeline shows them too
 ok("a marked range → a comment by time; in Edit mode the open segment; both on the timeline")
 
 print("[3] a whole block, editing, deleting, undo")

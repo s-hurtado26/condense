@@ -213,7 +213,7 @@ class VideosWindow(dict):
             vv = cl.video_of(doc, e)
             what = (vv["label"] if vv else "?") if src.get("video") else Path(src["clip"]).name
             state = cl.clip_state(e) if src.get("transcript") else "no transcript of its own yet"
-            acts = [("Go there", lambda e=e: app._cdt_jump(e["start"]))]
+            acts = [("Go there", lambda e=e: app.timeline.jump(e["start"]))]
             if src.get("transcript") and state != "missing":
                 acts.append(("Open its transcript", lambda e=e: app._open_episode_transcript(e["id"])))
             if state == "clip changed":

@@ -46,49 +46,49 @@ app._duration = lambda: 182.0
 app.code_mode.tree.selection = lambda: (making,)
 played = []
 app._player_start = lambda t, duration=None: played.append((round(t, 2), duration))
-x_of, t_of = app._cdt_x, app._cdt_t
+x_of, t_of = app.timeline.x, app.timeline.t
 
 print("[1] the view: whole recording, zoom buttons, wheel zoom at the mouse, paging")
-assert app._cdt_view() == (0.0, 182.0)
-items = app._cdt_items()
+assert app.timeline.view() == (0.0, 182.0)
+items = app.timeline.items()
 ticks = [it for it in items if it[0] == "tick"]
 assert ticks and ticks[0][2] == "0:00" and ctl.tick_step(182, 870) == 30 and ctl.tick_label(3725, 60) == "1:02"
 assert {it[0] for it in items} >= {"tick", "speaker"} and not [it for it in items if it[0] == "lane"]  # no codings yet: no lanes
 app.play_pos = 100.0
-assert app._cdt_zoom("120") == (70.0, 190.0 - 8.0) or app._cdt_view()[1] - app._cdt_view()[0] == 120
-a, b = app._cdt_view(); assert abs((b - a) - 120) < 1e-6 and a <= 100 <= b
+assert app.timeline.zoom("120") == (70.0, 190.0 - 8.0) or app.timeline.view()[1] - app.timeline.view()[0] == 120
+a, b = app.timeline.view(); assert abs((b - a) - 120) < 1e-6 and a <= 100 <= b
 tm = t_of(500)
-app._cdt_wheel(E(x=500), -1)  # wheel up: zoom in, the time under the mouse stays there
-assert abs(t_of(500) - tm) < 0.05 and app._cdt_view()[1] - app._cdt_view()[0] < 120
-app._cdt_zoom("whole"); assert app.cdt["view"] is None
+app.timeline.wheel(E(x=500), -1)  # wheel up: zoom in, the time under the mouse stays there
+assert abs(t_of(500) - tm) < 0.05 and app.timeline.view()[1] - app.timeline.view()[0] < 120
+app.timeline.zoom("whole"); assert app.timeline.state["view"] is None
 doc2 = app.active_doc
 doc2.add_episode("Interview", "G1D1_I1", 60.0, 90.0, False); app._commit("ep")
 app.code_mode.render(app.active_doc)
 app.play_pos = 70.0
-assert app._cdt_zoom("episode") == (58.0, 92.0)
-assert any(it[0] == "episode" for it in app._cdt_items())
-app.play_pos = 5.0; app._cdt_zoom("whole")
+assert app.timeline.zoom("episode") == (58.0, 92.0)
+assert any(it[0] == "episode" for it in app.timeline.items())
+app.play_pos = 5.0; app.timeline.zoom("whole")
 ok("whole / 2 min / episode zoom; the wheel zooms at the mouse; ruler ticks every 30 s for 3 minutes")
 
 print("[2] mark a range by dragging and code it with ↩ — by time, no dialog; the code gets a lane")
-app._cdt_press(E(x=x_of(20.0), y=80)); app._cdt_motion(E(x=x_of(31.0), y=80)); mark = app._cdt_release(E(x=x_of(31.0), y=80))
+app.timeline.press(E(x=x_of(20.0), y=80)); app.timeline.motion(E(x=x_of(31.0), y=80)); mark = app.timeline.release(E(x=x_of(31.0), y=80))
 assert mark and abs(mark[0] - 20.0) < 0.3 and abs(mark[1] - 31.0) < 0.3, mark
-assert "Marked 0:00:20" in app.lbl_cdt_mark.cget("text")
+assert "Marked 0:00:20" in app.timeline.lbl_mark.cget("text")
 app.code_mode.key(E(keysym="Return"))
 kd = TD.load(doc.path)
 tc = [c for c in cod.codings(kd) if c["code"] == making]
-assert len(tc) == 1 and tc[0]["kind"] == "time" and abs(tc[0]["end"] - 31.0) < 0.3 and app._cdt_mark() is None
-lanes = [it for it in app._cdt_items() if it[0] == "lane"]
-assert [it[3] for it in lanes] == [making] and app.cdt["lane_mode"] == "used"
-bars = [it for it in app._cdt_items() if it[0] == "bar"]
+assert len(tc) == 1 and tc[0]["kind"] == "time" and abs(tc[0]["end"] - 31.0) < 0.3 and app.timeline.mark() is None
+lanes = [it for it in app.timeline.items() if it[0] == "lane"]
+assert [it[3] for it in lanes] == [making] and app.timeline.state["lane_mode"] == "used"
+bars = [it for it in app.timeline.items() if it[0] == "bar"]
 assert len(bars) == 1 and bars[0][6] == "time" and bars[0][8]  # selected (just made)
 ok("drag → marked 20–31 s, ↩ codes it by time; a lane for Making with an outlined bar")
 
 print("[3] I and O at the playhead, then 1–9; N makes a new code for the range")
 app.play_pos = 40.0; app.code_mode.key(E(keysym="i"))
-assert "press O" in app.lbl_cdt_mark.cget("text") and any(it[0] == "in" for it in app._cdt_items())
+assert "press O" in app.timeline.lbl_mark.cget("text") and any(it[0] == "in" for it in app.timeline.items())
 app.play_pos = 46.5; app.code_mode.key(E(keysym="o"))
-assert app._cdt_mark() == (40.0, 46.5)
+assert app.timeline.mark() == (40.0, 46.5)
 app.code_mode.key(E(keysym="1"))  # recent 1 = Making
 assert len([c for c in cod.codings(TD.load(doc.path)) if c["code"] == making]) == 2
 app.play_pos = 50.0; app.code_mode.key(E(keysym="i")); app.play_pos = 55.0; app.code_mode.key(E(keysym="o"))
@@ -97,31 +97,31 @@ app.code_mode.key(E(keysym="n"))
 point = cb.find("Pointing")["id"]
 assert [c for c in cod.codings(TD.load(doc.path)) if c["code"] == point][0]["start"] == 50.0
 app.play_pos = 60.0; app.code_mode.key(E(keysym="o"))  # O alone: the last 5 seconds
-assert app._cdt_mark() == (55.0, 60.0); app.code_mode.key(E(keysym="x")); assert app._cdt_mark() is None
+assert app.timeline.mark() == (55.0, 60.0); app.code_mode.key(E(keysym="x")); assert app.timeline.mark() is None
 ok("I / O mark at the playhead, 1 codes with the recent code, N names a new code for the range; O alone = last 5 s; X clears")
 
 print("[4] choosing the lanes (like activating codes), and the codebook shows them")
-app._cdt_set_shown(feel, True)
-assert app._cdt_shown_codes() == [feel] and [it[3] for it in app._cdt_items() if it[0] == "lane"] == [feel]
-assert app.cdt["lane_mode"] == "chosen"
+app.timeline.set_shown(feel, True)
+assert app.timeline.shown_codes() == [feel] and [it[3] for it in app.timeline.items() if it[0] == "lane"] == [feel]
+assert app.timeline.state["lane_mode"] == "chosen"
 inserted = {k: v for k, v in app.code_mode.tree.__dict__.items()} if False else None
 app.play_pos = 70.0; app.code_mode.key(E(keysym="i")); app.play_pos = 74.0; app.code_mode.key(E(keysym="o"))
-app._cdt_code_mark(materials)  # coding a range with a code that has no lane: it gets one
-assert app._cdt_shown_codes() == [materials, feel] or app._cdt_shown_codes() == [feel, materials]
+app.timeline.code_mark(materials)  # coding a range with a code that has no lane: it gets one
+assert app.timeline.shown_codes() == [materials, feel] or app.timeline.shown_codes() == [feel, materials]
 assert set(app.settings["timeline_codes"][str(app.code_mode.project())]) == {feel, materials}
-for c in list(app._cdt_shown_codes()):
-    app._cdt_set_shown(c, False)
-assert app._cdt_shown_codes() == [] and app.cdt.get("lanes") is not None
+for c in list(app.timeline.shown_codes()):
+    app.timeline.set_shown(c, False)
+assert app.timeline.shown_codes() == [] and app.timeline.state.get("lanes") is not None
 ok("Show on timeline → only those lanes (saved per project); a code used on the timeline gets its lane; back to codes used")
 
 print("[5] dragging a bar's edge; for codings of words it snaps to the words")
 app.code_mode.render(app.active_doc)
-items = app._cdt_items()
+items = app.timeline.items()
 bar = next(it for it in items if it[0] == "bar" and it[7] == tc[0]["id"])
 y = (bar[3] + bar[4]) / 2
-assert app._cdt_hit(bar[2], y)[2] == "end" and app._cdt_hit((bar[1] + bar[2]) / 2, y)[2] is None
-assert app._cdt_press(E(x=bar[2], y=y)) == "edge"
-app._cdt_motion(E(x=x_of(35.0), y=y)); app._cdt_release(E(x=x_of(35.0), y=y))
+assert app.timeline.hit(bar[2], y)[2] == "end" and app.timeline.hit((bar[1] + bar[2]) / 2, y)[2] is None
+assert app.timeline.press(E(x=bar[2], y=y)) == "edge"
+app.timeline.motion(E(x=x_of(35.0), y=y)); app.timeline.release(E(x=x_of(35.0), y=y))
 moved = cod.get_coding(TD.load(doc.path), tc[0]["id"])
 assert abs(moved["end"] - 35.0) < 0.3 and abs(moved["start"] - 20.0) < 0.3, moved
 d = app.active_doc
@@ -139,29 +139,29 @@ clock = [0.0]
 app._current_pos = lambda: clock[0]
 app.playing = True
 clock[0] = 100.0
-assert app._cdt_live_toggle(making) == "started" and app.cdt["live"] == {making: 100.0}
-assert any(it[0] == "live" for it in app._cdt_items())
+assert app.timeline.live_toggle(making) == "started" and app.timeline.state["live"] == {making: 100.0}
+assert any(it[0] == "live" for it in app.timeline.items())
 clock[0] = 108.0
 app.code_mode.key(E(keysym=str(app.code_mode.state["recent"].index(making) + 1)))   # Making's key among the recent codes
 live_codes = [c for c in cod.codings(TD.load(doc.path)) if c.get("kind") == "time" and abs(c["start"] - 100.0) < 1e-6]
-assert len(live_codes) == 1 and abs(live_codes[0]["end"] - 108.0) < 1e-6 and app.cdt["live"] == {}, (live_codes, app.cdt["live"])
+assert len(live_codes) == 1 and abs(live_codes[0]["end"] - 108.0) < 1e-6 and app.timeline.state["live"] == {}, (live_codes, app.timeline.state["live"])
 ok("● Making from 1:40, ended at 1:48 with the same key: a time coding of 8 s")
 
 print("[7] loop, play the mark, frame steps")
 app.playing = False
-app._cdt_set_mark(20.0, 25.0)
+app.timeline.set_mark(20.0, 25.0)
 played.clear()
-assert app._cdt_toggle_loop() == (20.0, 25.0) and played == [(20.0, None)] and "Looping" in app.btn_cdt_loop.cget("text")
+assert app.timeline.toggle_loop() == (20.0, 25.0) and played == [(20.0, None)] and "Looping" in app.timeline.btn_loop.cget("text")
 app.playing = True
 app.code_mode.visible = lambda: True
-app._cdt_tick(25.1)
+app.timeline.tick(25.1)
 assert played[-1] == (20.0, None)  # at the end: from the start again
 app.playing = False
 app._toggle_play = lambda *a: None
-app._cdt_toggle_loop(); assert app.cdt["loop"] is None
-assert app._cdt_play_mark() == (20.0, 25.0) and played[-1] == (20.0, 5.0)
+app.timeline.toggle_loop(); assert app.timeline.state["loop"] is None
+assert app.timeline.play_mark() == (20.0, 25.0) and played[-1] == (20.0, 5.0)
 jumps = []
-app._timeline_jump = lambda t: jumps.append(round(t, 3))
+app.timeline.seek = lambda t: jumps.append(round(t, 3))
 clock[0] = 50.0
 app.code_mode.key(E(keysym="period")); app.code_mode.key(E(keysym="less"))
 assert jumps == [50.04, 49.0], jumps
@@ -177,18 +177,18 @@ assert cod.detach_from_words(d, k_t) and cod.get_coding(d, k_t)["kind"] == "time
 assert not cod.attach_to_words(d, cod.add_coding(d, materials, 500.0, 510.0))  # no words there
 app._commit("codings")
 app.code_mode.render(d)
-bar = next(it for it in app._cdt_items() if it[0] == "bar" and it[7] == k_t)
-m = app._cdt_menu(E(x=(bar[1] + bar[2]) / 2, y=(bar[3] + bar[4]) / 2))
+bar = next(it for it in app.timeline.items() if it[0] == "bar" and it[7] == k_t)
+m = app.timeline.menu(E(x=(bar[1] + bar[2]) / 2, y=(bar[3] + bar[4]) / 2))
 assert "Attach to the words said in it" in m.labels() and "Delete coding" in m.labels()
 m.invoke("Attach to the words said in it")
 assert cod.get_coding(TD.load(doc.path), k_t).get("start_wid")
-app._cdt_set_mark(30.0, 33.0)
-m = app._cdt_menu(E(x=x_of(150.0), y=200))
+app.timeline.set_mark(30.0, 33.0)
+m = app.timeline.menu(E(x=x_of(150.0), y=200))
 assert any(lb.startswith("1  ") for lb in m.labels()) and "Clear the mark" in m.labels()
 ok("Attach to words (and Keep by time only); right-click a bar or the marked range")
 
 print("[9] detect speakers in a selection, from the transcript's right-click menu")
-app._cdt_clear_mark()
+app.timeline.clear_mark()
 d = app.active_doc
 pt = app.editor.preview_text
 first, last = app.editor.span_lookup[(3, 0)], app.editor.span_lookup[(6, 1)]
@@ -236,9 +236,9 @@ calls = {"duration": 0, "layout": 0}
 real_duration, real_show = app._duration, textrender.show_lines
 app._duration = lambda: (calls.__setitem__("duration", calls["duration"] + 1), real_duration())[1]
 textrender.show_lines = lambda *a, **k: (calls.__setitem__("layout", calls["layout"] + 1), real_show(*a, **k))[1]
-app._cdt_zoom("whole")
+app.timeline.zoom("whole")
 calls["duration"] = 0
-items = app._cdt_items()
+items = app.timeline.items()
 assert len(items) > 20 and calls["duration"] <= 4, calls   # was: twice per shape (thousands for 5 hours)
 calls["layout"] = 0
 d = app.code_mode.current()
@@ -250,7 +250,7 @@ assert k_new and calls["layout"] == 0 and k_new in [r["id"] for r in app.code_mo
 assert app.code_mode.selection_words() is None   # the coded selection is gone, as before
 app.code_mode.change_code(k_new, feel); assert calls["layout"] == 0 and cod.get_coding(TD.load(doc.path), k_new)["code"] == feel
 app.code_mode.remove(k_new); assert calls["layout"] == 0 and k_new not in [r["id"] for r in app.code_mode.state["resolved"]]
-app._cdt_set_mark(140.0, 150.0); app._cdt_code_mark(making)
+app.timeline.set_mark(140.0, 150.0); app.timeline.code_mark(making)
 assert calls["layout"] == 1   # a coding by time is a ◆ line in the text: laid out again
 textrender.show_lines = real_show
 app._duration = real_duration
@@ -271,52 +271,52 @@ d = TD.load(doc.path)
 dur = app._duration(); d.set_checked(3, True); d.cut_range(dur * 0.4, dur * 0.5); d.save()
 app.active_doc = TD.load(doc.path)
 app.editor.low_conf = [5]
-app._cdt_zoom("whole")
-items = app._cdt_items()
+app.timeline.zoom("whole")
+items = app.timeline.items()
 kinds = {i[0] for i in items}
 assert {"checked", "cut", "speaker"} <= kinds and "lowconf" not in kinds, kinds
 stale = dict(app.code_mode.state); app.code_mode.state["resolved"] = []                 # what the Coding tab worked out last: out of date
 bars = [i for i in items if i[0] == "bar"]
-assert bars and len([i for i in app._cdt_items() if i[0] == "bar"]) == len(bars)  # codings come from the transcript itself
+assert bars and len([i for i in app.timeline.items() if i[0] == "bar"]) == len(bars)  # codings come from the transcript itself
 app.code_mode.state.update(stale); app.code_mode.visible = cd_visible
 ok("the timeline is shown for the Transcript tab only (both modes); checked, cuts and codings (no uncertain-word ticks)")
 print("[14] workshop sections on the timeline: a band under the ruler, Section zoom, ◀ ▶, the overview strip")
 from condense.core import sections as seclib
-app._cdt_zoom("whole")
-assert not [i for i in app._cdt_items() if i[0] == "section"] and "sections" not in app.cdt["rows"]  # none yet: no band
-assert app._cdt_zoom("section") is None and "Workshop Sections" in app.lbl_status.cget("text")
+app.timeline.zoom("whole")
+assert not [i for i in app.timeline.items() if i[0] == "section"] and "sections" not in app.timeline.state["rows"]  # none yet: no band
+assert app.timeline.zoom("section") is None and "Workshop Sections" in app.lbl_status.cget("text")
 data = seclib.load(study)
 day = seclib.day_of(study, doc.path, data)
 data["days"][day] = [{"name": "Welcome", "start": 0, "end": 30}, {"name": "Building", "start": 30, "end": 120},
                      {"name": "Presenting", "start": 120, "end": 182}]
 seclib.save(study, data)
-items = app._cdt_items()
+items = app.timeline.items()
 secs = [i for i in items if i[0] == "section"]
-assert [i[4] for i in secs] == ["Welcome", "Building", "Presenting"] and "sections" in app.cdt["rows"]
-assert app.cdt["rows"]["sections"][0] == ctl.RULER_H  # right under the ruler
-app._cdt_draw()
-assert app.cdt.get("overview_shown")  # sections: the whole session above the timeline
+assert [i[4] for i in secs] == ["Welcome", "Building", "Presenting"] and "sections" in app.timeline.state["rows"]
+assert app.timeline.state["rows"]["sections"][0] == ctl.RULER_H  # right under the ruler
+app.timeline.draw()
+assert app.timeline.state.get("overview_shown")  # sections: the whole session above the timeline
 app._player_seek = getattr(app, "_player_seek", None)
 app.play_pos = 50.0
 app._current_pos = lambda: 50.0
-assert app._cdt_zoom("section") is not None and app.cdt["zoom"] == "section"
-a, b = app._cdt_view()
+assert app.timeline.zoom("section") is not None and app.timeline.state["zoom"] == "section"
+a, b = app.timeline.view()
 assert a < 30 + 3 and b > 120 - 3 and b - a < 100, (a, b)  # Building, with a little room
-app._cdt_step_section(+1)
-a, b = app._cdt_view()
-assert a < 121 and b >= 180 and app.cdt["section"] == "Presenting", (a, b)
-app._cdt_step_section(+1)
-assert app.cdt["section"] == "Presenting"  # the last stays the last
-app._cdt_step_section(-1); app._cdt_step_section(-1)
-assert app.cdt["section"] == "Welcome"
-app._cdt_zoom("whole")
-app._cdt_items()
-y_band = app.cdt["rows"]["sections"][0] + 4
-assert app._cdt_press(E(x=int(x_of(150)), y=y_band)) == "section" and app.cdt["section"] == "Presenting"
-app._cdt_draw()
-w_ov = int(app.cdt_overview.winfo_width())
-app._cdt_overview_press(E(x=ctl.LABEL_W + (w_ov - ctl.LABEL_W) // 2, y=5))
-a, b = app._cdt_view()
+app.timeline.step_section(+1)
+a, b = app.timeline.view()
+assert a < 121 and b >= 180 and app.timeline.state["section"] == "Presenting", (a, b)
+app.timeline.step_section(+1)
+assert app.timeline.state["section"] == "Presenting"  # the last stays the last
+app.timeline.step_section(-1); app.timeline.step_section(-1)
+assert app.timeline.state["section"] == "Welcome"
+app.timeline.zoom("whole")
+app.timeline.items()
+y_band = app.timeline.state["rows"]["sections"][0] + 4
+assert app.timeline.press(E(x=int(x_of(150)), y=y_band)) == "section" and app.timeline.state["section"] == "Presenting"
+app.timeline.draw()
+w_ov = int(app.timeline.overview.winfo_width())
+app.timeline.overview_press(E(x=ctl.LABEL_W + (w_ov - ctl.LABEL_W) // 2, y=5))
+a, b = app.timeline.view()
 assert a < 91 < b, (a, b)  # the part shown moved to the middle of the session
 ok("a band of named sections under the ruler; Section zooms to the one at the playhead, ◀ ▶ step; the overview moves the view")
 
@@ -325,16 +325,16 @@ from condense.gui import coding_timeline as coding_timeline_mod
 print("[15] zoomed out, the speakers' bar is one shape per run of pixels — not one per segment")
 dd = app.active_doc
 saved_segs = dd.result["segments"]
-app._cdt_zoom("whole")
-a0, b0 = app._cdt_view()
-x0p, x1p = app._cdt_plot()
+app.timeline.zoom("whole")
+a0, b0 = app.timeline.view()
+x0p, x1p = app.timeline.plot()
 n = 4000
 step = (b0 - a0) / n
 roster4 = (app._roster() + ["A", "B", "C", "D"])[:4]
 dd.result["segments"] = [{"start": a0 + k * step, "end": a0 + k * step + step * (0.9 if k % 4 == 0 else 0.3),
                         "speaker": roster4[k % 4], "text": "x", "words": []} for k in range(n)]
 try:
-    sp = [it for it in app._cdt_items() if it[0] == "speaker"]
+    sp = [it for it in app.timeline.items() if it[0] == "speaker"]
     assert 0 < len(sp) <= (x1p - x0p) + 1, (len(sp), x1p - x0p)
     first_col = {spk: SPEAKER_COLORS[i % len(SPEAKER_COLORS)] for i, spk in enumerate(app._roster())}.get(roster4[0])
     if first_col:  # the one who speaks most in every pixel fills the bar
@@ -348,23 +348,23 @@ finally:
     dd.result["segments"] = saved_segs
 ok(f"4,000 alternating segments over {x1p - x0p} px: {len(sp)} shape(s), the main speaker of each pixel")
 print("[16] the trackpad (Tk 9 on the Mac): two fingers up/down zoom at the pointer, sideways moves")
-assert app._touchpad_deltas((-40) & 0xFFFF) == (0, -40) and app._touchpad_deltas(30 << 16) == (30, 0)
-assert app._touchpad_deltas(((-12) & 0xFFFF) << 16 | 5) == (-12, 5)
-app._cdt_zoom("whole")
-a0, b0 = app._cdt_view()
-x0p, x1p = app._cdt_plot()
+assert app.timeline.touchpad_deltas((-40) & 0xFFFF) == (0, -40) and app.timeline.touchpad_deltas(30 << 16) == (30, 0)
+assert app.timeline.touchpad_deltas(((-12) & 0xFFFF) << 16 | 5) == (-12, 5)
+app.timeline.zoom("whole")
+a0, b0 = app.timeline.view()
+x0p, x1p = app.timeline.plot()
 ev = type("E", (), {"x": (x0p + x1p) // 2, "y": 30, "delta": 40})()  # fingers up 40 px: zoom in
-assert app._cdt_touchpad(ev) == "break"
-a1, b1 = app._cdt_view()
+assert app.timeline.touchpad(ev) == "break"
+a1, b1 = app.timeline.view()
 assert b1 - a1 < b0 - a0, ((a0, b0), (a1, b1))
 ev.delta = (-25 & 0xFFFF) << 16                                 # sideways
-app._cdt_touchpad(ev)
-a2, b2 = app._cdt_view()
+app.timeline.touchpad(ev)
+a2, b2 = app.timeline.view()
 assert abs((b2 - a2) - (b1 - a1)) < 1e-6 and a2 != a1
 ev.delta = 3
 IS_MAC_BEFORE = coding_timeline_mod.IS_MAC
 coding_timeline_mod.IS_MAC = True
-assert app._cdt_mousewheel(ev) == "break" and app._cdt_view()[1] - app._cdt_view()[0] < b2 - a2  # the Mac's wheel: small steps
+assert app.timeline.mousewheel(ev) == "break" and app.timeline.view()[1] - app.timeline.view()[0] < b2 - a2  # the Mac's wheel: small steps
 coding_timeline_mod.IS_MAC = IS_MAC_BEFORE
 ok("zoom with two fingers, move sideways, and the Mac's small wheel steps")
 print("\nALL TESTS PASSED")

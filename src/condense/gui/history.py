@@ -99,7 +99,7 @@ class HistoryMixin:
             self._push_undo(doc.path, message, previous)
         self.lbl_status.config(text=message)
         self.editor.update_task_progress(doc)
-        self._timeline_redraw()
+        self.timeline.redraw_soon()
         self._sync_linked_clips(doc)  # interview clips linked to this session follow it
         return created
 

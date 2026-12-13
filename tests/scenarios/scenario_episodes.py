@@ -125,7 +125,7 @@ ep_id = ed["apply"]()
 assert TD.load(doc.path).get_episode(ep_id)["label"] == "Intro & Icebreaker"
 text = app.editor.preview_text.get("1.0", "end")
 assert "▶ Phase Intro & Icebreaker   ≈ 0:00:11 – 0:00:24" in text and "■ end of Phase Intro & Icebreaker" in text, text[:600]
-items = app._cdt_items()
+items = app.timeline.items()
 eps = [i for i in items if i[0] == "episode"]
 assert eps and eps[0][4] is True  # approximate: drawn fainter
 app.editor.var_show_filter.set("In Phase"); app.editor.rerender()

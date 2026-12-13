@@ -324,6 +324,7 @@ COMPONENTS = [  # (module file, class, the app's attribute for it)
     ("project_panel.py", "ProjectPanel", "project_panel"),
     ("editor.py", "TranscriptEditor", "editor"),
     ("coding_tab.py", "CodeMode", "code_mode"),
+    ("coding_timeline.py", "Timeline", "timeline"),
 ]
 PARTS_OF = {"editor.py": ["segments.py", "navigation.py", "review_marks.py"]}  # a component's other modules
 

@@ -614,7 +614,7 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         if new_doc:
             self._render_opened(doc)
         self.app._update_time_label()
-        self.app._timeline_redraw()
+        self.app.timeline.redraw_soon()
         if new_doc:
             self.app._video_stop()
             self.app._toggle_video_panel()

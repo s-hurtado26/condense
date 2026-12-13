@@ -536,4 +536,4 @@ class VideoSourcesMixin:
 
     def _cdt_draw_soon(self):
         with logged("Redrawing the timeline"):
-            self._timeline_redraw()
+            self.timeline.redraw_soon()

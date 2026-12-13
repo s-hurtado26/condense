@@ -95,11 +95,11 @@ app._video_still(10.0)
 assert "has no picture for this moment" in app.video_label.cget("text"), app.video_label.cget("text")
 assert app._video_map(30.0)[0] is not None and abs(app._video_map(30.0)[0] - 10.0) < 0.15
 ok("before the iPad started: 'no picture for this moment'; at 0:30 it shows its 10th second")
-items = app._cdt_items()
-lanes = app.cdt["video_lanes"]
+items = app.timeline.items()
+lanes = app.timeline.state["video_lanes"]
 assert [l[1] for l in lanes] == ["GH010042", "iPad screen"] and lanes[1][3], lanes
 vbars = [it for it in items if it[0] == "video"]
-assert {it[1] for it in vbars} == {0, 1} and "videos" in app.cdt["rows"], vbars
+assert {it[1] for it in vbars} == {0, 1} and "videos" in app.timeline.state["rows"], vbars
 ok("the timeline: a lane per video, the shown one marked")
 
 print("[4b] the sound: the transcript's audio, or the iPad's where it recorded (and back at its edges)")
@@ -131,10 +131,10 @@ print("[5] switching: a small video, or a video's lane on the timeline, shows it
 app._select_video(None)
 assert app._selected_video() is None and app._preview_media() in (room, room.resolve())
 assert app._video_map(10.0)[0] == 10.0
-r = app.cdt["rows"]["videos"]
+r = app.timeline.state["rows"]["videos"]
 ev = type("E", (), {"x": 2, "y": r[0] + 1 * 11 + 3})()
-app._cdt_items()
-assert app._cdt_press(ev) == "video" and app._selected_video() is not None
+app.timeline.items()
+assert app.timeline.press(ev) == "video" and app._selected_video() is not None
 ok("a click on a video's lane shows that video big")
 app._select_video(None)
 app._stage_update(force=True)
@@ -200,23 +200,23 @@ ok("renamed, removed (the file stays), and undo brings it back")
 
 print("[9] the timeline's rows fold away: click a row's name")
 app.settings["timeline_folded"] = []
-app._cdt_items()
-full = app.cdt["rows"]["bottom"][1]
-head = app.cdt["rows"]["videos_head"]
-assert app._cdt_press(type("E", (), {"x": 4, "y": head[0] + 3})()) == "fold"
-items = app._cdt_items()
-rows = app.cdt["rows"]
+app.timeline.items()
+full = app.timeline.state["rows"]["bottom"][1]
+head = app.timeline.state["rows"]["videos_head"]
+assert app.timeline.press(type("E", (), {"x": 4, "y": head[0] + 3})()) == "fold"
+items = app.timeline.items()
+rows = app.timeline.state["rows"]
 assert "videos" not in rows and rows["bottom"][1] < full and [it for it in items if it[0] == "videohead"], rows
 assert not [it for it in items if it[0] == "video"]
 fr = rows["frames"]
-assert app._cdt_press(type("E", (), {"x": 4, "y": fr[0] + 2})()) == "fold"
-items = app._cdt_items()
-assert not [it for it in items if it[0] == "frame"] and app.cdt["rows"]["frames"][1] - app.cdt["rows"]["frames"][0] < 15
+assert app.timeline.press(type("E", (), {"x": 4, "y": fr[0] + 2})()) == "fold"
+items = app.timeline.items()
+assert not [it for it in items if it[0] == "frame"] and app.timeline.state["rows"]["frames"][1] - app.timeline.state["rows"]["frames"][0] < 15
 assert set(app.settings["timeline_folded"]) == {"videos", "frames"}
-small = app.cdt["rows"]["bottom"][1]
-app._cdt_toggle_fold("videos"); app._cdt_toggle_fold("frames")
-app._cdt_items()
-assert app.cdt["rows"]["bottom"][1] == full and "videos" in app.cdt["rows"]
+small = app.timeline.state["rows"]["bottom"][1]
+app.timeline.toggle_fold("videos"); app.timeline.toggle_fold("frames")
+app.timeline.items()
+assert app.timeline.state["rows"]["bottom"][1] == full and "videos" in app.timeline.state["rows"]
 ok(f"videos and video frames folded: {full} → {small} px; open again by the same click (kept in the settings)")
 print("[10] Videos & clips: one window for the transcript's own video, the session's others and its clips")
 app.editor.render_doc(TD.load(d.path))

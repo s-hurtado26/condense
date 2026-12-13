@@ -41,7 +41,7 @@ class PlayerMixin:
             self.lbl_status.config(text=f"“{text}” is not a time — type e.g. 2:15:30.")
             return
         pos = min(pos, self._duration())
-        self._timeline_jump(pos)
+        self.timeline.seek(pos)
         self.lbl_status.config(text=f"Went to {short_ts(pos)[:-2]}.")
 
     # ----- player -----
@@ -311,12 +311,12 @@ class PlayerMixin:
         self.code_mode.follow(pos)
 
     def _update_time_label(self):
-        if self.__dict__.get("_scrub_target") is not None:
+        if self.timeline.__dict__.get("scrub_target") is not None:
             return
         # (the speed is in its own box beside the slider: not repeated here)
         self.lbl_time.configure(text=f"{short_ts(self._current_pos())[:-2]} / {short_ts(self._duration())[:-2]}")
-        self._timeline_playhead()
-        self._cdt_tick(self._current_pos())
+        self.timeline.playhead_moved()
+        self.timeline.tick(self._current_pos())
 
     PLAYER_LATENCY_S = 0.25  # ffplay start-up delay; keeps the follow-along highlight in sync
 

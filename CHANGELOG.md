@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.61.0 — 2026-12-13
+
+The timeline, a part of its own. (Components, step five.) Everything looks and works the same.
+
+- **The timeline is a component** (`Timeline` in `gui/coding_timeline.py`, held by the app as `app.timeline`): the
+  ruler, frames, who speaks, the episodes and the code lanes, with its zoom, scrubbing, marks and pictures. Its names
+  lost the `cdt` prefix (`app.timeline.redraw`, `.state`, `.canvas`); the 57 used elsewhere are its interface.
+- The player shares only the playhead's position with it, which stays the player's.
+
 ## 0.60.0 — 2026-12-13
 
 Code mode, a part of its own. (Components, step four.) Everything looks and works the same.
