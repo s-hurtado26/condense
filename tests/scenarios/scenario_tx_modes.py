@@ -108,4 +108,24 @@ assert not app.tl_shown and not app._cd_visible()
 app._set_tx_mode("code")                                     # ⌘4: the Transcript tab, Code mode
 assert app.notebook.select() == str(app.tab_preview) and app._cd_visible()
 ok("Find goes to Edit mode; ⌘3 / ⌘4 open the Transcript tab in a mode; one timeline for both modes")
+
+print("[6] back to Code mode: drawn again only if the transcript changed in Edit mode")
+renders = []
+real_render = app._cd_render
+app._cd_render = lambda d: (renders.append(1), real_render(d))[-1]
+app._set_tx_mode("edit"); app._set_tx_mode("code")
+assert renders == [], "redrawn though nothing changed"
+app._set_tx_mode("edit")
+app._select_span(0)
+spk_before = app.active_doc.segments[0].get("speaker")
+app._assign_speaker_number(2)                                # a change in Edit mode (saved, Edit mode redrawn)
+spk_after = app.active_doc.segments[0].get("speaker")
+assert spk_after and spk_after != spk_before, (spk_before, spk_after)
+app._set_tx_mode("code")
+assert renders == [1], "not redrawn after a change in Edit mode"
+assert spk_after in app.cd_text.get("1.0", "end"), "Code mode doesn't show the new speaker"
+app._set_tx_mode("edit"); app._set_tx_mode("code")
+assert renders == [1]
+del app._cd_render
+ok("Edit → Code without a change keeps Code mode as it was; after a speaker change it is drawn again and shows it")
 print("\nALL TESTS PASSED")

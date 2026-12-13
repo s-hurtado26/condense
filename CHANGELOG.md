@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.46.0 — 2026-12-12
+
+Faster on the Mac. Measured with a 5-hour session on the Mac in CI (Homebrew Tk 9, what install-mac.sh sets up):
+
+| | before | now |
+|---|---:|---:|
+| Code → Edit | 2.2 s | 0.36 s |
+| Edit → Code | 2.6 s | 0.30 s |
+| The first switch to Code mode | 2.8 s | 0.50 s |
+| Opening the session | 3.5 s | 1.4 s |
+| Start-up, to the first drawn window | 3.7 s | 1.8–2.3 s |
+| Scrolling the coded text, a wheel step | 13–15 ms | 4 ms |
+| Coding selected words | 1.1 s | 0.36 s |
+
+- **Rounded buttons, scrollbars and the slider were slow to draw on the Mac.** Each is a small image that Tk
+  stretches by drawing its middle again and again. With a middle of 2 px, one button took dozens of draws, and on
+  the Mac each draw is slow: 80 buttons took 0.3 s to redraw. The images are now large enough to be drawn in one go.
+  They look the same: same size, same corners.
+- **Switching between Edit and Code mode no longer rebuilds the window.** The two modes now lie one above the other,
+  and a switch brings the other to the front. Before, one mode was taken out and the other put in: both texts laid
+  out every line again, and the video column moved.
+- **Code mode is drawn again only if the transcript changed in Edit mode.** The timeline isn't redrawn on a switch
+  (it shows the same in both modes). The coding lines in the margin are drawn once per scroll instead of several
+  times.
+- With python.org's Python on the Mac (Tk 8.6), scrolling the transcript is about 4× faster (40 wheel steps: 0.76 s,
+  was 3.5 s). Code → Edit takes 53 ms (was 0.6 s), and opening the session 0.4 s (was 2.3 s).
+- Linux and Windows are faster too: on Linux, Code → Edit takes 50 ms (was 0.2 s), and resizing the window 11 ms
+  (was 84 ms).
+- *For development:* `tests/realtk/mac_redraw.py` turns each part of a redraw off on its own, on every CI platform.
+
 ## 0.45.0 — 2026-12-11
 
 The cleanup, step four: nothing you typed is lost without a word.

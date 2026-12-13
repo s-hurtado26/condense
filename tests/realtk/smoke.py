@@ -971,7 +971,8 @@ def main():
     assert app.tx_mode == "code" and app._cd_visible(), "⌘E did not switch to Code mode"
     assert app._cd["words"] and app._cd["resolved"], "Code mode shows nothing"
     assert app.cd_left.winfo_ismapped() and app.cd_text.winfo_ismapped(), "no codebook / coding text in Code mode"
-    assert not app.tx_edit_panel.winfo_ismapped() and not app.preview_text.winfo_ismapped(), "Edit mode still shown"
+    on_top = lambda: app.tx_modes.winfo_children()[-1]  # (the modes lie one above the other: the last is shown)
+    assert on_top() is app.cd_split, ("Edit mode still shown", on_top())
     assert app.cd_bar.winfo_ismapped() and not app.tx_bar.winfo_ismapped()
     w9 = app._cd["words"][app._cd["word"]]
     assert w9[3] == 9, w9                                              # the same place as in Edit mode
@@ -1261,7 +1262,7 @@ def main():
     assert app.tx_mode == "edit" and app.tx_edit_panel.winfo_ismapped() and app.preview_text.winfo_ismapped(), (
         mode_before, app.tx_mode, app.tx_edit_panel.winfo_ismapped(), app.preview_text.winfo_ismapped(), str(app.focus_get()),
         app.lbl_status.cget("text"), errors[-1:] if errors else None)
-    assert not app.cd_left.winfo_ismapped() and app.edit_seg_idx == 12, app.edit_seg_idx
+    assert on_top() is app.tx_text_frame and app.edit_seg_idx == 12, (on_top(), app.edit_seg_idx)
     ok("Code mode (⌘E): demo codebook, a real selection coded, stripes, speakers by key, moment and code dialogs; "
        "timeline: coded by I/O, zoomed to 2 min with video frames; side panel collapsed and back; ⌘E back to Edit")
 

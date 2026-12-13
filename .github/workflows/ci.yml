@@ -107,6 +107,17 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/baseline.py
           else python tests/realtk/baseline.py; fi
 
+      - name: Why large redraws are slow on the Mac — each part turned off on its own (informational)
+        continue-on-error: true
+        shell: bash
+        env:
+          PYTHONPATH: src${{ runner.os == 'Windows' && ';' || ':' }}tests/realtk
+          PYTHONUTF8: "1"
+        run: |
+          export CONDENSE_WORK="${{ runner.temp }}/mac_redraw" HOME="${{ runner.temp }}/mac_redraw_home"; mkdir -p "$HOME"
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/mac_redraw.py
+          else python tests/realtk/mac_redraw.py; fi
+
       - name: Screenshots of the video window (Linux, informational; kept as an artifact)
         if: runner.os == 'Linux'
         continue-on-error: true
@@ -171,6 +182,13 @@ jobs:
           PYTHONPATH: tests/realtk
           CONDENSE_WORK: ${{ runner.temp }}/perf_long
         run: venv/bin/python tests/realtk/perf_long.py
+      - name: Why large redraws are slow with this Tk — each part turned off on its own
+        continue-on-error: true
+        env:
+          PYTHONPATH: tests/realtk
+        run: |
+          export CONDENSE_WORK="${{ runner.temp }}/mac_redraw" HOME="${{ runner.temp }}/mac_redraw_home"; mkdir -p "$HOME"
+          venv/bin/python tests/realtk/mac_redraw.py
       - name: The refactor's baseline with this Tk (what install-mac.sh sets up)
         continue-on-error: true
         env:

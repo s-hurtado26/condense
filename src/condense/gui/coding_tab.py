@@ -36,7 +36,11 @@ class CodingMixin:
         self._cd = {"doc": None, "words": [], "line_words": {}, "resolved": [], "sel": None, "tl_drag": None,
                     "recent": [], "rendered_for": None}
         # ---- codebook (or: open a project first) ----
-        self.cd_left = tk.Frame(self.tx_paned, bg=T["bg_panel"], padx=4)
+        # Code mode's half of the tab: the codebook and the coding view side by side, in the same place as Edit mode
+        # (tx_modes), under it until you switch (see _set_tx_mode)
+        self.cd_split = tk.PanedWindow(self.tx_modes, orient=tk.HORIZONTAL, sashwidth=6, sashrelief=tk.FLAT, bd=0,
+                                       bg=T["bg_panel"], showhandle=False)
+        self.cd_left = tk.Frame(self.cd_split, bg=T["bg_panel"], padx=4)
         self.cd_none = tk.Frame(self.cd_left, bg=T["bg_panel"])
         self.cd_none_lbl = self._wrapping_label(self.cd_none, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
         self.cd_none_lbl.pack(fill=tk.X, pady=(0, 8))
@@ -113,7 +117,7 @@ class CodingMixin:
         top.add(show)
         self._cd_recent_items: List = []  # the recent codes: chips at the end of the same row (what doesn't fit: in ⋯)
         # ---- the transcript with stripes, the codings under it (in the tab's text column) ----
-        body = tk.PanedWindow(self.tx_paned, orient=tk.VERTICAL, sashwidth=6, bd=0, bg=T["bg_panel"], showhandle=False)
+        body = tk.PanedWindow(self.cd_split, orient=tk.VERTICAL, sashwidth=6, bd=0, bg=T["bg_panel"], showhandle=False)
         self.cd_body = body
         right = tk.Frame(body, bg=T["bg_panel"])
         body.add(right, minsize=160, stretch="always")
@@ -127,7 +131,7 @@ class CodingMixin:
                                wrap=tk.WORD, highlightthickness=0, cursor="xterm", spacing1=2, spacing3=2, exportselection=False,
                                selectbackground="#3b4a63", inactiveselectbackground="#3b4a63")
         csb = ttk.Scrollbar(txt_frame, orient=tk.VERTICAL, command=self.cd_text.yview)
-        self.cd_text.configure(yscrollcommand=lambda a, b: (csb.set(a, b), self._cd_draw_stripes()))
+        self.cd_text.configure(yscrollcommand=lambda a, b: (csb.set(a, b), self._cd_draw_stripes_soon()))
         csb.pack(side=tk.RIGHT, fill=tk.Y)
         self.cd_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         t = self.cd_text
@@ -159,7 +163,7 @@ class CodingMixin:
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
             t.bind(seq, self._cd_text_menu)
         self.cd_stripes.bind("<Button-1>", self._cd_stripe_click)
-        self.cd_text.bind("<Configure>", lambda e: self._cd_draw_stripes())
+        self.cd_text.bind("<Configure>", lambda e: self._cd_draw_stripes_soon())
 
         # ---- codings of this transcript ----
         lst = tk.Frame(body, bg=T["bg_panel"])
@@ -194,6 +198,10 @@ class CodingMixin:
             self.bind_all(seq, lambda e: (self._set_tx_mode(), "break")[-1])
         self._bind_comment_keys()
         self._mode_buttons()
+        self.cd_split.add(self.cd_left, minsize=200, width=int(self.settings.get("codebook_width", 260)), stretch="never")
+        self.cd_split.add(self.cd_body, minsize=320, stretch="always")
+        self.cd_split.place(x=0, y=0, relwidth=1, relheight=1)
+        self.tx_text_frame.tkraise()  # Edit mode on top
         mode = self.settings.get("tx_mode")
         if mode == "code":
             self.after_idle(lambda: self._set_tx_mode("code", select_tab=False))
@@ -289,41 +297,29 @@ class CodingMixin:
             return mode
         here = self._tx_word_now()
         pos = self._current_pos() if self.active_doc is not None else None
-        video = self.video_frame if self.__dict__.get("_video_panel_shown") else None
-        try:  # the widths now: the video column keeps its width, the text gets the rest
-            total = int(self.tx_paned.winfo_width())
-            video_w = int(video.winfo_width()) if video is not None else 0
-        except Exception:
-            total, video_w = 0, 0
+        # both modes stay where they are, one above the other: nothing is taken out or laid out again, the video
+        # column keeps its width
         if mode == "code":
             self._autosave_edit(rerender=False)  # a correction still being typed is kept
             if self.__dict__.get("_find_visible"):
                 self._hide_find()
             self.tx_bar.pack_forget()
             self.cd_bar.pack(fill=tk.X, pady=5)
-            self.tx_paned.forget(self.tx_text_frame)
-            kw = {"before": video} if video is not None else {}
-            book_w = int(self.settings.get("codebook_width", 260))
-            self.tx_paned.add(self.cd_left, minsize=200, width=book_w, stretch="never", **kw)
-            self.tx_paned.add(self.cd_body, minsize=320, stretch="always", **kw)
-            self._tx_place_sashes(total, video_w, [book_w] if video is not None else [])
+            self.cd_split.tkraise()
         else:
             try:
-                self.settings["codebook_width"] = max(200, int(self.cd_left.winfo_width()))
-            except Exception:
+                if self.cd_left.winfo_width() > 1:
+                    self.settings["codebook_width"] = max(200, int(self.cd_left.winfo_width()))
+            except tk.TclError:
                 pass
             self.cd_bar.pack_forget()
             self.tx_bar.pack(fill=tk.X, pady=5)
-            self.tx_paned.forget(self.cd_left)
-            self.tx_paned.forget(self.cd_body)
-            kw = {"before": video} if video is not None else {}
-            self.tx_paned.add(self.tx_text_frame, minsize=300, stretch="always", **kw)
-            self._tx_place_sashes(total, video_w, [])
+            self.tx_text_frame.tkraise()
         self.tx_mode = mode
         self.settings["tx_mode"] = mode
         self._mode_buttons()
         if mode == "code":
-            self._cd_refresh()
+            self._cd_refresh(if_changed=True)  # (drawn again only if the transcript changed in Edit mode)
             if here is not None:
                 self._cd_show_word(*here)
             elif pos is not None:
@@ -344,33 +340,12 @@ class CodingMixin:
                 self.preview_text.focus_set()
             except Exception:
                 pass
-        self.after(150, lambda: self._video_resized(self._video_screen()))  # the column changed: fit the picture again
-        self._cdt_draw()
+        # (the timeline shows the same in both modes, and the video column keeps its width: neither is drawn again —
+        # if the timeline's height changes below, its own resize draws it)
         fit = (self.__dict__.get("cdt") or {}).get("fit_h")
         if fit:  # Edit mode needs more height for the tab (the segment editor): the timeline gives it back
             self.after_idle(lambda: self._cdt_fit_height(fit))
         return mode
-
-    def _tx_place_sashes(self, total: int, video_w: int, lefts: List[int]):
-        """After a mode switch: the panes on the left at their widths, the video column as wide as before, the text
-        in between (a pane added next to the video otherwise starts with no width and stays hidden)."""
-        if total <= 0 or video_w <= 0:
-            return None
-        sash = 6
-        x = 0
-        try:
-            self.update_idletasks()
-            places = []
-            for w in lefts:
-                x += w
-                places.append(x)
-                x += sash
-            places.append(max(x + 320, total - video_w - sash))
-            for k, at in enumerate(places):
-                self.tx_paned.sash_place(k, at, 0)
-        except Exception:
-            return None
-        return places
 
     def _cd_top_word(self) -> Optional[Tuple[float, int]]:
         """(time, y on screen) of the first word in view of Code mode's text."""
@@ -471,8 +446,10 @@ class CodingMixin:
         if self._cd_visible():
             self._cd_refresh()
 
-    def _cd_refresh(self, force: bool = False):
-        """(Re)draw everything for the open transcript. Called when the tab is shown and after changes."""
+    def _cd_refresh(self, force: bool = False, if_changed: bool = False):
+        """(Re)draw everything for the open transcript. Called when the tab is shown and after changes. if_changed:
+        only if it changed since Code mode drew it (switching back from Edit mode: on the Mac the full redraw took
+        half a second or more, mostly for nothing)."""
         if not self._cd_show_state():
             return
         self._cd_fill_codebook(recount=self.__dict__.get("_cd_counts") is None)
@@ -482,7 +459,16 @@ class CodingMixin:
             self.cd_text.delete("1.0", tk.END)
             self._cd["shown_lines"] = None
             return
+        if if_changed and not force and self._cd_up_to_date(doc):
+            return
         self._cd_render(doc)
+
+    def _cd_up_to_date(self, doc) -> bool:
+        """Code mode shows doc as it is now: the same document, saved at the same moment, and Edit mode drew nothing
+        new meanwhile."""
+        return (self._cd.get("doc") is doc and self._cd.get("rendered_for") == str(doc.path)
+                and self._cd.get("rendered_updated") == doc.data.get("updated")
+                and not self.__dict__.get("_cd_stale"))
 
     # ================================================================== codebook panel
     def _cd_selected_code(self) -> Optional[str]:
@@ -889,7 +875,9 @@ class CodingMixin:
         self._cd["shown_lines"] = textrender.show_lines(t, self._cd.get("shown_lines"), out.lines)
         for tag in ("sel", "KSEL", "PLAYING", "CODED"):  # as after a full redraw; painted again below where needed
             t.tag_remove(tag, "1.0", tk.END)
-        self._cd.update(words=words, line_words=line_words, resolved=res, rendered_for=str(doc.path), starts=None)
+        self._cd.update(words=words, line_words=line_words, resolved=res, rendered_for=str(doc.path), starts=None,
+                        rendered_updated=doc.data.get("updated"))
+        self._cd_stale = False
         self._cd["wid_index"] = {w[5]: n for n, w in enumerate(words) if w[5]}
         self._cd["pos_index"] = {(w[3], w[4]): n for n, w in enumerate(words)}
         self._cd["ep_heads"] = ep_heads
@@ -1010,6 +998,16 @@ class CodingMixin:
             t.tag_add(f"EPB{self._episode_tag(ep['type'])[3:]}", f"{head}.0", f"{end}.end+1c")
             spans.append((head, end, self._episode_color(ep["type"])))
         return spans
+
+    def _cd_draw_stripes_soon(self):
+        """Once, when Tk is next idle: a scroll or a switch sends the text's scroll position and size many times over
+        (55 margins were drawn for two switches)."""
+        if self.__dict__.get("_cd_stripes_job") is None:
+            self._cd_stripes_job = self.after_idle(self._cd_stripes_now)
+
+    def _cd_stripes_now(self):
+        self._cd_stripes_job = None
+        self._cd_draw_stripes()
 
     def _cd_draw_stripes(self):
         """The margin, for what is on screen: a line for each coding (in its code's colour, side by side where they
