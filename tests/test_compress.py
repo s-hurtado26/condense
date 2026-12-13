@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -24,10 +25,11 @@ def ff(*args):
 
 @pytest.fixture(scope="module")
 def camera(tmp_path_factory):
-    """A 'camera file': 720p (quick to encode in tests), slightly grainy, at a camera-like 6 Mbit/s H.264, with sound."""
+    """A 'camera file': 720p (quick to encode in tests), slightly grainy, at a camera-like 6 Mbit/s H.264, with sound.
+    10 s: just long enough that the size sample comes from the middle, as in a real recording (≤ 9 s it starts at 0)."""
     d = tmp_path_factory.mktemp("cam")
     src = d / "camera.mp4"
-    ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=14", "-f", "lavfi", "-i", "sine=f=440:d=14",
+    ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=10", "-f", "lavfi", "-i", "sine=f=440:d=10",
        "-vf", "noise=alls=3:allf=t,gblur=sigma=0.6", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "6M", "-maxrate", "7M",
        "-bufsize", "10M", "-c:a", "aac", "-b:a", "192k", "-shortest", str(src))
     return src
@@ -75,6 +77,18 @@ def test_vmaf_search_takes_the_smallest_setting_that_passes(monkeypatch, tmp_pat
     """With VMAF: the largest value (smallest file) whose every sample reaches the target, never past the safe cap."""
     if not (HAS_FFMPEG and c.encoder_works("libsvtav1")):
         pytest.skip("ffmpeg without SVT-AV1")
+    # the search is what is tested here, not the encoder (test_av1_from_a_camera_file encodes for real): each sample is
+    # a file whose size falls as the value rises, written at once — the real encodes took ~50 s
+    real_run, real_probe = c.ff.run, c.probe
+
+    def fake_run(cmd, **kw):
+        out = Path(cmd[-1])
+        if not out.name.startswith("sample_"):
+            return real_run(cmd, **kw)
+        out.write_bytes(b"\0" * (400_000 // int(out.stem.split("_")[1])))
+        return SimpleNamespace(ok=True, err="", out="")
+    monkeypatch.setattr(c.ff, "run", fake_run)
+    monkeypatch.setattr(c, "probe", lambda p: {"width": 1280, "height": 720} if Path(p).name.startswith("sample_") else real_probe(p))
     monkeypatch.setattr(c, "compare", lambda src, sample, start, length, use_vmaf: 130.0 - float(sample.stem.split("_")[1]))
     res = c.search_quality(camera, "libsvtav1", tmp_path / "w", use_vmaf=True)
     assert res["metric"] == "VMAF" and res["q"] == 36 and res["score"] == 94.0   # 130 − 36 = 94: the last that passes
@@ -120,7 +134,7 @@ def test_pipeline_goal_encode(tmp_path, camera):
     out = w.run_handbrake_encode_for_jobs(camera, tmp_path / "camera_compressed.mkv", "Compress", 0.0, 50.0, [])
     info = c.probe(out)
     assert out == tmp_path / "camera_compressed.mkv" and info["codec"] == "av1" and info["height"] == 720
-    assert info["size"] < 0.6 * camera.stat().st_size and abs(info["duration"] - 14) < 0.5
+    assert info["size"] < 0.6 * camera.stat().st_size and abs(info["duration"] - 10) < 0.5
     rec = w.compression_record()
     assert rec["encoder"] in ("libsvtav1", "av1_vaapi", "av1_nvenc", "av1_amf", "av1_qsv") and rec["goal"] == c.GOALS[0]
     # already small: the original is used, nothing written
@@ -150,7 +164,7 @@ def test_compatible_goal_and_maxqda_copy(tmp_path, camera):
     copy = tmp_path / "camera_MAXQDA.mp4"
     subprocess.run(c.maxqda_command(camera, copy, max_h=720), check=True, capture_output=True)
     info = c.probe(copy)
-    assert info["codec"] == "h264" and (info["width"], info["height"]) == (1280, 720) and abs(info["duration"] - 14) < 0.5
+    assert info["codec"] == "h264" and (info["width"], info["height"]) == (1280, 720) and abs(info["duration"] - 10) < 0.5
 
 
 @needs_svt
