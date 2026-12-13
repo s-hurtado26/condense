@@ -293,7 +293,7 @@ class RetrievalWindow(dict):
         r = r or self.current()
         if r is None or not self.open_it(r):
             return None
-        self.app._cdt_jump(r["start"])
+        self.app.timeline.jump(r["start"])
         with logged("Selecting the coding in Code mode"):
             self.app.code_mode.select_coding(r["id"])
         return r["id"]

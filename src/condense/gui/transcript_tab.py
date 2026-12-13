@@ -234,7 +234,7 @@ class TranscriptTabMixin:
                 pass
         # (the timeline shows the same in both modes, and the video column keeps its width: neither is drawn again —
         # if the timeline's height changes below, its own resize draws it)
-        fit = (self.__dict__.get("cdt") or {}).get("fit_h")
+        fit = (self.timeline.__dict__.get("state") or {}).get("fit_h")
         if fit:  # Edit mode needs more height for the tab (the segment editor): the timeline gives it back
-            self.after_idle(lambda: self._cdt_fit_height(fit))
+            self.after_idle(lambda: self.timeline.fit_height(fit))
         return mode

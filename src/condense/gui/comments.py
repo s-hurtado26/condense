@@ -52,12 +52,12 @@ class CommentsMixin:
                 a, b = words[span[0]], words[span[1]]
                 wa, wb = doc.segments[a[3]]["words"][a[4]], doc.segments[b[3]]["words"][b[4]]
                 return {"start": float(wa["start"]), "end": float(wb["end"]), "swid": wa.get("wid"), "ewid": wb.get("wid")}
-            mark = self._cdt_mark()
+            mark = self.timeline.mark()
             if mark:
                 return {"start": mark[0], "end": mark[1]}
             segs = self.code_mode.speaker_segments()
             return self._comment_span_of_segments(doc, segs[0], segs[-1]) if segs else None
-        mark = self._cdt_mark()
+        mark = self.timeline.mark()
         if mark:
             return {"start": mark[0], "end": mark[1]}
         segs = self.editor.selected_segments()
@@ -174,7 +174,7 @@ class CommentsMixin:
             self.code_mode.render(doc) if by_time else self.code_mode.refresh_codings(doc)
             if kid:
                 self.code_mode.select_coding(kid)
-        self._cdt_draw()
+        self.timeline.draw()
         n = sum(1 for x in cod.codings(doc) if x.get("code") == cod.COMMENT)
         self.lbl_status.config(text=f"{n} comment(s) in this transcript · Export ▾ ▸ Comment report gives them as a Word document with video frames.")
 

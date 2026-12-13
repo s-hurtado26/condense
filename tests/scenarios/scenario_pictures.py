@@ -73,13 +73,13 @@ app.editor.render_doc(TD.load(d.path))
 app.play_pos = 12.0
 p1 = app._picture_now()
 assert p1 and pl.get(app.active_doc, p1)["start"] == 12.0 and pl.get(app.active_doc, p1)["video"] is None
-app.cdt["in"], app.cdt["out"] = 20.0, 31.5
+app.timeline.state["in"], app.timeline.state["out"] = 20.0, 31.5
 p2 = app._picture_now()
 q2 = pl.get(TD.load(d.path), p2)
 assert (q2["start"], q2["end"]) == (20.0, 31.5), q2
-app.cdt["in"] = app.cdt["out"] = None
-items = app._cdt_items()
-rows = app.cdt["rows"]
+app.timeline.state["in"] = app.timeline.state["out"] = None
+items = app.timeline.items()
+rows = app.timeline.state["rows"]
 pics = [it for it in items if it[0] == "picture"]
 assert "pictures" in rows and len(pics) == 2 and [it[4] for it in pics] == [False, True], pics
 ok(f"0:00:12 and 0:00:20–0:00:31 on the Pictures lane ({rows['pictures'][1] - rows['pictures'][0]} px high)")
@@ -100,10 +100,10 @@ assert by["L1000103"]["start"] is None and by["IMG_4410"]["start"] is None   # p
 assert [p["title"] for p in st["items"]] == ["IMG_4410", "L1000103"]
 ok("L1000101 at the playhead (0:30); L1000102 20 s later by the Leica's own times; L1000103 (past the end) and the phone's wait")
 stub_tk2.mb.askyesno = lambda *a, **k: False
-app.cdt["in"], app.cdt["out"] = 2.0, 6.0
+app.timeline.state["in"], app.timeline.state["out"] = 2.0, 6.0
 st["choose"](0)
 st["place"](True)
-app.cdt["in"] = app.cdt["out"] = None
+app.timeline.state["in"] = app.timeline.state["out"] = None
 phone = next(p for p in pl.all_pictures(TD.load(d.path)) if p["title"] == "IMG_4410")
 assert (phone["start"], phone["end"]) == (2.0, 6.0)
 ok("the phone's photo over a marked stretch (0:02–0:06)")
@@ -124,22 +124,22 @@ app._undo()
 assert pl.get(app.active_doc, p1)["start"] == 40.0
 ok("titled and noted, moved to 0:40, removed, and undo brings it back")
 app.editor.render_doc(TD.load(d.path))
-app._cdt_items()
-r = app.cdt["rows"]["pictures"]
-hit = next(x for x in app.cdt["picture_hits"] if x[2] == p2)
+app.timeline.items()
+r = app.timeline.state["rows"]["pictures"]
+hit = next(x for x in app.timeline.state["picture_hits"] if x[2] == p2)
 ev = type("E", (), {"x": hit[0] + 4, "y": r[0] + 10})()
-assert app._cdt_press(ev) == "picture" and app._cdt_release(ev) == "picture" and app._picture_win["pid"] == p2
+assert app.timeline.press(ev) == "picture" and app.timeline.release(ev) == "picture" and app._picture_win["pid"] == p2
 ok("a click on the lane opens that picture")
 
 print("[5] folding the lane")
 app.settings["timeline_folded"] = []
-app._cdt_items()
-h = app.cdt["rows"]["pictures"]
-assert app._cdt_press(type("E", (), {"x": 4, "y": h[0] + 3})()) == "fold"
-app._cdt_items()
-h2 = app.cdt["rows"]["pictures"]
+app.timeline.items()
+h = app.timeline.state["rows"]["pictures"]
+assert app.timeline.press(type("E", (), {"x": 4, "y": h[0] + 3})()) == "fold"
+app.timeline.items()
+h2 = app.timeline.state["rows"]["pictures"]
 assert h2[1] - h2[0] < h[1] - h[0]
-app._cdt_toggle_fold("pictures")
+app.timeline.toggle_fold("pictures")
 ok(f"{h[1] - h[0]} → {h2[1] - h2[0]} px, and open again")
 
 print("[6] export (Report…, pictures only): a Word document with the pictures in time order, and the images full size")
@@ -200,8 +200,8 @@ app._undo()
 assert [c["code"] for c in pl.codes_of(app.active_doc, p2)] == [k_build]
 ok("a code removed; removing the picture removes its codes, undo brings both back")
 app.editor.render_doc(TD.load(d.path))
-bars = [it for it in app._cdt_items() if it[0] == "bar"]
-assert len(bars) >= 1 or not app.cdt.get("lanes"), bars
+bars = [it for it in app.timeline.items() if it[0] == "bar"]
+assert len(bars) >= 1 or not app.timeline.state.get("lanes"), bars
 rp = app._report_dialog()
 rp["layout"].set("code"); rp["include"]["coding"].set(True)
 for cid, v in rp["codes"].items():
@@ -214,26 +214,26 @@ ok("the code report (Report…) has the pictures under their codes")
 
 print("[8] + Add ▾ on the timeline; episodes coded like pictures (their codes follow them)")
 app.editor.render_doc(TD.load(d.path))
-app.cdt["in"], app.cdt["out"] = 10.0, 18.0
-labels = [it[0] if it[0] != "cascade" else it[1] for it in app._add_to_timeline_items()]
+app.timeline.state["in"], app.timeline.state["out"] = 10.0, 18.0
+labels = [it[0] if it[0] != "cascade" else it[1] for it in app.timeline.add_to_timeline_items()]
 assert labels[0] == "Comment on 0:00:10–0:00:18…" and "Code 0:00:10–0:00:18 with" in labels, labels
 assert "Episode over 0:00:10–0:00:18…" in labels and "Picture over 0:00:10–0:00:18" in labels, labels
-code_items = next(it[2] for it in app._add_to_timeline_items() if it[0] == "cascade")
+code_items = next(it[2] for it in app.timeline.add_to_timeline_items() if it[0] == "cascade")
 next(cmd for name, cmd in code_items if name.strip() == "Tools in use")()
 assert any(c["code"] == k_tool and (c["start"], c["end"]) == (10.0, 18.0) for c in TD.load(d.path).data["codings"])
-app.cdt["in"] = app.cdt["out"] = None
+app.timeline.state["in"] = app.timeline.state["out"] = None
 ok("+ Add ▾ offers a comment, a code, an episode and a picture for the marked range; coding it from there")
 doc = app.active_doc
 eid = doc.add_episode("Phase", "Building", 30.0, 45.0)
 app.code_mode.commit("(test) episode")
-kid = app._code_episode(eid, k_build)
-assert kid and app._code_episode(eid, k_build) == kid  # once
+kid = app.timeline.code_episode(eid, k_build)
+assert kid and app.timeline.code_episode(eid, k_build) == kid  # once
 c = cod.get_coding(app.active_doc, kid)
 assert (c["start"], c["end"]) == (30.0, 45.0) and c["episode"] == eid and c["kind"] == "time"
 app.active_doc.update_episode(eid, start=28.0, end=50.0)
 assert [(c["start"], c["end"]) for c in app.active_doc.episode_codes(eid)] == [(28.0, 50.0)]
-assert app._uncode_episode(eid, k_build) and not app.active_doc.episode_codes(eid)
-app._code_episode(eid, k_build)
+assert app.timeline.uncode_episode(eid, k_build) and not app.active_doc.episode_codes(eid)
+app.timeline.code_episode(eid, k_build)
 app.active_doc.remove_episode(eid)
 assert not [c for c in app.active_doc.data["codings"] if c.get("episode") == eid]
 ok("an episode coded: a time coding over it that follows its new times and goes when it is removed")
@@ -242,9 +242,9 @@ print("[9] Report…: one dialog — a code report with every video's frames, th
 from condense.core import comment_report as crep
 app.editor.render_doc(TD.load(d.path))
 sub = cb.add("Sharing tools", parent=k_tool); cb.save()
-app.cdt["in"], app.cdt["out"] = 21.0, 33.0
-app._cdt_code_mark(sub)
-app.cdt["in"] = app.cdt["out"] = None
+app.timeline.state["in"], app.timeline.state["out"] = 21.0, 33.0
+app.timeline.code_mark(sub)
+app.timeline.state["in"] = app.timeline.state["out"] = None
 rp = app._report_dialog()
 assert rp["chosen"]() and set(rp["include"]) == {"comment", "memo", "coding", "picture", "episode"}
 rp["layout"].set("code")
@@ -288,23 +288,23 @@ assert [it[1] for it in app._export_items() if it[2]].count("Video…") == 1
 ok("for MAXQDA, with subtitles (the transcripts ticked), trimmed (the open one): each opens its own options")
 print("[11] fine tuning: drag a picture, its right-click menu, P, fold the codes, the zoom kept, names on hover")
 app.editor.render_doc(TD.load(d.path))
-app._cdt_zoom("whole")
-app._cdt_items()
+app.timeline.zoom("whole")
+app.timeline.items()
 pid = next(p["id"] for p in pl.placed(app.active_doc) if p["start"] == 30.0)  # L1000101
-hit = next(x for x in app.cdt["picture_hits"] if x[2] == pid)
-r = app.cdt["rows"]["pictures"]
-x0p, x1p = app._cdt_plot()
-px_per_s = (x1p - x0p) / app._cdt_duration()
+hit = next(x for x in app.timeline.state["picture_hits"] if x[2] == pid)
+r = app.timeline.state["rows"]["pictures"]
+x0p, x1p = app.timeline.plot()
+px_per_s = (x1p - x0p) / app.timeline.duration()
 ev = type("E", (), {"x": hit[0] + 4, "y": r[0] + 10})()
-app._cdt_press(ev)
+app.timeline.press(ev)
 ev2 = type("E", (), {"x": hit[0] + 4 + int(10 * px_per_s), "y": r[0] + 10})()
-app._cdt_motion(ev2)
-assert app._cdt_release(ev2) == "moved"
+app.timeline.motion(ev2)
+assert app.timeline.release(ev2) == "moved"
 moved = pl.get(TD.load(d.path), pid)
 assert abs(moved["start"] - 40.0) < 1.0, moved["start"]
 ok(f"dragged 10 s along its lane: 0:30 → {moved['start']:.1f} s (saved, undoable)")
-app._cdt_items()
-hit = next(x for x in app.cdt["picture_hits"] if x[2] == pid)
+app.timeline.items()
+hit = next(x for x in app.timeline.state["picture_hits"] if x[2] == pid)
 items = []
 class _M:
     def __init__(self, *a, **k): self.items = []
@@ -317,35 +317,35 @@ import condense.gui.coding_timeline as ctl
 real_menu = ctl.PopupMenu
 ctl.PopupMenu = _M
 try:
-    app._cdt_menu(type("E", (), {"x": hit[0] + 4, "y": r[0] + 10, "x_root": 0, "y_root": 0})())
+    app.timeline.menu(type("E", (), {"x": hit[0] + 4, "y": r[0] + 10, "x_root": 0, "y_root": 0})())
 finally:
     ctl.PopupMenu = real_menu
 assert any(x.startswith("Open the picture") for x in items) and "Code the picture with" in items and "Remove the picture" in items, items
-app._code_picture_here(pid, k_build)
+app.timeline.code_picture_here(pid, k_build)
 assert [c["code"] for c in pl.codes_of(TD.load(d.path), pid)] == [k_build]
 ok("right-click a picture on the lane: open, code with ▸, move, remove")
 n_before = len(pl.placed(app.active_doc))
 app.play_pos = 5.0
-app._cdt_key("p")
+app.timeline.key("p")
 assert len(pl.placed(app.active_doc)) == n_before + 1
 ok("P: a picture of this moment")
 app.settings["timeline_folded"] = []
-app._cdt_items()
-full = app.cdt["rows"]["bottom"][1]
-head = app.cdt["rows"]["codes_head"]
-assert app._cdt_press(type("E", (), {"x": 4, "y": head[0] + 3})()) == "fold"
-items = app._cdt_items()
-assert app.cdt["rows"]["bottom"][1] < full and not [i for i in items if i[0] == "lane"] and [i for i in items if i[0] == "bar"]
+app.timeline.items()
+full = app.timeline.state["rows"]["bottom"][1]
+head = app.timeline.state["rows"]["codes_head"]
+assert app.timeline.press(type("E", (), {"x": 4, "y": head[0] + 3})()) == "fold"
+items = app.timeline.items()
+assert app.timeline.state["rows"]["bottom"][1] < full and not [i for i in items if i[0] == "lane"] and [i for i in items if i[0] == "bar"]
 assert all(i[3] >= head[0] and i[4] <= head[1] for i in items if i[0] == "bar")
-app._cdt_toggle_fold("codes")
+app.timeline.toggle_fold("codes")
 ok("the codes fold into one line (their bars still shown there)")
-app._cdt_set_view(10.0, 40.0)
+app.timeline.set_view(10.0, 40.0)
 app.editor.render_doc(TD.load(app.active_doc.path))
-app.cdt["path"] = None
-app._cdt_items()
-assert app._cdt_view() == (10.0, 40.0), app._cdt_view()
+app.timeline.state["path"] = None
+app.timeline.items()
+assert app.timeline.view() == (10.0, 40.0), app.timeline.view()
 ok("the zoom is kept for the transcript (0:10–0:40 when opened again)")
-app._cdt_zoom("whole"); app._cdt_items()
+app.timeline.zoom("whole"); app.timeline.items()
 class _CV:
     def __init__(self): self.text = ""
     def itemconfigure(self, item, text=None, **k): self.text = text if text is not None else self.text
@@ -353,12 +353,12 @@ class _CV:
     def configure(self, **k): pass
     def winfo_width(self): return cv_real.winfo_width()
     def winfo_height(self): return cv_real.winfo_height()
-cv_real = app.cd_timeline
-app.cd_timeline, app.cdt["hover_item"] = _CV(), 1
-hit = next(x for x in app.cdt["picture_hits"] if x[2] == pid)
-app._cdt_hover(type("E", (), {"x": hit[0] + 2, "y": app.cdt["rows"]["pictures"][0] + 10})())
-hover = app.cd_timeline.text
-app.cd_timeline = cv_real
+cv_real = app.timeline.canvas
+app.timeline.canvas, app.timeline.state["hover_item"] = _CV(), 1
+hit = next(x for x in app.timeline.state["picture_hits"] if x[2] == pid)
+app.timeline.hover(type("E", (), {"x": hit[0] + 2, "y": app.timeline.state["rows"]["pictures"][0] + 10})())
+hover = app.timeline.canvas.text
+app.timeline.canvas = cv_real
 assert "L1000101" in hover, hover
 ok(f"names on hover: “{hover}”")
 

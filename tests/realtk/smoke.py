@@ -144,9 +144,9 @@ def check_video_sources(app):
     app.active_doc.remove_video(v_long)
     app._commit("(test) removed")
     pump(app, 0.2)
-    app._cdt_draw()
+    app.timeline.draw()
     pump(app, 0.3)
-    assert "videos" in app.cdt["rows"] and len(app.cdt["video_lanes"]) == 2
+    assert "videos" in app.timeline.state["rows"] and len(app.timeline.state["video_lanes"]) == 2
     shot(app, "video_sources")
     asked = []
     real = _mb.askyesno
@@ -216,9 +216,9 @@ def check_pictures(app):
     app.play_pos = 8.0
     p1 = app._picture_now(title="First sketch")
     assert p1, app.lbl_status.cget("text")
-    app.cdt["in"], app.cdt["out"] = 14.0, 22.0
+    app.timeline.state["in"], app.timeline.state["out"] = 14.0, 22.0
     assert app._picture_now()
-    app.cdt["in"] = app.cdt["out"] = None
+    app.timeline.state["in"] = app.timeline.state["out"] = None
     real = messagebox.askyesno
     messagebox.askyesno = lambda *a, **k: True
     try:
@@ -233,13 +233,13 @@ def check_pictures(app):
     pump(app, 0.2)
     st["win"].destroy()
     assert len(_pl.placed(app.active_doc)) == 4 and not _pl.unplaced(app.active_doc), _pl.all_pictures(app.active_doc)
-    app._cdt_draw()
+    app.timeline.draw()
     for _ in range(40):  # the lane's small pictures are made in the background
         pump(app, 0.1)
         if all(isinstance((app.__dict__.get("_pic_thumbs") or {}).get(p["id"], (0, None))[1], tk.PhotoImage)
                for p in _pl.placed(app.active_doc)):
             break
-    assert "pictures" in app.cdt["rows"]
+    assert "pictures" in app.timeline.state["rows"]
     assert all(isinstance(app._pic_thumbs[p["id"]][1], tk.PhotoImage) for p in _pl.placed(app.active_doc)), "no small pictures"
     shot(app, "pictures_timeline")
     pw = app._open_picture(p1)
@@ -250,7 +250,7 @@ def check_pictures(app):
     for p in list(_pl.all_pictures(app.active_doc)):
         _pl.remove(app.active_doc, p["id"])
     app._commit("(smoke) pictures removed again")
-    app._cdt_draw()
+    app.timeline.draw()
     pump(app, 0.2)
     print("pictures: a moment, a stretch, two Leica photos placed by hand; lane, windows; removed", flush=True)
 
@@ -715,8 +715,8 @@ def main():
     pump(app, 0.8)
     shot(app, "editor")
     # one timeline, under the Transcript and Coding tabs (not Settings / Console)
-    assert app.tl_shown and app.tl_frame.winfo_ismapped() and app.cd_timeline.winfo_height() > 60, "no timeline"
-    assert "speaker" in {it[0] for it in app._cdt_items()}, {it[0] for it in app._cdt_items()}
+    assert app.tl_shown and app.tl_frame.winfo_ismapped() and app.timeline.canvas.winfo_height() > 60, "no timeline"
+    assert "speaker" in {it[0] for it in app.timeline.items()}, {it[0] for it in app.timeline.items()}
     app.notebook.select(app.tab_settings); pump(app, 0.3)
     assert not app.tl_shown and not app.tl_frame.winfo_ismapped(), "timeline under Settings"
     app.notebook.select(app.tab_preview); pump(app, 0.5)
@@ -1115,25 +1115,25 @@ def main():
     pump(app, 0.4)
     assert app.side_collapsed and str(app.side_strip.winfo_manager()) == "pack"
     app.play_pos = 40.0
-    app._cdt_mark_in()
+    app.timeline.mark_in()
     app.play_pos = 49.0
-    app._cdt_mark_out()
-    kt = app._cdt_code_mark(making)
+    app.timeline.mark_out()
+    kt = app.timeline.code_mark(making)
     assert kt and cod.get_coding(app.active_doc, kt)["kind"] == "time"
-    app._cdt_set_mark(62.0, 70.0)
-    app._cdt_zoom("120")
+    app.timeline.set_mark(62.0, 70.0)
+    app.timeline.zoom("120")
     deadline = time.time() + 20
-    while time.time() < deadline and not any(isinstance(v, tk.PhotoImage) for v in app.cdt["thumbs"].values()):
+    while time.time() < deadline and not any(isinstance(v, tk.PhotoImage) for v in app.timeline.state["thumbs"].values()):
         pump(app, 0.3)
     pump(app, 0.5)
-    assert any(isinstance(v, tk.PhotoImage) for v in app.cdt["thumbs"].values()), "no frames on the timeline"
-    kinds = {it[0] for it in app._cdt_items()}
+    assert any(isinstance(v, tk.PhotoImage) for v in app.timeline.state["thumbs"].values()), "no frames on the timeline"
+    kinds = {it[0] for it in app.timeline.items()}
     assert {"tick", "frame", "speaker", "lane", "bar", "mark"} <= kinds, kinds
-    assert len(app.cd_timeline.find_all()) > 20
-    need = app.cdt["rows"]["bottom"][1]
+    assert len(app.timeline.canvas.find_all()) > 20
+    need = app.timeline.state["rows"]["bottom"][1]
     tab_h = app.right_area.winfo_height() - app.tl_frame.winfo_height()
-    assert app.cd_timeline.winfo_height() >= need - 2 or tab_h <= app._tl_keep() + 40, (
-        app.cd_timeline.winfo_height(), need, tab_h)  # every lane in view (a short screen: the text keeps its room)
+    assert app.timeline.canvas.winfo_height() >= need - 2 or tab_h <= app.timeline.keep() + 40, (
+        app.timeline.canvas.winfo_height(), need, tab_h)  # every lane in view (a short screen: the text keeps its room)
     shot(app, "coding-timeline")
     # a comment on the marked range (by time), then the commentary export with frames, written for real
     w_c, cst = app._comment_dialog()
@@ -1153,7 +1153,7 @@ def main():
     assert abs(w_c2.winfo_x() - x_saved) <= 30, (w_c2.winfo_x(), app._comment_geometry)
     w_c2.destroy()
     ok("the comment window is a window of its own (not transient) and opens where the last one was")
-    assert cod.COMMENT in app._cdt_lane_codes(app.code_mode.state["resolved"])
+    assert cod.COMMENT in app.timeline.lane_codes(app.code_mode.state["resolved"])
     xst = app._report_dialog()                                  # Report…, in blocks of a few minutes
     w_x = xst["win"]
     xst["layout"].set("blocks")
@@ -1193,17 +1193,17 @@ def main():
     w_sec.destroy()
     ok("workshop sections: an agenda for the day, one group shifted; Save in view in a 420 px window (the list scrolls)")
     # on the timeline: the band under the ruler, the overview, Section zoom
-    app._cdt_zoom("whole")
+    app.timeline.zoom("whole")
     pump(app, 0.4)
-    names = [i[4] for i in app._cdt_items() if i[0] == "section"]
+    names = [i[4] for i in app.timeline.items() if i[0] == "section"]
     if names:  # (the open transcript is on that day)
-        assert app.cdt_overview.winfo_ismapped(), "no overview strip"
+        assert app.timeline.overview.winfo_ismapped(), "no overview strip"
         app.play_pos = 40.0
-        app._cdt_zoom("section")
+        app.timeline.zoom("section")
         pump(app, 0.5)
-        assert app.cdt.get("zoom") == "section"
+        assert app.timeline.state.get("zoom") == "section"
         shot(app, "timeline-sections")
-        app._cdt_zoom("whole")
+        app.timeline.zoom("whole")
         pump(app, 0.3)
         ok(f"the timeline shows the sections ({', '.join(names)}); Section zooms to one; the overview strip above")
     txst = app._report_dialog()                                 # Report…, the overview
@@ -1290,7 +1290,7 @@ def main():
     assert str(app.tk.call("wm", "transient", pop.win._w)) == "", "the video window is transient"
     app._video_pop_in()
     pump(app, 0.2)
-    app._cdt_clear_mark()
+    app.timeline.clear_mark()
     app._toggle_side_panel(True)
     pump(app, 0.4)
     assert not app.side_collapsed

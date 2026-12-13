@@ -104,9 +104,9 @@ class CodeMode:
             ("Merge into another code…", lambda: self.merge_dialog(self.selected_code())),
             ("Delete code…", lambda: self.delete_code(self.selected_code())),
             ("-",),
-            ("Show on the timeline / hide", lambda: self.app._cdt_set_shown(self.selected_code(),
-                                                                         self.selected_code() not in self.app._cdt_shown_codes())),
-            ("Timeline: back to the codes used", lambda: [self.app._cdt_set_shown(c, False) for c in self.app._cdt_shown_codes()]),
+            ("Show on the timeline / hide", lambda: self.app.timeline.set_shown(self.selected_code(),
+                                                                         self.selected_code() not in self.app.timeline.shown_codes())),
+            ("Timeline: back to the codes used", lambda: [self.app.timeline.set_shown(c, False) for c in self.app.timeline.shown_codes()]),
             ("-",),
             ("Refresh counts", lambda: self.fill_codebook(recount=True)),
         ])
@@ -136,7 +136,7 @@ class CodeMode:
                            tip="Code the selection with the chosen code  ↩   (or 1–9 for a recent code)"))
         top.add(self.app._tool(top, "New code", lambda: self.new_code(parent=self.selected_code(), apply=True),
                            tip="A new code for the selection  N"))
-        top.add(self.app._tool(top, "By time…", lambda: self.time_dialog(*(self.app._cdt_mark() or (None, None))),
+        top.add(self.app._tool(top, "By time…", lambda: self.time_dialog(*(self.app.timeline.mark() or (None, None))),
                            tip="Code a stretch of the video by its times (I and O on the timeline)"))
         top.add(self.app._tool(top, "✎ Comment", lambda: self.app._comment_dialog(), tip="Comment on the selection or the open segment  M"))
         top.add(self.app._separator(top))
@@ -460,7 +460,7 @@ class CodeMode:
             self._recount(cb.path.parent)
         counts = self.__dict__.get("_counts") or {}
         q = self._var_search.get().strip().lower()
-        shown_on_tl = set(self.app._cdt_shown_codes()) if self.app.__dict__.get("cdt") is not None else set()
+        shown_on_tl = set(self.app.timeline.shown_codes()) if self.app.timeline.__dict__.get("state") is not None else set()
         shown = set()
         if q:  # a match and the codes above it
             for c in cb.codes:
@@ -504,8 +504,8 @@ class CodeMode:
         m = PopupMenu(self.app)
         if iid:
             m.add_command(label="Code the selection (or the marked range) with it", command=lambda: self.apply(iid))
-            on = iid in self.app._cdt_shown_codes()
-            m.add_command(label="Hide from the timeline" if on else "Show on the timeline", command=lambda: self.app._cdt_set_shown(iid, not on))
+            on = iid in self.app.timeline.shown_codes()
+            m.add_command(label="Hide from the timeline" if on else "Show on the timeline", command=lambda: self.app.timeline.set_shown(iid, not on))
             m.add_command(label="New subcode…", command=lambda: self.new_code(parent=iid))
             m.add_command(label="Edit…", command=lambda: self.edit_code(iid))
             m.add_command(label="Its passages across the project…", command=lambda: self.app._retrieval_window([iid]))
@@ -527,7 +527,7 @@ class CodeMode:
         cb = self.codebook()
         if cb is None:
             return None
-        if apply and not self.selection_words() and self.app._cdt_mark() is None:
+        if apply and not self.selection_words() and self.app.timeline.mark() is None:
             self._lbl_doc.config(text="Select the words to code first, or mark a range on the timeline.")
             return None
         where = f" under “{cb.get(parent)['name']}”" if parent and cb.get(parent) else ""
@@ -1074,7 +1074,7 @@ class CodeMode:
         return None
 
     def _draw_timeline(self):
-        return self.app._timeline_redraw()  # once things settle: a change asks for it too (one drawing for both)
+        return self.app.timeline.redraw_soon()  # once things settle: a change asks for it too (one drawing for both)
 
     def video_size(self):
         """The video column: a third of the tab, or more than half of it (for watching closely)."""
@@ -1114,13 +1114,13 @@ class CodeMode:
             rec = self.state["recent"]
             if int(k) <= len(rec):
                 code = rec[int(k) - 1]
-                if self.selection_words() is None and self.app._cdt_mark() is None and (
-                        self.app.__dict__.get("playing") or code in (self.app.cdt.get("live") or {})):
-                    self.app._cdt_live_toggle(code)  # while watching: start, and end, a coding at the playhead
+                if self.selection_words() is None and self.app.timeline.mark() is None and (
+                        self.app.__dict__.get("playing") or code in (self.app.timeline.state.get("live") or {})):
+                    self.app.timeline.live_toggle(code)  # while watching: start, and end, a coding at the playhead
                 else:
                     self.apply(code)
         else:
-            self.app._cdt_key(k)
+            self.app.timeline.key(k)
         return "break"
 
     def selection_words(self) -> Optional[Tuple[int, int]]:
@@ -1143,8 +1143,8 @@ class CodeMode:
             self._lbl_doc.config(text="Choose a code in the codebook first (or press N for a new one).")
             return None
         span = self.selection_words()
-        if span is None and self.app._cdt_mark() is not None:
-            return self.app._cdt_code_mark(code_id)  # the range marked on the timeline: by time
+        if span is None and self.app.timeline.mark() is not None:
+            return self.app.timeline.code_mark(code_id)  # the range marked on the timeline: by time
         if span is None:
             self._lbl_doc.config(text="Select the words to code first (drag over them), or mark a range on the timeline.")
             return None
@@ -1445,7 +1445,7 @@ class CodeMode:
             m.add_command(label="Change its code…", command=lambda: self.change_code(kid))
             m.add_command(label="Delete this coding", command=lambda: self.remove(kid))
         m.add_separator()
-        m.add_command(label="Code by time…", command=lambda: self.time_dialog(*(self.app._cdt_mark() or (None, None))))
+        m.add_command(label="Code by time…", command=lambda: self.time_dialog(*(self.app.timeline.mark() or (None, None))))
         try:
             m.tk_popup(event.x_root, event.y_root)
         finally:

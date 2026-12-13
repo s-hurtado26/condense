@@ -93,7 +93,7 @@ def scroll_ablation(app, pt):
     for tg in extra:
         o = {k: v[-1] for k, v in pt.tag_configure(tg).items() if v[-1] not in ("", None)}
         print(f"      {tg}: {len(pt.tag_ranges(tg)) // 2} range(s) {o}", flush=True)
-    for name, wdg in (("the timeline", getattr(app, "cd_timeline", None)), ("the video", getattr(app, "video_frame", None)),
+    for name, wdg in (("the timeline", getattr(app.timeline, "canvas", None)), ("the video", getattr(app, "video_frame", None)),
                       ("the check bar", getattr(app.editor, "check_bar", None))):
         if wdg is not None:
             print(f"    ({name}: {wdg.winfo_width()}×{wdg.winfo_height()}, in {wdg.winfo_manager() or '-'} of "
@@ -108,7 +108,7 @@ def scroll_ablation(app, pt):
     walk(app)
     print("    (canvases on screen: " + ", ".join(f"{c.winfo_width()}×{c.winfo_height()} {len(c.find_all())} items"
                                           for c in canvases) + ")", flush=True)
-    cv = app.cd_timeline
+    cv = app.timeline.canvas
     if cv.winfo_manager() == "pack":
         info = cv.pack_info()
         cv.pack_forget()
@@ -120,7 +120,7 @@ def scroll_ablation(app, pt):
         c.delete("all")
     app.update()
     print(f"    with every canvas emptied (timeline, overview, video, bars)   {_wheel(app, pt):6.1f}", flush=True)
-    app._cdt_draw()
+    app.timeline.draw()
     try:
         app._video_resized(app._video_screen())
     except Exception:
@@ -343,7 +343,7 @@ def main():
     app.notebook.select(app.tab_preview)
     app._set_tx_mode("edit")
     pump(app, 0.5)
-    print(f"  (sections on the timeline: {len(app._cdt_sections())})", flush=True)
+    print(f"  (sections on the timeline: {len(app.timeline.sections())})", flush=True)
     pt = app.editor.preview_text
     pt.yview_moveto(0.5)
     pump(app, 0.3)
@@ -355,8 +355,8 @@ def main():
     profiled(app, "scroll the transcript (page down ×10)", lambda: [pt.yview_scroll(1, "pages") or app.update() for _ in range(10)])
     profiled(app, "scroll the transcript (wheel ×40)", lambda: [pt.yview_scroll(3, "units") or app.update() for _ in range(40)])
     scroll_ablation(app, pt)
-    profiled(app, "  the timeline (_cdt_draw)", app._cdt_draw)
-    profiled(app, "  the sections (_cdt_sections, ×100)", lambda: [app._cdt_sections() for _ in range(100)])
+    profiled(app, "  the timeline (_cdt_draw)", app.timeline.draw)
+    profiled(app, "  the sections (_cdt_sections, ×100)", lambda: [app.timeline.sections() for _ in range(100)])
 
     print("\nCode mode", flush=True)
     app.notebook.select(app.tab_preview)
@@ -368,7 +368,7 @@ def main():
     profiled(app, "redraw Code mode (_cd_render)", lambda: app.code_mode.render(app.active_doc))
     timed(app, "  the coding list (_cd_fill_list)", app.code_mode.fill_list)
     timed(app, "  the stripes (_cd_draw_stripes)", app.code_mode.draw_stripes)
-    timed(app, "  the timeline (_cdt_draw)", app._cdt_draw)
+    timed(app, "  the timeline (_cdt_draw)", app.timeline.draw)
     timed(app, "  the codebook (_cd_fill_codebook)", app.code_mode.fill_codebook)
     t = app.code_mode.text
     t.yview_moveto(0.5)
@@ -386,12 +386,12 @@ def main():
     timed(app, "select a coding (click)", lambda: app.code_mode.select_coding(kid))
     timed(app, "give it another code", lambda: app.code_mode.change_code(kid, codes[1]))
     app.play_pos = 9000.0
-    app._cdt_set_mark(9000.0, 9020.0)
-    kt = timed(app, "code the marked range by time (↩)", lambda: app._cdt_code_mark(codes[2]))
+    app.timeline.set_mark(9000.0, 9020.0)
+    kt = timed(app, "code the marked range by time (↩)", lambda: app.timeline.code_mark(codes[2]))
     timed(app, "delete a coding (Del)", lambda: app.code_mode.remove(kt))
     profiled(app, "undo (⌘Z)", app._undo)
-    timed(app, "timeline: zoom to 2 minutes", lambda: app._cdt_zoom("120"))
-    timed(app, "timeline: whole recording", lambda: app._cdt_zoom("whole"))
+    timed(app, "timeline: zoom to 2 minutes", lambda: app.timeline.zoom("120"))
+    timed(app, "timeline: whole recording", lambda: app.timeline.zoom("whole"))
     profiled(app, "scroll the coded text (page down ×10)", lambda: [t.yview_scroll(1, "pages") or app.update() for _ in range(10)])
     profiled(app, "scroll the coded text (wheel ×40)", lambda: [t.yview_scroll(3, "units") or app.update() for _ in range(40)])
     for k in ("episodes", "codes", "comments"):
@@ -403,7 +403,7 @@ def main():
     pump(app, 0.3)
     profiled(app, "a speaker from Code mode again (⌃3)", lambda: (app.code_mode.state.__setitem__("word", len(app.code_mode.state["words"]) // 2),
                                                                app.editor.assign_speaker_number(3)))
-    timed(app, "playhead moves (follow, ×20)", lambda: [app.code_mode.follow(9000 + k) or app._cdt_playhead(9000 + k) for k in range(20)])
+    timed(app, "playhead moves (follow, ×20)", lambda: [app.code_mode.follow(9000 + k) or app.timeline.playhead(9000 + k) for k in range(20)])
 
     print("\nPlaying the video while coding", flush=True)
     app.var_show_video.set(True)
@@ -429,7 +429,7 @@ def main():
     responsiveness(app, "playing, popped out 1400×850", 4.0)
     app._player_pause()
     pump(app, 0.3)
-    timed(app, "jump while paused (still frame)", lambda: (app._timeline_jump(50.0), pump(app, 0.4)))
+    timed(app, "jump while paused (still frame)", lambda: (app.timeline.seek(50.0), pump(app, 0.4)))
     app._video_pop_in()
     pump(app, 0.3)
 

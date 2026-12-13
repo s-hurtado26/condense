@@ -127,7 +127,7 @@ class GapsMixin:
         def goto():
             sel = [int(i) for i in tree.selection()][:1]
             if sel:
-                self._timeline_jump(st["gaps"][sel[0]]["start"])
+                self.timeline.seek(st["gaps"][sel[0]]["start"])
 
         def retranscribe(indices: Optional[List[int]] = None):
             idx = indices if indices is not None else chosen()

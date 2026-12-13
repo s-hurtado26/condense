@@ -21,7 +21,7 @@ VIEW_W, VIEW_H = 900, 600
 class PicturesMixin:
     # ----- adding -----
     def _marked_stretch(self) -> Optional[Tuple[float, float]]:
-        cdt = self.__dict__.get("cdt") or {}
+        cdt = self.timeline.__dict__.get("state") or {}
         a, b = cdt.get("in"), cdt.get("out")
         if a is None or b is None or abs(b - a) < 0.5:
             return None
@@ -46,7 +46,7 @@ class PicturesMixin:
         if self._commit(f"Picture at {where} ({piclib.source_label(doc, piclib.get(doc, pid), self._main_video_label())}).") is None:
             return None
         self.lbl_status.config(text=f"Picture at {where} — on the timeline's Pictures lane; click it for its title and note.")
-        self._timeline_redraw()
+        self.timeline.redraw_soon()
         return pid
 
     def _add_photos_dialog(self, paths: Optional[Sequence[str]] = None):
@@ -140,7 +140,7 @@ class PicturesMixin:
                 msg = f"Placed the photo {p.get('title')} at {piclib.when(p)}, and {n} more from the same camera by their times."
             if self._commit(msg) is not None:
                 self.lbl_status.config(text=msg)
-                self._timeline_redraw()
+                self.timeline.redraw_soon()
             refresh()
             return p["id"]
 
@@ -170,11 +170,11 @@ class PicturesMixin:
             if self.code_mode.visible():
                 self.code_mode.render(doc)
             self.code_mode.fill_codebook()
-        self._timeline_redraw()
+        self.timeline.redraw_soon()
 
     def _section_name_at(self, t: float) -> str:
         try:
-            s = next((x for x in self._cdt_sections() if x["start"] <= t < x["end"]), None)
+            s = next((x for x in self.timeline.sections() if x["start"] <= t < x["end"]), None)
             return s["name"] if s else ""
         except Exception:  # noqa: BLE001
             return ""
@@ -225,7 +225,7 @@ class PicturesMixin:
                 for pid, _ in jobs:  # (not asked again and again: drawn without thumbnails)
                     self.__dict__.get("_pic_thumb_want", {}).pop(pid, None)
             self._pic_thumb_busy = False
-            self._timeline_redraw()
+            self.timeline.redraw_soon()
             if self.__dict__.get("_pic_thumb_want"):
                 self._pic_thumb_work()
 
@@ -360,14 +360,14 @@ class PictureWindow(dict):
             if title != (q.get("title") or "") or text != (q.get("note") or ""):
                 piclib.update(doc, self.pid, title=title, note=text)
                 app._commit(f"Edited the picture at {piclib.when(q)}.")
-                app._timeline_redraw()
+                app.timeline.redraw_soon()
         if close:
             self.win.destroy()
 
     def go(self):
         q = self._q()
         if q and q.get("start") is not None:
-            self.app._cdt_jump(q["start"])
+            self.app.timeline.jump(q["start"])
             if q.get("kind") == "frame":
                 self.app._select_video(q.get("video"))
 
@@ -379,7 +379,7 @@ class PictureWindow(dict):
             end = start + (q["end"] - q["start"])  # (a stretch keeps its length)
         piclib.update(self.doc, self.pid, start=start, end=end if end is not None else start)
         if app._commit(f"Moved the picture {q.get('title') or ''} to {piclib.when(self._q())}.") is not None:
-            app._timeline_redraw()
+            app.timeline.redraw_soon()
             self.show()
 
     def save_as(self):
@@ -399,6 +399,6 @@ class PictureWindow(dict):
         app, q = self.app, self._q()
         piclib.remove(self.doc, self.pid)
         if app._commit(f"Removed the picture at {piclib.when(q)} (the photo file is not deleted).") is not None:
-            app._timeline_redraw()
+            app.timeline.redraw_soon()
         self.win.destroy()
 
