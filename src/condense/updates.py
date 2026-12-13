@@ -4,6 +4,8 @@ The check asks GitHub's public API for the latest release (one request; nothing 
 apart from what any web request carries, such as your IP address). It runs at most once a day and can be turned
 off (Help ▸ Check for Updates Automatically). Updating runs ~/.condense/install.sh --update, which the one-line
 installer puts there; it downloads the release and re-runs the platform installer without sudo or Homebrew.
+Help ▸ Install Another Version… lists the published releases and installs the chosen one the same way (--version):
+to go back to an earlier version if an update gives trouble, or forward again.
 """
 import json
 import os
@@ -37,6 +39,13 @@ def is_newer(candidate: str, current: str = __version__) -> bool:
     return parse_version(candidate) > parse_version(current)
 
 
+def relation(version: str, current: str = __version__) -> str:
+    """How a release stands to this one: 'installed', 'newer' or 'earlier'."""
+    if is_newer(version, current):
+        return "newer"
+    return "earlier" if is_newer(current, version) else "installed"
+
+
 def latest_release(timeout: float = 8.0) -> Dict:
     """{'tag', 'version', 'notes', 'url'} of the newest published (non-draft, non-pre-release) release."""
     req = urllib.request.Request(f"{API}/releases/latest", headers={
@@ -50,6 +59,24 @@ def latest_release(timeout: float = 8.0) -> Dict:
             "url": str(data.get("html_url") or RELEASES_PAGE)}
 
 
+def releases(timeout: float = 8.0, limit: int = 30) -> List[Dict]:
+    """The published releases, newest first: [{'tag', 'version', 'date', 'notes', 'url'}] (no drafts, no pre-releases)."""
+    # (tests point CONDENSE_API at a folder, where releases/ is a folder too: the list is releases/index.json there)
+    url = f"{API}/releases" + ("/index.json" if API.startswith("file:") else f"?per_page={int(limit)}")
+    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": f"Condense/{__version__}"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    out = []
+    for r in data if isinstance(data, list) else []:
+        tag = str(r.get("tag_name") or "")
+        if not tag or r.get("draft") or r.get("prerelease"):
+            continue
+        out.append({"tag": tag, "version": tag.lstrip("v"), "date": str(r.get("published_at") or "")[:10],
+                    "notes": str(r.get("body") or "").strip(), "url": str(r.get("html_url") or RELEASES_PAGE)})
+    out.sort(key=lambda r: parse_version(r["version"]), reverse=True)
+    return out[:limit]
+
+
 def _windows() -> bool:
     from condense.platform import IS_WINDOWS
     return IS_WINDOWS
@@ -60,15 +87,17 @@ def updater_path() -> Path:
     return home / ("install.ps1" if _windows() else "install.sh")
 
 
-def update_command() -> Optional[List[str]]:
-    """The command that updates this installation, or None if Condense was not installed with the one-line installer
-    (e.g. a git checkout for development — then update with git pull and the platform installer)."""
+def update_command(version: Optional[str] = None) -> Optional[List[str]]:
+    """The command that updates this installation (to `version`, a tag like 'v0.41.4', or else the latest), or None
+    if Condense was not installed with the one-line installer (e.g. a git checkout for development — then update with
+    git pull and the platform installer)."""
     path = updater_path()
     if not path.is_file():
         return None
     if _windows():
-        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(path), "-Update"]
-    return ["bash", str(path), "--update"]
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(path), "-Update"]
+        return cmd + (["-Version", version] if version else [])
+    return ["bash", str(path), "--update"] + (["--version", version] if version else [])
 
 
 def due(settings: Dict, now: Optional[float] = None) -> bool:
@@ -79,9 +108,10 @@ def due(settings: Dict, now: Optional[float] = None) -> bool:
     return (now or time.time()) - last >= CHECK_INTERVAL
 
 
-def run_update(on_line: Callable[[str], None]) -> int:
-    """Run the updater, passing each output line to on_line. Returns its exit code (127: no updater)."""
-    cmd = update_command()
+def run_update(on_line: Callable[[str], None], version: Optional[str] = None) -> int:
+    """Run the updater (to `version`, or the latest), passing each output line to on_line. Returns its exit code
+    (127: no updater)."""
+    cmd = update_command(version)
     if cmd is None:
         return 127
     env = dict(os.environ, PYTHONUNBUFFERED="1", CONDENSE_UPDATING="1")

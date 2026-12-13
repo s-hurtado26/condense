@@ -72,3 +72,32 @@ upd.write_text("#!/usr/bin/env bash\necho 'pip failed'\nexit 3\n")
 app._start_update(); drain()
 assert "The update failed (exit code 3)" in app.console_text.content and restarted == [True]
 ok("update output streamed to the Console (colour codes removed), restart offered; failure reported")
+
+print("[5] another version: back to an earlier one (or forward again)")
+from condense.updates import parse_version
+cur = parse_version(__version__)
+prev = f"v{cur[0]}.{cur[1] - 1}.0"
+rels = [{"tag_name": "v" + __version__, "published_at": "2026-12-13T10:00:00Z", "body": "- now", "html_url": "u"},
+        {"tag_name": prev, "published_at": "2026-12-04T10:00:00Z", "body": "- the one before", "html_url": "u"},
+        {"tag_name": "v0.1.0", "published_at": "2026-01-01T10:00:00Z", "body": "- old", "html_url": "u"},
+        {"tag_name": "v99.1.0", "draft": True}, {"tag_name": "v99.2.0rc1", "prerelease": True}]
+(API / "releases" / "index.json").write_text(json.dumps(rels))
+listed = updates.releases()
+assert [r["tag"] for r in listed] == ["v" + __version__, prev, "v0.1.0"], listed   # no drafts, no pre-releases; newest first
+w = app._show_versions(); drain()
+vw = app._versions_win
+assert [updates.relation(r["version"]) for r in vw["list"]] == ["installed", "earlier", "earlier"]
+assert updates.relation("99.0.0") == "newer"
+assert app._chosen_release()["tag"] == prev and "the one before" in vw["notes"].get("1.0", "end")  # the one before yours
+asked = []
+app._confirm = lambda title, msg, **k: (asked.append(title), True)[1]
+upd.write_text('#!/usr/bin/env bash\necho "args: $*"\nexit 0\n')
+app._install_chosen(); drain()
+assert asked and asked[0].startswith("Go back to Condense"), asked
+log = app.console_text.content
+assert f"args: --update --version {prev}" in log and f"Condense {prev.lstrip('v')} installed." in log, log[-600:]
+assert updates.update_command("v1.2.3")[-2:] == ["--version", "v1.2.3"]
+(API / "releases" / "index.json").unlink()
+w = app._show_versions(); drain()
+assert "could not be reached" in app._versions_win["status"].cget("text")
+ok("Help ▸ Install Another Version…: releases newest first (no drafts / pre-releases), the earlier one chosen; going back asks first, then installs it (--version); offline said in the window")

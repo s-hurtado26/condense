@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.66.0 — 2026-12-13
+
+The first release since 0.41.4: a large clean-up and speed-up of the whole app (step by step in CHANGELOG.md, 0.42.0–0.65.0),
+and a way back if anything in it gives you trouble.
+
+**New: Help ▸ Install Another Version…** lists Condense's releases with their notes and installs the one you choose
+— an earlier one, to go back if an update gives you trouble, or forward again. Your transcripts, projects, codebooks
+and settings are kept, and open in either (checked against 0.41.4: everything saved now opens there unchanged).
+
+**What changed since 0.41.4, in short**
+- **One transcript for Edit and Code mode.** Switching changes only what is around it; opening a long session and
+  the first switch to Code mode are faster.
+- **The codebook is a tab in the side panel** (Project | Tasks | Codes). Code mode brings it up; the side panel's ◂
+  hides it while you transcribe. Code mode shows cut segments struck through, and can show the confidence colours
+  (Show ▾ ▸ Confidence colours, off at first).
+- **Every window acts the same way:** Escape closes it, Enter presses its main button, it opens centred over the main
+  window.
+- **Questions that delete, replace, rename or move default to No,** with a warning sign; errors also go to the
+  Console tab.
+- **The same action has the same name** in every menu.
+- **Faster on the Mac:** buttons, scrollbars and the slider draw quickly; switching modes no longer rebuilds the
+  window.
+- **Nothing you typed is lost without a word:** saving before quitting, updating or renaming says so if it fails, and
+  a damaged settings file is kept.
+- **On Linux, saving uses the desktop's own file window,** like adding videos; paging down in Code mode no longer
+  hangs.
+- **The overview of days, sections and episodes is a layout of *Report…*,** and *Report…* can save the pictures full
+  size.
+- Under the hood: the main window's areas are parts of their own, background work and errors go one way, and a much
+  larger set of checks runs on Linux, Windows and the Mac (Tk 8.6 and 9) for every change.
+
+**Going back to 0.41.4,** if you need to: Help ▸ Install Another Version… in this version; or in a terminal,
+`~/.condense/install.sh --update --version v0.41.4` (macOS, Linux) or
+`& "$HOME\.condense\install.ps1" -Update -Version v0.41.4` (Windows, PowerShell). Help ▸ Check for Updates brings
+this version back when you're ready.
+
 ## 0.65.0 — 2026-12-13
 
 - **Code mode can show the words' confidence colours,** as Edit mode does: Show ▾ ▸ Confidence colours. Off at first

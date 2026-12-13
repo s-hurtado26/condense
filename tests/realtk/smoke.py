@@ -836,6 +836,17 @@ def main():
     assert cleaned == [1] and not tw.winfo_exists(), "Escape didn't close it as its close button does"
     ok("windows: Escape closes (with their own clean-up), Enter presses the primary button (not in a text box), "
        "centred over the main window")
+    # Help ▸ Install Another Version…: the window builds on real Tk (the releases, or that GitHub can't be reached)
+    vw = app._show_versions()
+    for _ in range(40):
+        pump(app, 0.25)
+        if not app._update_busy:
+            break
+    assert vw.winfo_exists() and app._versions_win["status"].cget("text") != "Looking up the releases…", (
+        app._versions_win["status"].cget("text"))
+    n_rel = len(app._versions_win["list"])
+    app._close_versions()
+    ok(f"Install Another Version…: the window ({n_rel} releases listed), closed again")
     app.editor.render_doc(TD.load(docs[2].path))  # a session whose speakers have no names yet
     pump(app, 0.3)
     assert app.editor.generic_speakers(), app._roster()
