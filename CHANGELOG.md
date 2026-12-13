@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.65.0 — 2026-12-13
+
+- **Code mode can show the words' confidence colours,** as Edit mode does: Show ▾ ▸ Confidence colours. Off at first
+  (Code mode stays as it was) and remembered. With them on, switching between the modes is a little quicker too: they
+  needn't be turned plain and back.
+
 ## 0.64.0 — 2026-12-13
 
 The codebook in the side panel. (Speed, step three, part two.)

@@ -59,6 +59,17 @@ ok("switching keeps the place: the segment being edited is the word shown in Cod
 assert app.code_mode.text is app.editor.preview_text                      # one transcript for both modes
 assert app.code_mode.__dict__.get("_tab_before") is not None             # Code mode brought up the Codes tab
 ok("one transcript; the codebook in the side panel's Codes tab")
+cm = app.code_mode
+assert not app.settings.get("code_confidence") and "LOW" in cm._blanked       # plain in Code mode at first
+cm.var_confidence.set(True); cm.confidence_changed()  # (the stub runs no traces)
+assert app.settings["code_confidence"] and not set(cm.CONFIDENCE) & cm._blanked  # shown at once
+app._set_tx_mode("edit")
+assert not set(cm.EDIT_LOOK) & cm._blanked and "CODED" in cm._blanked          # Edit mode: its own marks; Code's plain
+app._set_tx_mode("code")
+assert not set(cm.CONFIDENCE) & cm._blanked and "EDITSEG" in cm._blanked     # remembered
+cm.var_confidence.set(False); cm.confidence_changed()
+assert set(cm.CONFIDENCE) <= cm._blanked
+ok("Show ▾ ▸ Confidence colours: off at first, on at once, remembered across switches")
 
 print("[3] speakers in Code mode act on what is selected there")
 roster = app._roster()

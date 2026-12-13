@@ -84,6 +84,7 @@ KEYS: Dict[str, Setting] = {
 }
 # keys made from a name: the prefix stands for them all
 PREFIXES: Dict[str, Setting] = {
+    "code_confidence": Setting(False, bool, "Code mode shows the words' confidence colours, as Edit mode does (Show ▾)"),
     "cd_show_": Setting(True, bool, "Code mode's Show ▾: episodes, codes, comments (cd_show_episodes …)"),
 }
 
