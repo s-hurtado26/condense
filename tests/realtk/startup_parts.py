@@ -67,13 +67,22 @@ t1 = time.perf_counter()
 app = appmod.CondenseApp()
 t_made = time.perf_counter() - t1
 app.geometry("1440x900+0+0")
+stack[:] = ["<layout>"]
 t2 = time.perf_counter(); app.update_idletasks(); t_idle = time.perf_counter() - t2
+stack[:] = ["<draw>"]
 t3 = time.perf_counter(); app.update(); t_update = time.perf_counter() - t3
 t_total = time.perf_counter() - t0
 
+def widgets(w):
+    out = collections.Counter([w.winfo_class()])
+    for c in w.winfo_children():
+        out.update(widgets(c))
+    return out
+kinds = widgets(app)
+
 edges = [{"parent": p, "name": n, "ms": round(s * 1000, 1), "calls": count[(p, n)]} for (p, n), s in incl.items()]
 print(json.dumps({"import": t_import, "made": t_made, "idle": t_idle, "update": t_update, "total": t_total,
-                  "edges": edges}))
+                  "edges": edges, "widgets": sum(kinds.values()), "kinds": kinds.most_common(12)}))
 app.destroy()
 """
 
@@ -133,6 +142,11 @@ def main():
           f"on screen after {best['total'] * 1000:.0f} ms")
     print("    inside CondenseApp() — inclusive times, parts over 5 ms, three levels:")
     tree(best["edges"], "CondenseApp.__init__")
+    print("    our callbacks during the first layout (update_idletasks), over 1 ms:")
+    tree(best["edges"], "<layout>", depth=2, min_ms=1.0)
+    print("    … and during the first draw (update), over 1 ms:")
+    tree(best["edges"], "<draw>", depth=2, min_ms=1.0)
+    print(f"    widgets: {best['widgets']} — " + ", ".join(f"{k} {n}" for k, n in best["kinds"]))
     out = os.environ.get("STARTUP_JSON")
     if out:
         Path(out).write_text(json.dumps(best), encoding="utf-8")
