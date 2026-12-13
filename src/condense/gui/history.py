@@ -19,8 +19,7 @@ class HistoryMixin:
             st["pending"][str(doc.path)] = doc.path
             st["last"] = time.monotonic()
             if st["thread"] is None:
-                st["thread"] = threading.Thread(target=self._export_worker, args=(st,), daemon=True)
-                st["thread"].start()
+                st["thread"] = self._background(lambda: self._export_worker(st), what="Updating the exports")
         return {}
 
     EXPORT_SETTLE_S = 1.2  # a pause after the last change first: several speakers in a row → one export

@@ -225,7 +225,7 @@ class QueueMixin:
     def _settings_snapshot(self) -> Dict:
         try:
             num_speakers = int(self.var_num_speakers.get())
-        except Exception:
+        except (tk.TclError, ValueError):
             num_speakers = 0
         return {
             "respect_llc": self.var_respect_llc.get(),
@@ -392,7 +392,7 @@ class QueueMixin:
         try:
             y = self.queue_tree.winfo_pointery() - self.queue_tree.winfo_rooty()
             iid = self.queue_tree.identify_row(y)
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             return ""
         task = next((t for t in self.jobs if t["id"] == iid), None)
         if task is None:

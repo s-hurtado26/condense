@@ -114,7 +114,7 @@ class TrimDialogMixin:
                 if data:
                     self.msg_queue.put({"type": "trim_ui", "kind": "still", "data": data, "st": st})
 
-            threading.Thread(target=work, daemon=True).start()
+            self._background(work, what="The trim window's picture")
 
         def set_pos(t):
             st["pos"] = max(0.0, min(dur, t))
@@ -236,7 +236,7 @@ class TrimDialogMixin:
             except Exception as exc:  # noqa: BLE001  (the window works without them)
                 log.warning("The trim window's waveform and frames: %s", exc, exc_info=True)
 
-        threading.Thread(target=make_images, daemon=True).start()
+        self._background(make_images, what="The trim window's waveform and frames")
         st.update(redraw=redraw, set_pos=set_pos, mark_start=mark_start, mark_end=mark_end, remove=remove_selected, save=save,
                   close=close, play5=play5)
         set_pos(0.0)

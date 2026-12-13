@@ -115,7 +115,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         except Exception:
             pass
 
-        threading.Thread(target=self._probe_system, daemon=True).start()
+        self._background(self._probe_system, what="Checking the system (ffmpeg, Whisper, the GPU)")
         self._attach_log()
         self.after(100, self._poll_queue)
 
@@ -194,7 +194,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
                     if not str(w.cget("style")).startswith("On"):
                         w.configure(style=rounded.scrollbar_style(w.master, "Vertical" if str(w.cget("orient")) == "vertical"
                                                                   else "Horizontal"))
-                except Exception:  # noqa: BLE001
+                except WIDGET_ERRORS:  # noqa: BLE001
                     pass
             self.bind_class("TScrollbar", "<Map>", on_surface, add="+")
 
@@ -273,7 +273,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         def remember(event):
             try:
                 top = event.widget.winfo_toplevel()
-            except Exception:
+            except WIDGET_ERRORS:
                 return
             if top is not None and top.winfo_class() in ("Toplevel", "Tk"):
                 self._front["last"] = top
@@ -287,7 +287,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
                 # transcript without them — on the Mac until a dialog was opened and closed)
                 if getattr(w, "condense_tooltip", False) or self.tk.getboolean(w.wm_overrideredirect() or 0):
                     return
-            except Exception:
+            except tk.TclError:
                 pass
             opener = self._front.get("last")
             try:
@@ -295,7 +295,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
                 # transient window can't go to another screen, it disappears when dragged there
                 if opener is not None and opener is not w and opener.winfo_exists() and not getattr(w, "condense_free", False):
                     self._tie(w, opener)
-            except Exception:
+            except tk.TclError:
                 pass
 
             def front():
@@ -303,7 +303,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
                     if w.winfo_exists():
                         w.lift()
                         w.focus_force()
-                except Exception:
+                except WIDGET_ERRORS:
                     pass
             self.after_idle(front)
             self.after(120, front)  # some window managers place the window only after mapping it
@@ -327,7 +327,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         def update(*_):
             try:
                 empty = not var.get() and self.focus_get() is not entry
-            except Exception:  # noqa: BLE001
+            except WIDGET_ERRORS:  # noqa: BLE001
                 empty = not var.get()
             if empty:
                 hint.place(x=4, rely=0.5, anchor="w")
@@ -463,7 +463,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         try:
             if widget.winfo_toplevel() is self:
                 widget.configure(takefocus=0)
-        except Exception:  # noqa: BLE001
+        except WIDGET_ERRORS:  # noqa: BLE001
             pass
         return widget
 
@@ -475,13 +475,13 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
             return False
         try:
             return widget.winfo_class() in self.TYPING_CLASSES
-        except Exception:  # noqa: BLE001
+        except WIDGET_ERRORS:  # noqa: BLE001
             return False
 
     def _in_main_window(self, widget) -> bool:
         try:
             return widget is not None and widget.winfo_toplevel() is self
-        except Exception:  # noqa: BLE001
+        except WIDGET_ERRORS:  # noqa: BLE001
             return False
 
     def _key_space(self, event):
@@ -529,7 +529,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
                 widget.focus_force()
             else:
                 widget.focus_set()
-        except Exception:  # noqa: BLE001
+        except WIDGET_ERRORS:  # noqa: BLE001
             pass
 
     def _back_to_transcript(self, _event=None):
@@ -766,7 +766,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         if "_aqua" not in self.__dict__:
             try:
                 self._aqua = str(self.tk.call("tk", "windowingsystem")) == "aqua"
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 self._aqua = False
         return self._aqua
 
@@ -778,7 +778,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
             return
         try:
             win.transient(parent or self)
-        except Exception:  # noqa: BLE001
+        except tk.TclError:  # noqa: BLE001
             pass
 
     def _export_items(self) -> List[Tuple]:
@@ -887,7 +887,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
     def _progress_from_var(self):
         try:
             v = float(self.progress_var.get())
-        except Exception:  # noqa: BLE001
+        except (tk.TclError, ValueError):  # noqa: BLE001
             return
         self._progress(v / 100.0 if 0.0 < v else None)
 
@@ -901,7 +901,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         if job is not None:
             try:
                 self.after_cancel(job)
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 pass
             self._progress_hide_job = None
         if fraction is None:
@@ -1008,7 +1008,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
                 area_h = int(self.right_area.winfo_height())
                 if area_h > 200:
                     height = max(110, min(height, area_h - self._tl_keep()))
-            except Exception:
+            except tk.TclError:
                 pass
             self.right_area.add(self.tl_frame, minsize=70, height=height, stretch="never")
             self.tl_shown = True
@@ -1077,7 +1077,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
                 continue
             try:
                 var.set(value)
-            except Exception:
+            except tk.TclError:
                 pass
         self.lbl_hb_q.config(text=self._quality_text(self.var_hb_quality.get()))
         if self.var_remember_token.get():
@@ -1098,7 +1098,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         try:
             try:
                 full = bool(int(self.attributes("-fullscreen")))
-            except Exception:
+            except tk.TclError:
                 full = False
             if not full:  # a full-screen size would reopen as an oversized ordinary window
                 self.settings["geometry"] = self.geometry()

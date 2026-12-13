@@ -88,28 +88,15 @@ class RenamingMixin:
             which = roles()  # (read here: Tk's variables only from the main thread)
             st["info"].config(text="Looking at the recordings…")
 
-            def work():
-                try:
-                    out["rows"] = rn.plan(project, pats, roles=which)
-                except Exception as exc:
-                    out["error"] = str(exc)
+            def work() -> Dict:
+                return {"rows": rn.plan(project, pats, roles=which)}
 
-            out: Dict = {}
-            if wait:
-                work()
-                return finish(out)
-            th = threading.Thread(target=work, daemon=True)
-            th.start()
-
-            def poll():
-                if th.is_alive():
-                    win.after(150, poll)
-                else:
-                    finish(out)
-            win.after(150, poll)
-            return None
+            return self._background(work, finish, failed=lambda exc: finish({"error": str(exc)}),
+                                    what="Planning the new names", wait=wait)
 
         def finish(out):
+            if not win.winfo_exists():
+                return 0  # (closed while it looked)
             if "error" in out:
                 st["info"].config(text=f"Could not read the project: {out['error']}")
                 return 0

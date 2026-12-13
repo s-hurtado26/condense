@@ -107,10 +107,7 @@ class SubtitlesMixin:
                     q.put({"type": "subtitles", "event": "failed", "name": j["name"], "error": str(exc)})
             q.put({"type": "subtitles", "event": "all_done", "done": done, "failed": failed})
 
-        if wait:
-            work()
-            return None
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, what="Video with subtitles", wait=wait)
         return None
 
     def _on_subtitles_msg(self, msg: Dict):

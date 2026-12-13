@@ -326,7 +326,7 @@ class CodingMixin:
                 self._cd_follow_to(pos)
             try:
                 self.cd_text.focus_set()
-            except Exception:
+            except tk.TclError:
                 pass
         else:
             if self.__dict__.get("_tx_stale"):  # changed while coding: brought up to date now
@@ -338,7 +338,7 @@ class CodingMixin:
                     self._select_span(i)
             try:
                 self.preview_text.focus_set()
-            except Exception:
+            except tk.TclError:
                 pass
         # (the timeline shows the same in both modes, and the video column keeps its width: neither is drawn again —
         # if the timeline's height changes below, its own resize draws it)
@@ -399,7 +399,7 @@ class CodingMixin:
         try:
             self.cd_text.see(f"{line}.{c0}")
             self.cd_text.mark_set(tk.INSERT, f"{line}.{c0}")
-        except Exception:
+        except tk.TclError:
             pass
         return n
 
@@ -1097,7 +1097,7 @@ class CodingMixin:
         pens = self.__dict__.setdefault("_cd_pens", [])
         try:
             tw = int(t.winfo_width())
-        except Exception:
+        except tk.TclError:
             tw = 0
         used = 0
         for b, r in comments:
@@ -1116,7 +1116,7 @@ class CodingMixin:
             lbl.condense_memo = (r.get("memo") or "(a comment)").strip()
             try:
                 tags = t.tag_names(index)
-            except Exception:
+            except tk.TclError:
                 tags = ()
             ep = next((int(n[3:]) for n in reversed(tuple(tags)) if str(n).startswith("EPB")), None)
             bg = self._cd_ep_tints[ep] if ep is not None else TEXT_BG

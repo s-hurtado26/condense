@@ -95,8 +95,7 @@ class RerunMixin:
                 self._rerun_proc = None
                 shutil.rmtree(tmp, ignore_errors=True)
 
-        self._rerun_thread = threading.Thread(target=job, daemon=True)
-        self._rerun_thread.start()
+        self._rerun_thread = self._background(job, what="Re-running part of the transcript")
 
     def _handle_rerun_message(self, msg: Dict):
         kind = msg.get("kind")
@@ -408,7 +407,7 @@ class RerunMixin:
         def run():
             try:
                 n = int(v_n.get())
-            except Exception:
+            except (tk.TclError, ValueError):
                 n = 0
             win.destroy()
             return self._launch_rediarization(v_method.get(), n, bool(v_keep.get()), seg_range)

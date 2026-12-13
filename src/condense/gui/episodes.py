@@ -433,10 +433,7 @@ class EpisodesMixin:
             except Exception as exc:
                 self.msg_queue.put({"type": "episode", "event": "failed", "error": str(exc)})
 
-        if wait:
-            work()
-            return None
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, what="Exporting a clip", wait=wait)
         return None
 
     def _on_episode_msg(self, msg: Dict):
@@ -788,7 +785,7 @@ class EpisodesMixin:
                     return
                 if not drain():
                     win.after(150, poll)
-            threading.Thread(target=work, daemon=True).start()
+            self._background(work, what="Finding interview clips")
             win.after(150, poll)
             return None
 

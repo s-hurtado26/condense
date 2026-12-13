@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.50.0 — 2026-12-12
+
+The other areas, tidied the same way. (The interface, step four.)
+
+- **All background work runs one way.** That covers 17 places that each started a thread of their own: the system
+  check at start-up, checking for and installing updates, exporting clips, trimmed recordings, videos with
+  subtitles and MAXQDA copies, finding gaps and interview clips, the project panel and the overview, the trim
+  window's pictures, re-running a passage, the background exports, and planning new names. An error in any of them
+  now goes to the Console tab with where it happened, instead of being lost. A test keeps new ones on that path.
+- **Fixed: the MAXQDA copy wrote to the Console tab from its own thread,** which Tk doesn't allow. It could crash or
+  freeze the window on some systems.
+- **About 95 more catches narrowed** to what they mean: a window already closed, a widget Tk has but Python doesn't
+  know (a combobox's drop-down list), a number typed that isn't one, or a program that couldn't start. Mistakes
+  elsewhere now reach the Console tab instead of being silently skipped.
+- **The Transcript tab is built in parts** (toolbar, player, info line, transcript area, segment editor, text, keys),
+  not one 371-line function; the Workshop sections window is a class of its own, not one 354-line function. Both
+  look and work the same.
+- The tests' stand-in for Tk now answers like Tk where the broad catches had hidden the gaps: its Tcl interpreter,
+  tkinter's constants, and Tk's error for an empty selection.
+
 ## 0.49.0 — 2026-12-12
 
 The video area, tidied. (The interface, step three.)

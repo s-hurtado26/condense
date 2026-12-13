@@ -19,7 +19,7 @@ class BackgroundMixin:
 
     def _background(self, work: Callable[[], object], done: Optional[Callable[[object], object]] = None,
                     failed: Optional[Callable[[BaseException], object]] = None, what: str = "", wait: bool = False):
-        """Returns done's result when wait=True, else None."""
+        """Returns done's result when wait=True, else the thread (for the few callers that join it or ask if it is alive)."""
         if wait:
             try:
                 value = work()
@@ -36,8 +36,9 @@ class BackgroundMixin:
             if done is not None:
                 self._on_tk(done, value)
 
-        threading.Thread(target=run, daemon=True, name=what or getattr(work, "__name__", "background")).start()
-        return None
+        thread = threading.Thread(target=run, daemon=True, name=what or getattr(work, "__name__", "background"))
+        thread.start()
+        return thread
 
     def report_callback_exception(self, exc, val, tb):
         """An error in a click, a key or a timer (Tk calls this): on the Console tab too, not only in the log file."""

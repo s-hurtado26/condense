@@ -16,7 +16,7 @@ class GapsMixin:
         pt = self.preview_text
         try:
             a, b = pt.index("sel.first"), pt.index("sel.last")
-        except Exception:
+        except tk.TclError:
             a = b = None
         if a and b and a != b:
             (l0, c0), (l1, c1) = self._ix(a), self._ix(b)
@@ -166,11 +166,10 @@ class GapsMixin:
         self._tool(bar, "Close", lambda: (st["stop"].set(), win.destroy())).pack(side=tk.RIGHT, padx=(0, 6))
         tree.bind("<Double-Button-1>", lambda e: listen())
         api = {"state": st, "retranscribe": retranscribe, "show": show, "tree": tree}
+        self._background(work, what="Looking for gaps in the transcript", wait=wait)
         if wait:
-            work()
             poll()
             return win, api
-        threading.Thread(target=work, daemon=True).start()
         win.after(200, poll)
         return win, api
 

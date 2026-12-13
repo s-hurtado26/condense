@@ -762,7 +762,7 @@ class CodingTimelineMixin:
         try:
             if int(cv.cget("height")) != height:
                 cv.configure(height=height)
-        except Exception:
+        except tk.TclError:
             pass
         x0p, x1p = self._cdt_plot()
         f = self.f
@@ -928,7 +928,7 @@ class CodingTimelineMixin:
             ox = x0 + (x1 - x0) * max(0.0, min(dur, pos)) / max(dur, 1e-6)
             try:
                 self.cdt_overview.coords(item, ox, 0, ox, OVERVIEW_H)
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 pass
 
     def _cdt_tick(self, pos: float):
@@ -964,7 +964,7 @@ class CodingTimelineMixin:
         if job is not None:
             try:
                 self.after_cancel(job)
-            except Exception:
+            except tk.TclError:
                 pass
 
         def settle():
@@ -996,7 +996,7 @@ class CodingTimelineMixin:
                     data = ff.frame(media, vt, ff.height(FRAMES_H), "ppm", timeout=20)
                 q.put((gen, t, data))
 
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, what="The timeline’s video frames")
         self.after(150, self._cdt_frames_drain)
         return missing
 
@@ -1029,7 +1029,7 @@ class CodingTimelineMixin:
                     img = cv.create_image(x, y, image=thumbs[t])
                     cv.tag_raise(img, ph)  # where the placeholder was in the drawing order (the playhead stays above)
                     cv.delete(ph)
-                except Exception:
+                except tk.TclError:
                     pass
         want = self.cdt.get("frame_want") or []
         if any(t not in thumbs for t in want):
@@ -1170,7 +1170,7 @@ class CodingTimelineMixin:
     def _cdt_press(self, event):
         try:
             self.cd_timeline.focus_set()
-        except Exception:
+        except tk.TclError:
             pass
         if self.active_doc is None:
             return None
@@ -1250,7 +1250,7 @@ class CodingTimelineMixin:
                 d["t"] = max(0.0, self._cdt_t(event.x) - d["dt"])
                 try:
                     self.cd_timeline.configure(cursor="sb_h_double_arrow")
-                except Exception:  # noqa: BLE001
+                except tk.TclError:  # noqa: BLE001
                     pass
         else:
             if abs(event.x - d["x"]) > 3:
@@ -1292,7 +1292,7 @@ class CodingTimelineMixin:
             if job is not None:
                 try:
                     self.after_cancel(job)
-                except Exception:
+                except tk.TclError:
                     pass
             self._scrub_job = self._scrub_target = None
             return self._cdt_jump(self._cdt_t(event.x))
@@ -1318,13 +1318,13 @@ class CodingTimelineMixin:
             cv.coords(ph, x, 0, x, (self.cdt.get("rows") or {}).get("bottom", (0, 60))[1])
         try:
             self.lbl_time.configure(text=f"{short_ts(t)[:-2]} / {short_ts(self._duration())[:-2]}")
-        except Exception:
+        except tk.TclError:
             pass
         job = self.__dict__.get("_scrub_job")
         if job is not None:
             try:
                 self.after_cancel(job)
-            except Exception:
+            except tk.TclError:
                 pass
         self._scrub_job = self.after(180, self._timeline_settle)
         return t

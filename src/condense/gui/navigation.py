@@ -12,7 +12,7 @@ class NavigationMixin:
         """Segments touched by the mouse selection in the transcript (empty if nothing is selected)."""
         try:
             rng = self.preview_text.tag_ranges("sel")
-        except Exception:
+        except tk.TclError:
             return []
         if not rng or len(rng) < 2:
             return []

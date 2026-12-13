@@ -73,7 +73,7 @@ class PopupMenu:
     def native(self) -> bool:
         try:
             return str(self.master.tk.call("tk", "windowingsystem")) == "aqua"
-        except Exception:
+        except tk.TclError:
             return False
 
     def native_menu(self, master=None) -> tk.Menu:
@@ -128,7 +128,7 @@ class PopupMenu:
         win.overrideredirect(True)
         try:
             win.attributes("-topmost", True)
-        except Exception:
+        except tk.TclError:
             pass
         border = tk.Frame(win, bg=T["border"], padx=1, pady=1)
         border.pack(fill=tk.BOTH, expand=True)
@@ -177,7 +177,7 @@ class PopupMenu:
         if self.parent is None:
             try:  # where the keys went before: they go back there when the menu closes
                 self._prev_focus = self.master.focus_get()
-            except Exception:
+            except (tk.TclError, KeyError):
                 self._prev_focus = None
             self._grab()
             import time
@@ -185,7 +185,7 @@ class PopupMenu:
             self._poll = win.after(300, self._check_focus)
         try:
             win.focus_force()
-        except Exception:
+        except tk.TclError:
             pass
 
     def _grab(self):
@@ -195,10 +195,10 @@ class PopupMenu:
                 win.grab_set_global()  # as Tk's own combobox lists do on X11: a click anywhere comes here first
             else:
                 win.grab_set()
-        except Exception:
+        except tk.TclError:
             try:
                 win.grab_set()
-            except Exception:
+            except tk.TclError:
                 pass
 
     def unpost(self, all_levels: bool = False):
@@ -210,16 +210,16 @@ class PopupMenu:
             if self._poll is not None:
                 try:
                     win.after_cancel(self._poll)
-                except Exception:
+                except tk.TclError:
                     pass
                 self._poll = None
             try:
                 win.grab_release()
-            except Exception:
+            except tk.TclError:
                 pass
             try:
                 win.destroy()
-            except Exception:
+            except tk.TclError:
                 pass
             prev = self.__dict__.get("_prev_focus")
             self._prev_focus = None
@@ -227,7 +227,7 @@ class PopupMenu:
                 try:  # without this the keys went nowhere after a menu (on Linux): no ↑/↓ or Return in the transcript
                     if prev.winfo_exists():
                         prev.focus_force()
-                except Exception:
+                except tk.TclError:
                     pass
         if all_levels and self.parent is not None:
             self.parent.unpost(all_levels=True)
@@ -256,7 +256,7 @@ class PopupMenu:
             return
         try:
             focused = self.win.focus_displayof()
-        except Exception:
+        except tk.TclError:
             focused = None
         if focused is None:
             self.unpost()
@@ -313,7 +313,7 @@ class PopupMenu:
                 self.child._move(+1)
                 try:
                     self.child.win.focus_force()
-                except Exception:
+                except tk.TclError:
                     pass
 
     def _escape(self, only_self: bool = False):
@@ -325,5 +325,5 @@ class PopupMenu:
             parent.child = None
             try:
                 parent.win.focus_force()
-            except Exception:
+            except tk.TclError:
                 pass

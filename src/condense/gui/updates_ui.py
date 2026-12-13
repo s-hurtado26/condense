@@ -32,7 +32,7 @@ class UpdatesMixin:
             except Exception as exc:
                 self._update_q.put(("check_failed", str(exc), manual))
 
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, what="Checking for updates")
         self.after(200, self._poll_updates)
 
     def _poll_updates(self):
@@ -139,7 +139,7 @@ class UpdatesMixin:
                 code = 1
             self._update_q.put(("updated", code))
 
-        threading.Thread(target=work, daemon=True).start()
+        self._background(work, what="Updating Condense")
         self.after(200, self._poll_updates)
 
     def _restart_app(self):

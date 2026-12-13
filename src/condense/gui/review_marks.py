@@ -89,7 +89,7 @@ class ReviewMarksMixin:
                 return None
             if str(self.notebook.select()) != str(self.tab_preview):
                 return None
-        except Exception:
+        except WIDGET_ERRORS:
             return None
         self._check_and_next()
         return "break"

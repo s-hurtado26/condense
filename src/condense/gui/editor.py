@@ -6,6 +6,18 @@ from condense.gui import textrender
 from condense.gui._common import *  # noqa: F401,F403
 
 
+
+def _key(fn):
+    """A key of the transcript: fn, and "break". A plain <Key-c> binding also fires for ⌘C / Ctrl+C: step aside when a
+    modifier is held, so copy, ⌘1–3 (tabs), ⌘R (start queue) and ⌃1–9 (Alt+1–9) keep working from the transcript.
+    Shift, Caps Lock and Num Lock are not modifiers here, nor the fn bit a Mac puts on ↑/↓ (see widgets.SHORTCUT_MODS)."""
+    def handler(event=None):
+        if event is not None and is_shortcut(event):
+            return None
+        fn()
+        return "break"
+    return handler
+
 class EditorMixin:
     # ------------------------------------------------------------------ transcript editor
     PLAYER_LATENCY_S = 0.25  # ffplay start-up delay; keeps the follow-along highlight in sync
@@ -13,9 +25,31 @@ class EditorMixin:
     EDIT_HINT = "Unchanged words keep their timing; corrected words are timed within the ones they replace. Every change is logged."
 
     def _build_preview_tab(self):
-        T = THEME
+        """The Transcript tab, top to bottom: the mode switch and Edit's toolbar, the player, the info line, then the
+        transcript (Edit mode's text with the segment editor under it; Code mode lies under it) beside the video."""
         tab = self.tab_preview
+        self._build_tx_toolbar(tab)
+        self._build_player_row(tab)
+        self._build_info_row(tab)
+        frame = self._build_tx_area(tab)
+        self._build_segment_editor(frame)
+        self._build_video_panel()
+        self._build_transcript_text(frame)
+        self._bind_transcript_keys(self.preview_text)
+        # player state
+        self.playing = False
+        self.play_pos = 0.0
+        self._play_from = 0.0
+        self._play_t0 = 0.0
+        self._play_until: Optional[float] = None
+        self._play_speed = 1.0
+        self._tick_job = None
+        self.span_starts: List[float] = []
+        self.span_lookup: Dict[Tuple[int, int], int] = {}
+        self.seg_ranges: Dict[int, Tuple[str, str]] = {}
 
+    def _build_tx_toolbar(self, tab):
+        T = THEME
         # ---- the mode (Code / Edit, ⌘E), then the toolbar of that mode ----
         toprow = tk.Frame(tab, bg=T["bg_panel"])
         toprow.pack(fill=tk.X)
@@ -77,6 +111,8 @@ class EditorMixin:
         self._persist["autoplay"] = self.var_autoplay
         self._persist["show_pct"] = self.var_show_pct
 
+    def _build_player_row(self, tab):
+        T = THEME
         # ---- player: the controls; its options in one menu ----
         player = self._flow(tab, padx=5, pady=5, bg=T["bg_card"])
         player.pack(fill=tk.X, pady=(4, 0), ipady=3)
@@ -144,6 +180,9 @@ class EditorMixin:
         self.lbl_word = self._label(player, "", font="small", fg=T["fg_dim"], anchor="w")
         player.add(self.lbl_word)
 
+    def _build_info_row(self, tab):
+        """The open transcript's summary line, and the transcript's text size on its right."""
+        T = THEME
         info = tk.Frame(tab, bg=T["bg_panel"])
         info.pack(fill=tk.X, pady=(6, 4))
         # Fixed heights for the lines that change on every ↑/↓: if they grew or shrank, the transcript would jump.
@@ -181,6 +220,9 @@ class EditorMixin:
                                           fg=T["fg_secondary"], bg=T["bg_panel"], height=1, anchor="w", justify=tk.LEFT)
         self.lbl_ci_summary.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
+    def _build_tx_area(self, tab):
+        """The pane beside the video where Edit and Code mode lie one above the other; returns Edit mode's frame."""
+        T = THEME
         self.tx_paned = tk.PanedWindow(tab, orient=tk.HORIZONTAL, sashwidth=6, sashrelief=tk.FLAT, bd=0, bg=T["bg_panel"], showhandle=False)
         self.tx_paned.pack(fill=tk.BOTH, expand=True)
         self._build_find_bar(tab, before=self.tx_paned)
@@ -194,6 +236,10 @@ class EditorMixin:
         self.tx_text_frame = frame  # Edit mode; Code mode (cd_split: the codebook and the coding view) lies under it
         frame.rowconfigure(0, weight=1)
         frame.columnconfigure(0, weight=1)
+        return frame
+
+    def _build_segment_editor(self, frame):
+        T = THEME
         # --- segment editor: under the transcript, as wide as it (the video beside them runs down to the timeline) ---
         ep = tk.Frame(frame, bg=T["bg_card"], padx=10, pady=8)
         ep.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
@@ -269,7 +315,9 @@ class EditorMixin:
         self.edit_seg_idx: Optional[int] = None
         self.edit_original = ("", "")
 
-        self._build_video_panel()
+    def _build_transcript_text(self, frame):
+        """Edit mode's transcript: read-only text with the checked bar in its margin, and its tags."""
+        T = THEME
         # checked segments: a thin green bar in the margin beside their lines (instead of a ✓ in the text)
         self.check_bar = tk.Canvas(frame, width=self.CHECK_BAR_W, bg="#0b0d13", highlightthickness=0, bd=0)
         self.preview_text = tk.Text(frame, bg="#0b0d13", fg=T["fg_primary"], font=self.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
@@ -306,6 +354,9 @@ class EditorMixin:
         for i, color in enumerate(eplib.PALETTE):
             pt.tag_config(f"EPC{i}", foreground=color, font=self.f["small_bold"], spacing1=6, spacing3=2)
         pt.tag_config("MULTISEL", background="#3a2f5c")
+
+    def _bind_transcript_keys(self, pt):
+        """The single keys of the transcript (it is read-only, so they never type), and the boxes' Esc and Tab."""
         pt.bind("<ButtonRelease-1>", self._on_text_click)
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
             pt.bind(seq, lambda e: (self._transcript_menu(e), "break")[-1])  # re-transcribe / play what is highlighted
@@ -314,45 +365,38 @@ class EditorMixin:
         # A plain <Key-c> binding also fires for ⌘C / Ctrl+C: step aside when a modifier is held, so copy,
         # ⌘1–3 (tabs), ⌘R (start queue) and ⌃1–9 (Alt+1–9) keep working from the transcript. Shift, Caps Lock and
         # Num Lock are not modifiers here, nor the fn bit a Mac puts on ↑/↓ (see widgets.SHORTCUT_MODS).
-        def brk(fn):
-            def handler(event=None):
-                if event is not None and is_shortcut(event):
-                    return None
-                fn()
-                return "break"
-            return handler
         # single keys while the transcript has focus (it is read-only, so they never type anything)
-        pt.bind("<Right>", brk(lambda: self._jump_low_conf(+1)))
-        pt.bind("<Left>", brk(lambda: self._jump_low_conf(-1)))
-        pt.bind("<Down>", brk(lambda: self._move_segment(+1)))
-        pt.bind("<Up>", brk(lambda: self._move_segment(-1)))
-        pt.bind("<Shift-Down>", brk(lambda: self._move_segment(+1, extend=True)))
-        pt.bind("<Shift-Up>", brk(lambda: self._move_segment(-1, extend=True)))
-        pt.bind("<space>", brk(self._toggle_play))
+        pt.bind("<Right>", _key(lambda: self._jump_low_conf(+1)))
+        pt.bind("<Left>", _key(lambda: self._jump_low_conf(-1)))
+        pt.bind("<Down>", _key(lambda: self._move_segment(+1)))
+        pt.bind("<Up>", _key(lambda: self._move_segment(-1)))
+        pt.bind("<Shift-Down>", _key(lambda: self._move_segment(+1, extend=True)))
+        pt.bind("<Shift-Up>", _key(lambda: self._move_segment(-1, extend=True)))
+        pt.bind("<space>", _key(self._toggle_play))
         for d in range(1, 10):
-            pt.bind(f"<Key-{d}>", brk(lambda d=d: self._assign_speaker_number(d)))
+            pt.bind(f"<Key-{d}>", _key(lambda d=d: self._assign_speaker_number(d)))
             try:
-                pt.bind(f"<KeyPress-KP_{d}>", brk(lambda d=d: self._assign_speaker_number(d)))  # number pad
-            except Exception:
+                pt.bind(f"<KeyPress-KP_{d}>", _key(lambda d=d: self._assign_speaker_number(d)))  # number pad
+            except tk.TclError:  # (a Tk without those key names)
                 pass
-        pt.bind("<Key-0>", brk(self._add_speaker_quick))
+        pt.bind("<Key-0>", _key(self._add_speaker_quick))
         for k in ("c", "C"):
-            pt.bind(f"<Key-{k}>", brk(self._toggle_checked))
+            pt.bind(f"<Key-{k}>", _key(self._toggle_checked))
         for k in ("r", "R"):
-            pt.bind(f"<Key-{k}>", brk(self._replay_segment))
+            pt.bind(f"<Key-{k}>", _key(self._replay_segment))
         for k in ("x", "X"):
-            pt.bind(f"<Key-{k}>", brk(self._toggle_cut))
+            pt.bind(f"<Key-{k}>", _key(self._toggle_cut))
         for k in ("e", "E"):
-            pt.bind(f"<Key-{k}>", brk(self._mark_episode))
+            pt.bind(f"<Key-{k}>", _key(self._mark_episode))
         for k in ("p", "P"):
-            pt.bind(f"<Key-{k}>", brk(self._picture_now))  # a picture of this moment (or of the marked stretch)
+            pt.bind(f"<Key-{k}>", _key(self._picture_now))  # a picture of this moment (or of the marked stretch)
         for k in ("Delete",) + (("BackSpace",) if IS_MAC else ()):  # the Mac's delete key is BackSpace; asks first
-            pt.bind(f"<{k}>", brk(self._delete_segment))
+            pt.bind(f"<{k}>", _key(self._delete_segment))
         for keys, fn in ((("s", "S"), self._split_at_current_word), (("m", "M"), self._merge_with_next),
                          (("i", "I"), self._insert_segment_dialog)):
             for k in keys:
-                pt.bind(f"<Key-{k}>", brk(fn))
-        pt.bind("<Return>", brk(self._focus_editor))
+                pt.bind(f"<Key-{k}>", _key(fn))
+        pt.bind("<Return>", _key(self._focus_editor))
         # Ctrl/⌘ + mouse wheel over the transcript: its text size (like a browser)
         for widget in (pt, self.edit_text):
             widget.bind(f"<{MOD}-MouseWheel>", lambda e: (self._transcript_size_step(+1 if e.delta > 0 else -1), "break")[-1])
@@ -360,29 +404,17 @@ class EditorMixin:
                 widget.bind("<Control-Button-4>", lambda e: (self._transcript_size_step(+1), "break")[-1])
                 widget.bind("<Control-Button-5>", lambda e: (self._transcript_size_step(-1), "break")[-1])
         pt.bind(f"<{MOD}-Key-a>", lambda e: (self._select_all_segments(), "break")[-1])
-        self.edit_text.bind("<Tab>", brk(self._focus_transcript))  # a tab character is never wanted in a transcript
+        self.edit_text.bind("<Tab>", _key(self._focus_transcript))  # a tab character is never wanted in a transcript
         # Esc while typing: save and go back to the transcript (↑/↓ move on, Return edits again). Outside the text
         # boxes Esc still plays and pauses; "break" keeps it from doing both.
         self.edit_text.bind("<Escape>", lambda e: (self._focus_transcript(), "break")[-1])
         self.ent_seg_note.bind("<Escape>", lambda e: (self._close_note(), "break")[-1])
         for k in ("n", "N"):
-            pt.bind(f"<Key-{k}>", brk(self._open_note))
+            pt.bind(f"<Key-{k}>", _key(self._open_note))
         self.cmb_seg_speaker.bind("<<ComboboxSelected>>", lambda e: self._on_speaker_combo())
         self.sel_segs: List[int] = []
         self.sel_anchor: Optional[int] = None
         self._sel_nseg = 0
-
-        # player state
-        self.playing = False
-        self.play_pos = 0.0
-        self._play_from = 0.0
-        self._play_t0 = 0.0
-        self._play_until: Optional[float] = None
-        self._play_speed = 1.0
-        self._tick_job = None
-        self.span_starts: List[float] = []
-        self.span_lookup: Dict[Tuple[int, int], int] = {}
-        self.seg_ranges: Dict[int, Tuple[str, str]] = {}
 
     # ----- rendering -----
     def _rerender(self, keep_view: bool = True):
@@ -403,7 +435,7 @@ class EditorMixin:
         if not (anchor and self._restore_view_anchor(anchor)):
             try:
                 self.preview_text.yview_moveto(top)
-            except Exception:
+            except tk.TclError:
                 pass
         if keep is not None:
             idx = self.span_lookup.get(keep[:2])
@@ -452,7 +484,7 @@ class EditorMixin:
         if job is not None:
             try:
                 self.after_cancel(job)
-            except Exception:
+            except tk.TclError:
                 pass
         self._tx_unfreeze_job = self.after(self.TX_RESIZE_REST_MS, self._tx_unfreeze)
 
@@ -511,7 +543,7 @@ class EditorMixin:
         if self.__dict__.get("_check_bar_job") is None:
             try:
                 self._check_bar_job = self.after_idle(self._draw_check_bar)
-            except Exception:
+            except tk.TclError:
                 self._check_bar_job = None
 
     def _checked_bar_spans(self) -> List[Tuple[int, int]]:
@@ -569,7 +601,7 @@ class EditorMixin:
         sp = self.word_spans[i]
         try:
             bb = self.preview_text.bbox(f"{sp['line']}.{sp['c0']}")
-        except Exception:
+        except tk.TclError:
             return None
         return (int(bb[1]), int(bb[3])) if isinstance(bb, tuple) and len(bb) == 4 else None
 
