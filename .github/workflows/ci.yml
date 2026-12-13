@@ -107,6 +107,17 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/baseline.py
           else python tests/realtk/baseline.py; fi
 
+      - name: Where start-up goes, part by part (informational)
+        continue-on-error: true
+        shell: bash
+        env:
+          PYTHONPATH: src${{ runner.os == 'Windows' && ';' || ':' }}tests/realtk
+          PYTHONUTF8: "1"
+        run: |
+          export CONDENSE_WORK="${{ runner.temp }}/startup_parts"
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/startup_parts.py
+          else python tests/realtk/startup_parts.py; fi
+
       - name: Why large redraws are slow on the Mac — each part turned off on its own (informational)
         continue-on-error: true
         shell: bash
@@ -197,6 +208,13 @@ jobs:
         run: |
           export CONDENSE_WORK="${{ runner.temp }}/baseline" HOME="${{ runner.temp }}/baseline_home"; mkdir -p "$HOME"
           venv/bin/python tests/realtk/baseline.py
+      - name: Where start-up goes with this Tk, part by part (informational)
+        continue-on-error: true
+        env:
+          PYTHONPATH: tests/realtk
+        run: |
+          export CONDENSE_WORK="${{ runner.temp }}/startup_parts"
+          venv/bin/python tests/realtk/startup_parts.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
