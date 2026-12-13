@@ -366,8 +366,39 @@ class ScrollFrame(tk.Frame):
         self.canvas.configure(yscrollcommand=self.vsb.set)
         self.vsb.pack(side=tk.RIGHT, fill=tk.Y)
         self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._win, width=e.width))
+        self._width = None      # the inner frame's width, as last given
+        self._region = None     # the scroll region, as last set
+        self._region_job = None
+        self.inner.bind("<Configure>", self._inner_changed)
+        self.canvas.bind("<Configure>", self._canvas_changed)
+        self.canvas.bind("<Map>", self._shown, add="+")
+
+    # Only while it is on screen, and only when something changed. Each change sets off another layout: the inner
+    # frame's width rewraps its labels, which changes its height, which changes the scroll region. In a hidden tab
+    # (the Settings tab at start-up) that went round ~1,000 times during the first layout, which with Tk 9 on the Mac
+    # took about a second (0.62.2). A hidden frame is brought up to date when it is shown.
+    def _canvas_changed(self, event=None):
+        if not self.canvas.winfo_viewable():
+            return
+        width = event.width if event is not None else self.canvas.winfo_width()
+        if width > 1 and width != self._width:
+            self._width = width
+            self.canvas.itemconfigure(self._win, width=width)
+
+    def _inner_changed(self, event=None):
+        if self._region_job is None and self.canvas.winfo_viewable():
+            self._region_job = later(self, 0, self._update_region)  # once, when Tk is idle
+
+    def _update_region(self):
+        self._region_job = None
+        region = self.canvas.bbox("all")
+        if region and region != self._region:
+            self._region = region
+            self.canvas.configure(scrollregion=region)
+
+    def _shown(self, event=None):
+        self._canvas_changed()
+        self._inner_changed()
 
     def scroll_pixels(self, px: int) -> None:
         scroll_canvas_pixels(self.canvas, px)

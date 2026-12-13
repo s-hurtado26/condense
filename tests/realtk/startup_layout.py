@@ -82,7 +82,11 @@ if variant == "as it is":  # how often the Settings tab's labels are told their 
 removed = before - count(app)
 t = time.perf_counter(); app.update_idletasks(); idle = time.perf_counter() - t
 t = time.perf_counter(); app.update(); draw = time.perf_counter() - t
-print(json.dumps({"idle": idle, "draw": draw, "removed": removed, "widgets": before, "configures": len(configures)}))
+show = None
+if variant == "as it is":  # then the Settings tab, opened for the first time
+    t = time.perf_counter(); app.notebook.select(app.tab_settings); app.update_idletasks(); app.update()
+    show = time.perf_counter() - t
+print(json.dumps({"idle": idle, "draw": draw, "removed": removed, "widgets": before, "configures": len(configures), "show": show}))
 app.destroy()
 """
 
@@ -119,7 +123,8 @@ def main():
         if base is None:
             base = r
             print(f"    {v:14} layout {r['idle'] * 1000:6.0f} ms   draw {r['draw'] * 1000:6.0f} ms   "
-                  f"({r['widgets']} widgets; the Settings tab's labels told their size {r.get('configures', 0)} times)", flush=True)
+                  f"({r['widgets']} widgets; the Settings tab's labels told their size {r.get('configures', 0)} times; "
+                  f"opening the Settings tab then took {(r.get('show') or 0) * 1000:.0f} ms)", flush=True)
             continue
         saved = (base["idle"] + base["draw"]) - (r["idle"] + r["draw"])
         print(f"    {'without ' + v:24} layout {r['idle'] * 1000:6.0f} ms   draw {r['draw'] * 1000:6.0f} ms   "
