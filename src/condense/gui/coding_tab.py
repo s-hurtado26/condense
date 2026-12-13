@@ -195,6 +195,7 @@ class CodeMode:
         T = THEME
         lst = self.list_panel = tk.Frame(frame, bg=T["bg_panel"], height=200)
         lst.pack_propagate(False)
+        frame.bind("<Configure>", self.fit_list, add="+")
         self._lbl_doc = self.app._label(lst, "", font="small_bold", bg=T["bg_panel"], anchor="w")
         self._lbl_doc.pack(fill=tk.X, pady=(6, 0))
         lbar = tk.Frame(lst, bg=T["bg_panel"])
@@ -785,12 +786,11 @@ class CodeMode:
         marks look (plain in the other mode), the ◆ lines (Code) and cut segments (Edit)."""
         ed, t = self.app.editor, self.text
         if on:
-            try:  # as tall as the segment editor it replaces: the text keeps its height too
-                h = int(ed.tx_edit_panel.winfo_height())
-                if h > 1:
-                    self.list_panel.configure(height=max(110, h))
+            try:
+                self._edit_panel_h = int(ed.tx_edit_panel.winfo_height())
             except (tk.TclError, TypeError, ValueError):
                 pass
+            self.fit_list()
             ed.tx_edit_panel.grid_remove()
             self.list_panel.grid(row=1, column=1, columnspan=3, sticky="ew", pady=(8, 0))
             ed.check_bar.pack_forget()
@@ -807,6 +807,26 @@ class CodeMode:
         t.tag_config("MOMENT", elide=not on)
         for tag in ("CUT", "CUT_HDR"):  # cut segments: struck through in Edit mode, left out in Code mode
             t.tag_config(tag, elide=on)
+
+    def fit_list(self, event=None):
+        """The codings list as tall as the segment editor it replaces (the text keeps its height too) — but the text
+        keeps at least 45 % of the column: on a small screen the list gives way (down to 110 px), as it did when Code
+        mode had a text of its own."""
+        if self.app.__dict__.get("tx_mode") != "code" and event is not None:
+            return
+        try:
+            column = int(self.app.tx_text_frame.winfo_height())
+        except (tk.TclError, TypeError, ValueError):
+            return
+        want = self.__dict__.get("_edit_panel_h") or 190
+        if column > 1:
+            want = min(want, int(column * 0.55))
+        want = max(110, int(want))
+        try:
+            if int(self.list_panel.cget("height")) != want:
+                self.list_panel.configure(height=want)
+        except (tk.TclError, TypeError, ValueError):
+            pass
 
     def _looks(self, code: bool):
         """Each mode's marks keep their look in their mode and are plain in the other (colours only: no layout)."""
