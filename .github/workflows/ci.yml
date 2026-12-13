@@ -117,6 +117,8 @@ jobs:
           export CONDENSE_WORK="${{ runner.temp }}/startup_parts"
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/startup_parts.py
           else python tests/realtk/startup_parts.py; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" python tests/realtk/startup_layout.py
+          else python tests/realtk/startup_layout.py; fi
 
       - name: Why large redraws are slow on the Mac — each part turned off on its own (informational)
         continue-on-error: true
@@ -215,6 +217,7 @@ jobs:
         run: |
           export CONDENSE_WORK="${{ runner.temp }}/startup_parts"
           venv/bin/python tests/realtk/startup_parts.py
+          venv/bin/python tests/realtk/startup_layout.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
