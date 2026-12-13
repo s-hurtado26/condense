@@ -904,47 +904,47 @@ def main():
     app.left_tabs.select(app.tab_project)
     for _ in range(100):
         pump(app, 0.1)
-        if app.pp_items:
+        if app.project_panel.items:
             break
-    names = {it["media"].name: it for it in app.pp_items.values() if it.get("media") and not it.get("episode")}
+    names = {it["media"].name: it for it in app.project_panel.items.values() if it.get("media") and not it.get("episode")}
     assert names["final_video.mp4"]["row"] is None and names["demo_G1D1.mp4"]["row"] is not None, sorted(names)
-    fv_iid = next(i for i, it in app.pp_items.items() if it.get("media") and it["media"].name == "final_video.mp4" and not it.get("episode"))
+    fv_iid = next(i for i, it in app.project_panel.items.items() if it.get("media") and it["media"].name == "final_video.mp4" and not it.get("episode"))
     for _ in range(100):  # lengths are measured in the background
         pump(app, 0.1)
-        if app._pp_row_text(fv_iid, "length") not in ("…", ""):
+        if app.project_panel.row_text(fv_iid, "length") not in ("…", ""):
             break
-    assert app._pp_row_text(fv_iid, "length") == "0:02:00", app._pp_row_text(fv_iid, "length")
+    assert app.project_panel.row_text(fv_iid, "length") == "0:02:00", app.project_panel.row_text(fv_iid, "length")
     # a recording without a transcript has a Transcribe button; the switch shows the project
-    assert app._pp_row_is_button(fv_iid) and app._pp_row_text(fv_iid, "chip") == "Transcribe"
+    assert app.project_panel.row_is_button(fv_iid) and app.project_panel.row_text(fv_iid, "chip") == "Transcribe"
     assert "SegOn" in str(app.btn_side_project.cget("style"))
     # clicks on the canvas: a row selects it, a heading folds its day and opens it again
-    cv = app.pp_canvas
+    cv = app.project_panel.canvas
     def click_item(item):
         x0, y0, x1, y1 = cv.bbox(item)
         cv.event_generate("<Button-1>", x=int((x0 + x1) / 2 - cv.canvasx(0)), y=int((y0 + y1) / 2 - cv.canvasy(0)))
         pump(app, 0.2)
-    click_item(app._pp_rows[fv_iid]["length"])
-    assert app._pp_sel == [fv_iid], app._pp_sel
-    head_tag = next(t for t, (kind, _k) in app._pp_hit.items() if kind == "head")
-    fold_key = app._pp_hit[head_tag][1]
+    click_item(app.project_panel.rows[fv_iid]["length"])
+    assert app.project_panel.sel == [fv_iid], app.project_panel.sel
+    head_tag = next(t for t, (kind, _k) in app.project_panel.hit.items() if kind == "head")
+    fold_key = app.project_panel.hit[head_tag][1]
     click_item(cv.find_withtag(head_tag)[-1])
-    assert fold_key in app._pp_folded(), "clicking a day's heading did not fold it"
-    click_item(cv.find_withtag(next(t for t, (kind, k) in app._pp_hit.items() if kind == "head" and k == fold_key))[-1])
-    assert fold_key not in app._pp_folded()
+    assert fold_key in app.project_panel.folded(), "clicking a day's heading did not fold it"
+    click_item(cv.find_withtag(next(t for t, (kind, k) in app.project_panel.hit.items() if kind == "head" and k == fold_key))[-1])
+    assert fold_key not in app.project_panel.folded()
     # right-click: Compress is offered for any video
     from condense.gui.popup import PopupMenu as _PM
     _popup, _PM.tk_popup = _PM.tk_popup, lambda self, x, y, entry=None: None  # (built, not opened: the Mac's would wait)
     try:
-        app._pp_select([fv_iid])
-        m = app._pp_menu(type("E", (), {"x_root": 300, "y_root": 300})())
+        app.project_panel.select([fv_iid])
+        m = app.project_panel.menu(type("E", (), {"x_root": 300, "y_root": 300})())
         assert "Compress Video…" in m.labels() and "Transcribe 1 Recording(s)…" in m.labels(), m.labels()
     finally:
         _PM.tk_popup = _popup
     # by group: the cards the other way round, and back
-    app._pp_set_arrange(1)
+    app.project_panel.set_arrange(1)
     pump(app, 0.2)
     shot(app, "project-panel-by-group")
-    app._pp_set_arrange(0)
+    app.project_panel.set_arrange(0)
     pump(app, 0.3)
     shot(app, "project-panel")
     # moving the side panel's divider settles (on macOS a wrapping label once kept the layout going for ever)
@@ -1407,7 +1407,7 @@ def main():
         sub.rows[0][2][1].event_generate("<ButtonRelease-1>")
         pump(app, 0.2)
         assert chosen == [1, 2] and not sub.is_open and not m.is_open and app.grab_current() is None
-        pp = app._pp_menu(type("E", (), {"y": 0, "x_root": x0, "y_root": y0})())
+        pp = app.project_panel.menu(type("E", (), {"y": 0, "x_root": x0, "y_root": y0})())
         pump(app, 0.2)
         assert pp.is_open and "Refresh" in pp.labels()
         pp.unpost()

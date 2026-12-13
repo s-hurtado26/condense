@@ -270,7 +270,7 @@ class SettingsTabMixin:
                     self._extra_scrolls.remove(f)
             except tk.TclError:  # noqa: BLE001
                 pass
-        frames = (self.__dict__.get("settings_scroll"), self.__dict__.get("pp_scroll"), getattr(tasks, "scroller", None), *extra)
+        frames = (self.__dict__.get("settings_scroll"), self.project_panel.__dict__.get("scroll"), getattr(tasks, "scroller", None), *extra)
         for frame in frames:
             if frame is None or widget is None or not frame.contains(widget):
                 continue

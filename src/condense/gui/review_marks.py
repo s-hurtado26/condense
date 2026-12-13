@@ -24,8 +24,8 @@ class ReviewMarksMixin:
                 changed = True
         if changed:
             self.queue.save()
-        if self.__dict__.get("pp_tree") is not None:
-            self._pp_update_doc(doc)
+        if self.project_panel.ready:
+            self.project_panel.update_doc(doc)
 
     def _toggle_checked(self):
         doc, idx = self.active_doc, self.edit_seg_idx

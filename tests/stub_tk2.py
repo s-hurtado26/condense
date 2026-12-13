@@ -61,6 +61,9 @@ class W:
     def after_idle(self, fn, *a):
         fn(*a)
 
+    def after_cancel(self, id_):
+        return None
+
     def get(self):
         return self._val
 

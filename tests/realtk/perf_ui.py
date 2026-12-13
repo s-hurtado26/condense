@@ -172,18 +172,18 @@ def main():
     app.left_tabs.select(app.tab_project)
     pump(app, 0.5)
     step_note("timing")
-    timed(app, "project panel: build all cards", lambda k: app._refresh_project_panel(background=False))
-    rows = len(getattr(app, "pp_items", {}))
+    timed(app, "project panel: build all cards", lambda k: app.project_panel.refresh(background=False))
+    rows = len(app.project_panel.__dict__.get("items", {}))
     print(f"  ({rows} rows in the project panel)", flush=True)
     pump(app, 2.0)  # lengths measured in the background
 
     widths = (1300, 1500)
     timed(app, "window: resize (wider / narrower)", lambda k: app.geometry(f"{widths[k % 2]}x950"), repeat=8)
     timed(app, "side panel: move the divider", lambda k: app.paned.sash_place(0, 420 + (k % 2) * 120, 0), repeat=8)
-    heads = [k for k in getattr(app, "_pp_bodies", {})][:1]
+    heads = [k for k in app.project_panel.__dict__.get("bodies", {})][:1]
     if heads:
-        timed(app, "project: fold / unfold a day", lambda k: app._pp_toggle_fold(heads[0]), repeat=8)
-    timed(app, "project: switch by group / by day", lambda k: app._pp_set_arrange((k + 1) % 2), repeat=4)
+        timed(app, "project: fold / unfold a day", lambda k: app.project_panel.toggle_fold(heads[0]), repeat=8)
+    timed(app, "project: switch by group / by day", lambda k: app.project_panel.set_arrange((k + 1) % 2), repeat=4)
     if str(app.tk.call("tk", "windowingsystem")) != "aqua":
         btn = next((w for w in app.tx_bar._items if getattr(w, "menu", None) is not None), None)
         if btn is not None:

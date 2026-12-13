@@ -49,7 +49,7 @@ class RenamingMixin:
                     self.active_doc = None  # (not another document to save first: it was saved, then renamed)
                     self._render_doc(doc)
         with logged("Showing the new names in the project panel"):
-            self._refresh_project_panel()
+            self.project_panel.refresh()
 
 
 class RenameWindow(dict):

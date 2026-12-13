@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.56.0 — 2026-12-12
+
+The project panel, a part of its own. (Components, step two.) Everything looks and works the same.
+
+- **The project panel is a component** (`ProjectPanel` in `gui/project_panel.py`), held by the app as
+  `app.project_panel`, not one of the mixins the app is made of. It keeps its own state: its rows and cards, the
+  folded sessions, the arrangement and its caches. It reaches the rest of the app through `self.app`.
+- **What other parts call is its interface,** without an underscore: `build`, `refresh`, `select`, `activate`,
+  `mark_open`, `update_doc`, `menu` and so on. Its private names lost their `_pp_` prefix, since they now live inside
+  it. Other parts ask `project_panel.ready` instead of looking for its tree by name.
+- **The test that keeps the queue a part of its own now covers every component:** the app doesn't mix it in, no code
+  outside it reaches a private name, and its attributes are looked up by name only on it. Before converting, every
+  lookup by name was searched for first, so none was missed this time.
+- **A new test checks that everything a component asks of the app exists.** The panel's two colours (the open
+  transcript's strip and the selected row) were first left behind as the app's; the real-Tk check caught it on CI,
+  before release.
+- The panel's right-click menus and its questions are given the main window, as Tk needs; the test that checks
+  this for the queue covers the panel too.
+
 ## 0.55.0 — 2026-12-12
 
 The task queue, a part of its own. (Components, step one.) Everything looks and works the same.
