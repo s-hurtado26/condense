@@ -35,9 +35,31 @@ class CodingMixin:
         T = THEME
         self._cd = {"doc": None, "words": [], "line_words": {}, "resolved": [], "sel": None, "tl_drag": None,
                     "recent": [], "rendered_for": None}
-        # ---- codebook (or: open a project first) ----
-        # Code mode's half of the tab: the codebook and the coding view side by side, in the same place as Edit mode
-        # (tx_modes), under it until you switch (see _set_tx_mode)
+        self._build_cd_codebook()
+        self._build_cd_toolbar()
+        # the transcript with stripes, the codings under it (in the tab's text column)
+        body = self.cd_body = tk.PanedWindow(self.cd_split, orient=tk.VERTICAL, sashwidth=6, bd=0, bg=T["bg_panel"],
+                                             showhandle=False)
+        self._build_cd_text(body)
+        self._build_cd_list(body)
+        self.notebook.bind("<<NotebookTabChanged>>", lambda e: self._cd_on_tab(), add="+")
+        self._cd_show_state()
+        for seq in (f"<{MOD}-Key-e>", f"<{MOD}-Key-E>"):
+            self.bind_all(seq, lambda e: (self._set_tx_mode(), "break")[-1])
+        self._bind_comment_keys()
+        self._mode_buttons()
+        self.cd_split.add(self.cd_left, minsize=200, width=int(self.settings.get("codebook_width", 260)), stretch="never")
+        self.cd_split.add(self.cd_body, minsize=320, stretch="always")
+        self.cd_split.place(x=0, y=0, relwidth=1, relheight=1)
+        self.tx_text_frame.tkraise()  # Edit mode on top
+        mode = self.settings.get("tx_mode")
+        if mode == "code":
+            self.after_idle(lambda: self._set_tx_mode("code", select_tab=False))
+
+    def _build_cd_codebook(self):
+        """Code mode's half of the tab: the codebook (or: open a project first) and, beside it, the coding view, in the
+        same place as Edit mode (tx_modes), under it until you switch (see _set_tx_mode)."""
+        T = THEME
         self.cd_split = tk.PanedWindow(self.tx_modes, orient=tk.HORIZONTAL, sashwidth=6, sashrelief=tk.FLAT, bd=0,
                                        bg=T["bg_panel"], showhandle=False)
         self.cd_left = tk.Frame(self.cd_split, bg=T["bg_panel"], padx=4)
@@ -93,7 +115,9 @@ class CodingMixin:
         self.lbl_cd_info = self._wrapping_label(left, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
         self.lbl_cd_info.pack(fill=tk.X, pady=(6, 0))
 
-        # ---- the Code toolbar (in place of the Edit toolbar) ----
+    def _build_cd_toolbar(self):
+        """The Code toolbar, in place of the Edit toolbar: one row; the rest in ⋯ (the recent codes' chips at its end)."""
+        T = THEME
         top = self._flow(self.mode_holder, padx=4, pady=5, bg=T["bg_panel"], one_line=True)  # one row; the rest in ⋯
         self.cd_bar = top
         top.add(self._tool(top, "Code selection", lambda: self._cd_apply(self._cd_selected_code()),
@@ -116,9 +140,10 @@ class CodingMixin:
         self.btn_cd_show = show
         top.add(show)
         self._cd_recent_items: List = []  # the recent codes: chips at the end of the same row (what doesn't fit: in ⋯)
-        # ---- the transcript with stripes, the codings under it (in the tab's text column) ----
-        body = tk.PanedWindow(self.cd_split, orient=tk.VERTICAL, sashwidth=6, bd=0, bg=T["bg_panel"], showhandle=False)
-        self.cd_body = body
+
+    def _build_cd_text(self, body):
+        """The transcript with the codes' stripes in its margin: read-only, selectable, its tags and keys."""
+        T = THEME
         right = tk.Frame(body, bg=T["bg_panel"])
         body.add(right, minsize=160, stretch="always")
         self.lbl_cd_doc = self._label(right, "", font="small_bold", bg=T["bg_panel"], anchor="w")
@@ -165,7 +190,9 @@ class CodingMixin:
         self.cd_stripes.bind("<Button-1>", self._cd_stripe_click)
         self.cd_text.bind("<Configure>", lambda e: self._cd_draw_stripes_soon())
 
-        # ---- codings of this transcript ----
+    def _build_cd_list(self, body):
+        """The codings of this transcript: only the selected code's, if ticked; Memo…, Change code…, Delete."""
+        T = THEME
         lst = tk.Frame(body, bg=T["bg_panel"])
         body.add(lst, minsize=110, height=190)
         lbar = tk.Frame(lst, bg=T["bg_panel"])
@@ -192,19 +219,6 @@ class CodingMixin:
         cl.bind("<Double-Button-1>", lambda e: self._cd_play_coding(self._cd_list_selected()))
         cl.bind("<Delete>", lambda e: self._cd_remove(self._cd_list_selected()))
         self.cd_list = cl
-        self.notebook.bind("<<NotebookTabChanged>>", lambda e: self._cd_on_tab(), add="+")
-        self._cd_show_state()
-        for seq in (f"<{MOD}-Key-e>", f"<{MOD}-Key-E>"):
-            self.bind_all(seq, lambda e: (self._set_tx_mode(), "break")[-1])
-        self._bind_comment_keys()
-        self._mode_buttons()
-        self.cd_split.add(self.cd_left, minsize=200, width=int(self.settings.get("codebook_width", 260)), stretch="never")
-        self.cd_split.add(self.cd_body, minsize=320, stretch="always")
-        self.cd_split.place(x=0, y=0, relwidth=1, relheight=1)
-        self.tx_text_frame.tkraise()  # Edit mode on top
-        mode = self.settings.get("tx_mode")
-        if mode == "code":
-            self.after_idle(lambda: self._set_tx_mode("code", select_tab=False))
 
     def _cd_fit_columns(self, width: int):
         """The codings list's columns share the pane's width (Tk only clips them): the time as it is, the rest in parts."""

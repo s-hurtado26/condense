@@ -559,16 +559,32 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
 
     # ================================================================== menu bar
     def _build_menubar(self):
+        """The menu bar (the Mac's own app menu first), then the shortcuts that work in the whole window."""
         mb = tk.Menu(self)
         if IS_MAC:
-            app_menu = tk.Menu(mb, name="apple", tearoff=0)
-            app_menu.add_command(label=f"About Condense {__version__}", command=self._show_about)
-            app_menu.add_command(label="Check for Updates…", command=self._check_updates)
-            app_menu.add_separator()
-            app_menu.add_command(label="Setup & Status…", command=self._show_setup_modal)
-            app_menu.add_command(label=self._install_label(), command=self._install_desktop_shortcut)
-            mb.add_cascade(menu=app_menu)
+            self._build_app_menu(mb)
+        self._build_file_menu(mb)
+        self._build_project_menu(mb)
+        self._build_export_menu(mb)
+        self._build_edit_menu(mb)
+        self._build_queue_menu(mb)
+        self._build_view_menu(mb)
+        self._build_playback_menu(mb)
+        self._build_help_menu(mb)
+        self.configure(menu=mb)
+        self._bind_menu_shortcuts()
 
+    def _build_app_menu(self, mb):
+        """The Mac's Condense menu: About, updates, setup."""
+        app_menu = tk.Menu(mb, name="apple", tearoff=0)
+        app_menu.add_command(label=f"About Condense {__version__}", command=self._show_about)
+        app_menu.add_command(label="Check for Updates…", command=self._check_updates)
+        app_menu.add_separator()
+        app_menu.add_command(label="Setup & Status…", command=self._show_setup_modal)
+        app_menu.add_command(label=self._install_label(), command=self._install_desktop_shortcut)
+        mb.add_cascade(menu=app_menu)
+
+    def _build_file_menu(self, mb):
         acc = "Command-" if IS_MAC else "Ctrl+"
         file_menu = tk.Menu(mb, tearoff=0)
         file_menu.add_command(label="Add Videos…", accelerator=f"{acc}O", command=self._add_videos)
@@ -582,9 +598,9 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
             file_menu.add_command(label="Setup & Status…", command=self._show_setup_modal)
             file_menu.add_command(label=self._install_label(), command=self._install_desktop_shortcut)
         mb.add_cascade(label="File", menu=file_menu)
-        self._build_project_menu(mb)
-        self._build_export_menu(mb)
 
+    def _build_edit_menu(self, mb):
+        acc = "Command-" if IS_MAC else "Ctrl+"
         em = tk.Menu(mb, tearoff=0)
         em.add_command(label="Undo Transcript Change", accelerator=f"{acc}Z", command=self._undo)
         em.add_command(label="Redo Transcript Change", accelerator=f"{acc}Shift-Z" if IS_MAC else "Ctrl+Shift+Z", command=self._redo)
@@ -623,6 +639,8 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         em.add_command(label="Show Backups Folder", command=self._show_backups)
         mb.add_cascade(label="Edit", menu=em)
 
+    def _build_queue_menu(self, mb):
+        acc = "Command-" if IS_MAC else "Ctrl+"
         q = tk.Menu(mb, tearoff=0)
         q.add_command(label="Run Pending Tasks", accelerator=f"{acc}R", command=self._start_pipeline)
         q.add_command(label="Stop", accelerator=f"{acc}.", command=self._stop_pipeline)
@@ -638,6 +656,8 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         mb.add_cascade(label="Queue", menu=q)
         self.queue_menu = q
 
+    def _build_view_menu(self, mb):
+        acc = "Command-" if IS_MAC else "Ctrl+"
         v = tk.Menu(mb, tearoff=0)
         v.add_command(label="Larger Text", accelerator=f"{acc}+", command=lambda: self._set_zoom(self.ui_scale + 0.1))
         v.add_command(label="Smaller Text", accelerator=f"{acc}-", command=lambda: self._set_zoom(self.ui_scale - 0.1))
@@ -668,6 +688,8 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         v.add_command(label="Keyboard Shortcuts", accelerator=f"{acc}/", command=self._show_shortcuts)
         mb.add_cascade(label="View", menu=v)
 
+    def _build_playback_menu(self, mb):
+        acc = "Command-" if IS_MAC else "Ctrl+"
         pm = tk.Menu(mb, tearoff=0)
         pm.add_command(label="Play / Pause", accelerator="Esc", command=self._toggle_play)
         pm.add_command(label="Back (one step)", accelerator=f"{acc}[", command=lambda: self._skip(-1))
@@ -694,6 +716,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
         pm.add_command(label="Previous Uncertain Word  (←)", command=lambda: self._jump_low_conf(-1))
         mb.add_cascade(label="Playback", menu=pm)
 
+    def _build_help_menu(self, mb):
         hm = tk.Menu(mb, name="help", tearoff=0)
         hm.add_command(label="Test GPU…", command=self._test_gpu)
         hm.add_command(label="Check for Updates…", command=self._check_updates)
@@ -714,8 +737,9 @@ class CondenseApp(BackgroundMixin, DialogMixin, QueueMixin, SettingsTabMixin, Ed
             except tk.TclError:
                 pass
         mb.add_cascade(label="Help", menu=hm)
-        self.configure(menu=mb)
 
+    def _bind_menu_shortcuts(self):
+        """The menus' shortcuts for the whole window (<Mod-Key-x>), and Space, Esc, undo, markers, speed."""
         keys = {
             "o": self._add_videos, "O": self._open_transcript, "r": self._start_pipeline, "period": self._stop_pipeline,
             "equal": lambda: self._set_zoom(self.ui_scale + 0.1), "plus": lambda: self._set_zoom(self.ui_scale + 0.1),

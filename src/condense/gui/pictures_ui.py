@@ -153,168 +153,9 @@ class PicturesMixin:
     def _open_picture(self, pid: str):
         """A picture large, with its title and note; go there, move it to the playhead, save the image, remove it."""
         doc = self.active_doc
-        p = piclib.get(doc, pid) if doc is not None else None
-        if p is None:
+        if doc is None or piclib.get(doc, pid) is None:
             return None
-        win = self._dialog(f"Picture — {p.get('title') or piclib.when(p)}", pad=(0, 0))
-        win.condense_free = True
-        st = {"win": win, "pid": pid, "img": None, "doc": doc}
-        pic = tk.Label(win, bg="#000000", text="…", fg=THEME["fg_dim"])
-        pic.pack(fill=tk.BOTH, expand=True)
-        info = self._label(win, "", font="small", fg=THEME["fg_dim"])
-        info.pack(fill=tk.X, padx=12, pady=(6, 2))
-        st["title"] = tk.StringVar(value=p.get("title") or "")
-        row = tk.Frame(win, bg=THEME["bg_panel"])
-        row.pack(fill=tk.X, padx=12)
-        self._label(row, "Title", font="small").pack(side=tk.LEFT)
-        self._entry(row, st["title"], width=50).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 0))
-        codes_row = tk.Frame(win, bg=THEME["bg_panel"])
-        codes_row.pack(fill=tk.X, padx=12, pady=(6, 0))
-        st["codes_row"] = codes_row
-        note = tk.Text(win, height=4, wrap=tk.WORD, bg=THEME["bg_card"], fg=THEME["fg_primary"], insertbackground=THEME["fg_primary"],
-                       relief=tk.FLAT, font=self.f["body"])
-        note.insert("1.0", p.get("note") or "")
-        note.pack(fill=tk.X, padx=12, pady=6)
-        st["note"] = note
-        btns = tk.Frame(win, bg=THEME["bg_panel"])
-        btns.pack(fill=tk.X, padx=12, pady=(0, 10))
-
-        def show():
-            q = piclib.get(doc, pid)
-            if q is None:
-                return
-            sec = self._section_name_at(q["start"]) if q.get("start") is not None else ""
-            info.configure(text=" · ".join(x for x in (piclib.when(q), sec, piclib.source_label(doc, q, self._main_video_label())) if x))
-            data = piclib.image_bytes(doc, q, VIEW_W, VIEW_H, fmt="ppm")
-            if data:
-                st["img"] = tk.PhotoImage(data=data, format="ppm")
-                pic.configure(image=st["img"], text="")
-            else:
-                pic.configure(image="", text="No image: the video or photo was not found here.")
-
-        def fill_codes():
-            for c in codes_row.winfo_children():
-                c.destroy()
-            self._label(codes_row, "Codes", font="small").pack(side=tk.LEFT, padx=(0, 6))
-            cb = self._cd_codebook()
-            st["code_chips"] = []
-            for c in piclib.codes_of(doc, pid):
-                code = cb.get(c["code"]) if cb else None
-                chip = tk.Frame(codes_row, bg=THEME["bg_card"], highlightthickness=1,
-                                highlightbackground=(code or {}).get("color", THEME["border"]))
-                chip.pack(side=tk.LEFT, padx=(0, 4))
-                tk.Label(chip, text=(code or {}).get("name", "?"), font=self.f["small"], bg=THEME["bg_card"],
-                         fg=(code or {}).get("color", THEME["fg_dim"]), padx=6).pack(side=tk.LEFT)
-                x = tk.Label(chip, text="×", font=self.f["small"], bg=THEME["bg_card"], fg=THEME["fg_dim"], cursor="hand2", padx=3)
-                x.pack(side=tk.LEFT)
-                x.bind("<Button-1>", lambda e, k=c["code"]: uncode(k))
-                st["code_chips"].append(c["code"])
-            if piclib.get(doc, pid).get("start") is None:
-                self._label(codes_row, "(place it on the timeline to code it)", font="small", fg=THEME["fg_dim"]).pack(side=tk.LEFT)
-                return
-            if cb is None:
-                self._label(codes_row, "(codes come from the project's codebook: open the transcript in a project)",
-                            font="small", fg=THEME["fg_dim"]).pack(side=tk.LEFT)
-                return
-            add = self._tool(codes_row, "+ Code ▾", lambda: None)
-            add.configure(command=lambda b=add: code_menu(b))
-            add.pack(side=tk.LEFT)
-
-        def code_menu(btn=None):
-            items = [(name, lambda k=cid: code(k)) for cid, name in self._cd_code_choices()]
-            items += [("-",), ("New code…", lambda: code(self._cd_new_code()))]
-            menu = self._make_menu(items)
-            if btn is not None:
-                menu.popup_below(btn)
-            return menu
-
-        def code(cid: Optional[str]):
-            cb = self._cd_codebook()
-            if not cid or cb is None or cb.get(cid) is None:
-                return None
-            before = len(piclib.codes_of(doc, pid))
-            kid = piclib.code_picture(doc, pid, cid)
-            if kid and len(piclib.codes_of(doc, pid)) > before:
-                q = piclib.get(doc, pid)
-                self._cd_commit(f"Coded the picture {q.get('title') or piclib.when(q)}: “{cb.get(cid)['name']}”")
-                self._cd_count(cid, +1)
-                self._cd_use_recent(cid)
-                self._after_picture_codes()
-            fill_codes()
-            return kid
-
-        def uncode(cid: str):
-            if piclib.uncode_picture(doc, pid, cid):
-                cb = self._cd_codebook()
-                self._cd_commit(f"Removed the code “{(cb.get(cid) or {}).get('name', cid) if cb else cid}” from the picture")
-                self._cd_count(cid, -1)
-                self._after_picture_codes()
-            fill_codes()
-
-        def save(close: bool = False):
-            q = piclib.get(doc, pid)
-            if q is None or self.active_doc is not doc:
-                if close:
-                    win.destroy()
-                return
-            title, text = st["title"].get().strip(), note.get("1.0", "end-1c").strip()
-            if title != (q.get("title") or "") or text != (q.get("note") or ""):
-                piclib.update(doc, pid, title=title, note=text)
-                self._commit(f"Edited the picture at {piclib.when(q)}.")
-                self._timeline_redraw()
-            if close:
-                win.destroy()
-
-        def go():
-            q = piclib.get(doc, pid)
-            if q and q.get("start") is not None:
-                self._cdt_jump(q["start"])
-                v = q.get("video")
-                if q.get("kind") == "frame":
-                    self._select_video(v)
-
-        def move_here():
-            q = piclib.get(doc, pid)
-            stretch = self._marked_stretch()
-            start, end = stretch if stretch else (self._current_pos(), None)
-            if q.get("kind") == "frame" and end is None and q.get("end") is not None and q.get("start") is not None:
-                end = start + (q["end"] - q["start"])  # (a stretch keeps its length)
-            piclib.update(doc, pid, start=start, end=end if end is not None else start)
-            if self._commit(f"Moved the picture {q.get('title') or ''} to {piclib.when(piclib.get(doc, pid))}.") is not None:
-                self._timeline_redraw()
-                show()
-
-        def save_as():
-            q = piclib.get(doc, pid)
-            data = piclib.image_bytes(doc, q, fmt="jpeg")
-            if not data:
-                return None
-            name = f"{piclib.when(q).replace(':', '-').replace(' ', '')} {q.get('title') or doc.base_name}".strip()
-            path = self._ask_save_file("Save the picture", str(doc.out_dir), f"{name}.jpg", ".jpg", [("JPEG", "*.jpg")],
-                                       parent=win)
-            if path:
-                Path(path).write_bytes(data)
-                self.lbl_status.config(text=f"Saved {Path(path).name} (full size).")
-            return path
-
-        def delete():
-            q = piclib.get(doc, pid)
-            piclib.remove(doc, pid)
-            if self._commit(f"Removed the picture at {piclib.when(q)} (the photo file is not deleted).") is not None:
-                self._timeline_redraw()
-            win.destroy()
-
-        self._tool(btns, "Go there", go).pack(side=tk.LEFT)
-        self._tool(btns, "Move to the playhead", move_here).pack(side=tk.LEFT, padx=4)
-        self._tool(btns, "Save image as…", save_as).pack(side=tk.LEFT)
-        self._tool(btns, "Remove", delete).pack(side=tk.LEFT, padx=4)
-        self._tool(btns, "Close", lambda: save(close=True), primary=True).pack(side=tk.RIGHT)
-        win.protocol("WM_DELETE_WINDOW", lambda: save(close=True))
-        st.update(show=show, save=save, go=go, move_here=move_here, save_as=save_as, delete=delete, code=code, uncode=uncode,
-                  code_menu=code_menu, fill_codes=fill_codes)
-        show()
-        fill_codes()
-        self._picture_win = st
+        st = self._picture_win = PictureWindow(self, doc, pid)
         return st
 
     def _after_picture_codes(self):
@@ -384,3 +225,175 @@ class PicturesMixin:
                 self._pic_thumb_work()
 
         self._background(work, done, finished, "The pictures' thumbnails")
+
+
+class PictureWindow(dict):
+    """A picture large: where and from what, its title, codes and note, and what to do with it. The window's state as
+    a dict (what the tests read: "title", "note", "save", "code", …), its parts as methods."""
+
+    def __init__(self, app, doc, pid: str):
+        p = piclib.get(doc, pid)
+        T = THEME
+        win = app._dialog(f"Picture — {p.get('title') or piclib.when(p)}", pad=(0, 0))
+        win.condense_free = True
+        super().__init__(win=win, pid=pid, img=None, doc=doc)
+        self.app, self.doc, self.pid, self.win = app, doc, pid, win
+        self.pic = tk.Label(win, bg="#000000", text="…", fg=T["fg_dim"])
+        self.pic.pack(fill=tk.BOTH, expand=True)
+        self.info = app._label(win, "", font="small", fg=T["fg_dim"])
+        self.info.pack(fill=tk.X, padx=12, pady=(6, 2))
+        self["title"] = tk.StringVar(value=p.get("title") or "")
+        row = tk.Frame(win, bg=T["bg_panel"])
+        row.pack(fill=tk.X, padx=12)
+        app._label(row, "Title", font="small").pack(side=tk.LEFT)
+        app._entry(row, self["title"], width=50).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 0))
+        self.codes_row = self["codes_row"] = tk.Frame(win, bg=T["bg_panel"])
+        self.codes_row.pack(fill=tk.X, padx=12, pady=(6, 0))
+        note = self.note = self["note"] = tk.Text(win, height=4, wrap=tk.WORD, bg=T["bg_card"], fg=T["fg_primary"],
+                                                  insertbackground=T["fg_primary"], relief=tk.FLAT, font=app.f["body"])
+        note.insert("1.0", p.get("note") or "")
+        note.pack(fill=tk.X, padx=12, pady=6)
+        btns = tk.Frame(win, bg=T["bg_panel"])
+        btns.pack(fill=tk.X, padx=12, pady=(0, 10))
+        app._tool(btns, "Go there", self.go).pack(side=tk.LEFT)
+        app._tool(btns, "Move to the playhead", self.move_here).pack(side=tk.LEFT, padx=4)
+        app._tool(btns, "Save image as…", self.save_as).pack(side=tk.LEFT)
+        app._tool(btns, "Remove", self.delete).pack(side=tk.LEFT, padx=4)
+        app._tool(btns, "Close", lambda: self.save(close=True), primary=True).pack(side=tk.RIGHT)
+        win.protocol("WM_DELETE_WINDOW", lambda: self.save(close=True))
+        self.update(show=self.show, save=self.save, go=self.go, move_here=self.move_here, save_as=self.save_as,
+                    delete=self.delete, code=self.code, uncode=self.uncode, code_menu=self.code_menu,
+                    fill_codes=self.fill_codes)
+        self.show()
+        self.fill_codes()
+
+    def _q(self) -> Optional[Dict]:
+        return piclib.get(self.doc, self.pid)
+
+    def show(self):
+        app, doc, q = self.app, self.doc, self._q()
+        if q is None:
+            return
+        sec = app._section_name_at(q["start"]) if q.get("start") is not None else ""
+        self.info.configure(text=" · ".join(x for x in (piclib.when(q), sec,
+                                                        piclib.source_label(doc, q, app._main_video_label())) if x))
+        data = piclib.image_bytes(doc, q, VIEW_W, VIEW_H, fmt="ppm")
+        if data:
+            self["img"] = tk.PhotoImage(data=data, format="ppm")
+            self.pic.configure(image=self["img"], text="")
+        else:
+            self.pic.configure(image="", text="No image: the video or photo was not found here.")
+
+    # ----- its codes: a chip each (× takes it off), + Code ▾ -----
+    def fill_codes(self):
+        app, row, T = self.app, self.codes_row, THEME
+        for c in row.winfo_children():
+            c.destroy()
+        app._label(row, "Codes", font="small").pack(side=tk.LEFT, padx=(0, 6))
+        cb = app._cd_codebook()
+        self["code_chips"] = []
+        for c in piclib.codes_of(self.doc, self.pid):
+            code = (cb.get(c["code"]) if cb else None) or {}
+            chip = tk.Frame(row, bg=T["bg_card"], highlightthickness=1, highlightbackground=code.get("color", T["border"]))
+            chip.pack(side=tk.LEFT, padx=(0, 4))
+            tk.Label(chip, text=code.get("name", "?"), font=app.f["small"], bg=T["bg_card"],
+                     fg=code.get("color", T["fg_dim"]), padx=6).pack(side=tk.LEFT)
+            x = tk.Label(chip, text="×", font=app.f["small"], bg=T["bg_card"], fg=T["fg_dim"], cursor="hand2", padx=3)
+            x.pack(side=tk.LEFT)
+            x.bind("<Button-1>", lambda e, k=c["code"]: self.uncode(k))
+            self["code_chips"].append(c["code"])
+        if self._q().get("start") is None:
+            app._label(row, "(place it on the timeline to code it)", font="small", fg=T["fg_dim"]).pack(side=tk.LEFT)
+            return
+        if cb is None:
+            app._label(row, "(codes come from the project's codebook: open the transcript in a project)",
+                       font="small", fg=T["fg_dim"]).pack(side=tk.LEFT)
+            return
+        add = app._tool(row, "+ Code ▾", lambda: None)
+        add.configure(command=lambda b=add: self.code_menu(b))
+        add.pack(side=tk.LEFT)
+
+    def code_menu(self, btn=None):
+        app = self.app
+        items = [(name, lambda k=cid: self.code(k)) for cid, name in app._cd_code_choices()]
+        items += [("-",), ("New code…", lambda: self.code(app._cd_new_code()))]
+        menu = app._make_menu(items)
+        if btn is not None:
+            menu.popup_below(btn)
+        return menu
+
+    def code(self, cid: Optional[str]):
+        app, doc, pid = self.app, self.doc, self.pid
+        cb = app._cd_codebook()
+        if not cid or cb is None or cb.get(cid) is None:
+            return None
+        before = len(piclib.codes_of(doc, pid))
+        kid = piclib.code_picture(doc, pid, cid)
+        if kid and len(piclib.codes_of(doc, pid)) > before:
+            q = self._q()
+            app._cd_commit(f"Coded the picture {q.get('title') or piclib.when(q)}: “{cb.get(cid)['name']}”")
+            app._cd_count(cid, +1)
+            app._cd_use_recent(cid)
+            app._after_picture_codes()
+        self.fill_codes()
+        return kid
+
+    def uncode(self, cid: str):
+        app = self.app
+        if piclib.uncode_picture(self.doc, self.pid, cid):
+            cb = app._cd_codebook()
+            app._cd_commit(f"Removed the code “{(cb.get(cid) or {}).get('name', cid) if cb else cid}” from the picture")
+            app._cd_count(cid, -1)
+            app._after_picture_codes()
+        self.fill_codes()
+
+    # ----- the buttons -----
+    def save(self, close: bool = False):
+        app, doc, q = self.app, self.doc, self._q()
+        if q is not None and app.active_doc is doc:
+            title, text = self["title"].get().strip(), self.note.get("1.0", "end-1c").strip()
+            if title != (q.get("title") or "") or text != (q.get("note") or ""):
+                piclib.update(doc, self.pid, title=title, note=text)
+                app._commit(f"Edited the picture at {piclib.when(q)}.")
+                app._timeline_redraw()
+        if close:
+            self.win.destroy()
+
+    def go(self):
+        q = self._q()
+        if q and q.get("start") is not None:
+            self.app._cdt_jump(q["start"])
+            if q.get("kind") == "frame":
+                self.app._select_video(q.get("video"))
+
+    def move_here(self):
+        app, q = self.app, self._q()
+        stretch = app._marked_stretch()
+        start, end = stretch if stretch else (app._current_pos(), None)
+        if q.get("kind") == "frame" and end is None and q.get("end") is not None and q.get("start") is not None:
+            end = start + (q["end"] - q["start"])  # (a stretch keeps its length)
+        piclib.update(self.doc, self.pid, start=start, end=end if end is not None else start)
+        if app._commit(f"Moved the picture {q.get('title') or ''} to {piclib.when(self._q())}.") is not None:
+            app._timeline_redraw()
+            self.show()
+
+    def save_as(self):
+        app, doc, q = self.app, self.doc, self._q()
+        data = piclib.image_bytes(doc, q, fmt="jpeg")
+        if not data:
+            return None
+        name = f"{piclib.when(q).replace(':', '-').replace(' ', '')} {q.get('title') or doc.base_name}".strip()
+        path = app._ask_save_file("Save the picture", str(doc.out_dir), f"{name}.jpg", ".jpg", [("JPEG", "*.jpg")],
+                                  parent=self.win)
+        if path:
+            Path(path).write_bytes(data)
+            app.lbl_status.config(text=f"Saved {Path(path).name} (full size).")
+        return path
+
+    def delete(self):
+        app, q = self.app, self._q()
+        piclib.remove(self.doc, self.pid)
+        if app._commit(f"Removed the picture at {piclib.when(q)} (the photo file is not deleted).") is not None:
+            app._timeline_redraw()
+        self.win.destroy()
+
