@@ -227,11 +227,11 @@ class ProjectMixin:
     def _open_project_folder(self, folder: Path):
         folder = Path(folder).expanduser()
         if not folder.is_dir():
-            messagebox.showerror("Open project", f"The folder is not available:\n{folder}\n\n(An external drive not connected?)", parent=self)
+            self._report_error("Open project", f"The folder is not available:\n{folder}\n\n(An external drive not connected?)", parent=self)
             return None
         f = proj.find_project_file(folder)
         if f is None:
-            if not messagebox.askyesno("Open project", f"“{folder.name}” is not a project yet.\n\nMake it one? Transcripts already in "
+            if not self._confirm("Open project", f"“{folder.name}” is not a project yet.\n\nMake it one? Transcripts already in "
                                        "it and its subfolders become part of it; nothing is moved.", parent=self):
                 return None
             proj.create_project(folder)
@@ -535,8 +535,8 @@ class ProjectMixin:
             items = [it for it in state["plan"] if it["ok"]]
             if not items:
                 return []
-            if not messagebox.askyesno("Tidy unsorted folders", f"Move {len(items)} file(s) into their folders?\n\n"
-                                       "Nothing is deleted or overwritten, and you can undo this here.", parent=win):
+            if not self._confirm("Tidy unsorted folders", f"Move {len(items)} file(s) into their folders?\n\n"
+                                       "Nothing is deleted or overwritten, and you can undo this here.", parent=win, danger=True):
                 return []
             done = stlib.apply_moves(folder, items)
             self._append_log(f"Tidied: moved {len(done)} item(s); undo in Project ▸ Tidy Unsorted Folders.", "SUCCESS")

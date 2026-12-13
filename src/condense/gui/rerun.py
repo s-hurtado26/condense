@@ -10,10 +10,10 @@ class RerunMixin:
 
     def _rerun_busy(self) -> bool:
         if self.worker is not None and self.worker.is_alive():
-            messagebox.showinfo("Busy", "The task queue is running. Re-runs use the same GPU, so wait until it has finished.", parent=self)
+            self._inform("Busy", "The task queue is running. Re-runs use the same GPU, so wait until it has finished.", parent=self)
             return True
         if self.__dict__.get("_rerun_thread") is not None and self._rerun_thread.is_alive():
-            messagebox.showinfo("Busy", "Another re-run is still in progress.", parent=self)
+            self._inform("Busy", "Another re-run is still in progress.", parent=self)
             return True
         return False
 
@@ -33,7 +33,7 @@ class RerunMixin:
         doc = self.active_doc
         media = self._media()
         if doc is None or media is None:
-            messagebox.showerror("No audio", "The playback media of this transcript was not found, so nothing can be re-run.", parent=self)
+            self._report_error("No audio", "The playback media of this transcript was not found, so nothing can be re-run.", parent=self)
             return
         best_py = MacAppInstaller.find_best_python()
         token = self.var_hf_token.get().strip()
@@ -117,13 +117,13 @@ class RerunMixin:
             if self.__dict__.get("_gap_queue"):
                 self._gap_finished(None)  # untranscribed stretches: note it and go on with the next
             else:
-                messagebox.showerror(f"{label} failed", msg["error"][-800:], parent=self)
+                self._report_error(f"{label} failed", msg["error"][-800:], parent=self)
             return
         p = msg["params"]
         doc = self.active_doc
         if doc is None or str(doc.path) != p["doc_path"]:
             if not p.get("quiet"):
-                messagebox.showinfo("Transcript changed", "You switched to another transcript while this was running; the result was not applied.", parent=self)
+                self._inform("Transcript changed", "You switched to another transcript while this was running; the result was not applied.", parent=self)
             if self.__dict__.get("_gap_queue"):
                 self._gap_finished(None)
             return
@@ -327,7 +327,7 @@ class RerunMixin:
         new, _ = drop_empty_segments(new)
         if not new:
             if not p.get("quiet"):
-                messagebox.showinfo("Nothing recognised", "Whisper found no speech in that range, so the transcript was left unchanged.", parent=self)
+                self._inform("Nothing recognised", "Whisper found no speech in that range, so the transcript was left unchanged.", parent=self)
             self.lbl_status.config(text="Re-transcription found no speech; nothing changed.")
             if self.__dict__.get("_gap_queue"):
                 self._gap_finished(0)
@@ -422,7 +422,7 @@ class RerunMixin:
         if doc is None:
             return None
         if method.startswith("Pyannote") and not self.var_hf_token.get().strip():
-            messagebox.showinfo("Token needed", "pyannote needs your Hugging Face token (Settings ▸ Speakers & Exports). "
+            self._inform("Token needed", "pyannote needs your Hugging Face token (Settings ▸ Speakers & Exports). "
                                                 "Without it, the offline spectral method is used.", parent=self)
         lo, hi = seg_range if seg_range is not None else (0, len(doc.segments) - 1)
         part = doc.segments[lo:hi + 1]
@@ -450,13 +450,13 @@ class RerunMixin:
         part = doc.segments[lo:hi + 1]
         current = [(round(float(sg.get("start", 0)), 2), round(float(sg.get("end", 0)), 2)) for sg in part]
         if len(segs) != len(part) or current != [tuple(x) for x in p["fingerprint"]]:
-            messagebox.showinfo("Transcript changed", "Segments were edited while speakers were being detected, so the result "
+            self._inform("Transcript changed", "Segments were edited while speakers were being detected, so the result "
                                                       "was not applied. Please run it again.", parent=self)
             return
         labels: List[Optional[str]] = [None] * len(doc.segments)  # outside the selection: nothing changes
         labels[lo:hi + 1] = [sg.get("speaker") for sg in segs]
         if not any(labels):
-            messagebox.showinfo("No speakers found", f"Speaker detection returned no labels ({result.get('diarization_method')}).", parent=self)
+            self._inform("No speakers found", f"Speaker detection returned no labels ({result.get('diarization_method')}).", parent=self)
             return
         stats = doc.apply_speaker_labels(labels, p["keep_manual"], p)
         if self._commit(f"Speakers re-detected: {stats['changed']} segment(s) changed, {stats['kept']} kept.") is None:

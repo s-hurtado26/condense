@@ -165,7 +165,7 @@ class MemoryMixin:
             return res
 
         def restart():
-            if not messagebox.askyesno("Restart Condense", "Save everything, restart Condense and reopen this transcript where "
+            if not self._confirm("Restart Condense", "Save everything, restart Condense and reopen this transcript where "
                                        "you were? The undo history starts fresh.", parent=win):
                 return None
             win.destroy()

@@ -35,11 +35,11 @@ class EditorMixin:
         bar.pack(fill=tk.X, pady=5)
         self.tx_bar = bar
         bar.add(self._dropdown(bar, "Transcript ▾", [
-            ("Open…", self._open_transcript),
+            ("Open transcript…", self._open_transcript),
             ("-",),
             ("Speakers…", self._show_speakers_dialog),
             ("Who is who? (name the detected speakers)…", self._match_speakers_dialog),
-            ("Detect speakers…", self._rediarize_dialog),
+            ("Re-run speaker detection…", self._rediarize_dialog),
             ("-",),
             ("Episodes (interviews, phases)…", self._episodes_dialog),
             ("Find interview clips in this recording…", self._link_clips_dialog),

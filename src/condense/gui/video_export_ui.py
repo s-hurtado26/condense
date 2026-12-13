@@ -9,6 +9,8 @@ KINDS = (("maxqda", "A copy for MAXQDA and any player (H.264 MP4, 720p or 1080p)
          ("subtitles", "With subtitles — a subtitle track, or burned into the picture", True),
          ("trimmed", "Without the cut parts — a trimmed video, and a transcript timed to it", False),
          ("episodes", "The interviews and phases as clips, each with its own transcript (Episodes)", False))
+# the same kinds by their short names, where a menu elsewhere mirrors this window (the project panel's Export Video)
+SHORT = {"maxqda": "A copy for MAXQDA (H.264)", "subtitles": "With subtitles"}
 
 
 class VideoExportMixin:

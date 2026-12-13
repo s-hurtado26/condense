@@ -155,10 +155,10 @@ class RenamingMixin:
             if any(t.get("status") == "Running" for t in getattr(self, "jobs", []) or []):
                 st["info"].config(text="A task is running: rename when the queue is done (it may be using these files).")
                 return None
-            if not wait and not messagebox.askyesno(
+            if not wait and not self._confirm(
                     "Rename recordings", f"Rename {len(todo)} recording(s) and what belongs to them?\n\nIt can be undone "
                     "here (Undo the last renaming). Programs that link these files by name (e.g. a MAXQDA project) "
-                    "would need the new names.", parent=win):
+                    "would need the new names.", parent=win, danger=True):
                 return None
             if not self._rename_before():
                 return None

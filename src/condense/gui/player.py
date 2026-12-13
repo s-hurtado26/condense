@@ -166,8 +166,8 @@ class PlayerMixin:
         if doc is None or idx is None or idx >= len(doc.segments):
             return
         text = (doc.segments[idx].get("text") or "").strip()
-        if ask and not is_blank_text(text) and not messagebox.askyesno(
-                "Delete segment?", f"Delete segment {idx + 1}?\n\n“{text[:160]}”\n\nThe deletion is logged in the transcript's edit history.", parent=self):
+        if ask and not is_blank_text(text) and not self._confirm(
+                "Delete segment?", f"Delete segment {idx + 1}?\n\n“{text[:160]}”\n\nThe deletion is logged in the transcript's edit history.", parent=self, danger=True):
             return
         self.edit_original = ("", "")  # nothing left to autosave
         self.edit_text.delete("1.0", tk.END)
@@ -211,7 +211,7 @@ class PlayerMixin:
             return True
         except Exception as exc:  # noqa: BLE001  (a UI boundary: shown, and the choice is yours)
             self._append_log(f"Could not save the open transcript before {what}: {exc}", "ERROR")
-            return messagebox.askyesno("Not saved", f"The open transcript could not be saved before {what}:\n\n{exc}\n\n"
+            return self._confirm("Not saved", f"The open transcript could not be saved before {what}:\n\n{exc}\n\n"
                                        f"Go on anyway? What you typed in the open segment would be lost.",
                                        icon="warning", default="no", parent=self)
 
@@ -529,7 +529,7 @@ class PlayerMixin:
         try:
             doc = TranscriptDocument.load(Path(path))
         except Exception as exc:
-            messagebox.showerror("Could not open transcript", str(exc), parent=self)
+            self._report_error("Could not open transcript", str(exc), parent=self)
             return
         self.settings["last_transcript_dir"] = str(Path(path).parent)
         self._render_doc(doc)

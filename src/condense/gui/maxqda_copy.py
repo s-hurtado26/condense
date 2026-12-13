@@ -21,7 +21,7 @@ class MaxqdaCopyMixin:
         jobs = self._subtitle_jobs(paths)   # name, out_dir and the video on each transcript's timeline
         ready = [j for j in jobs if j.get("video")]
         if not ready:
-            messagebox.showinfo("Copy for MAXQDA", "No video on the transcript's timeline was found. If it was moved, use "
+            self._inform("Copy for MAXQDA", "No video on the transcript's timeline was found. If it was moved, use "
                                 "Playback ▾ ▸ Link a video… first.", parent=self)
             return None
         T = THEME
@@ -52,8 +52,8 @@ class MaxqdaCopyMixin:
             for j in ready:
                 j["dst"] = copy_path(j["out_dir"], j["name"])
             existing = [j["dst"].name for j in ready if j["dst"].exists()]
-            if existing and not messagebox.askyesno("Copy for MAXQDA", f"{len(existing)} copy/copies exist already "
-                                                    f"({', '.join(existing[:3])}{' …' if len(existing) > 3 else ''}). Replace them?", parent=win):
+            if existing and not self._confirm("Copy for MAXQDA", f"{len(existing)} copy/copies exist already "
+                                                    f"({', '.join(existing[:3])}{' …' if len(existing) > 3 else ''}). Replace them?", parent=win, danger=True):
                 return None
             self.settings["maxqda_copy_height"] = height
             win.destroy()
@@ -110,4 +110,4 @@ class MaxqdaCopyMixin:
                 self.lbl_status.config(text=f"Copy for MAXQDA: {Path(done[0]).name}" + (f" and {len(done) - 1} more" if len(done) > 1 else "")
                                        + " — next to the transcript" + (f"; {len(failed)} failed (see Console)" if failed else "."))
             if failed:
-                messagebox.showerror("Copy for MAXQDA", f"Could not make: {', '.join(failed)}.\n\nThe Console tab has the details.", parent=self)
+                self._report_error("Copy for MAXQDA", f"Could not make: {', '.join(failed)}.\n\nThe Console tab has the details.", parent=self)

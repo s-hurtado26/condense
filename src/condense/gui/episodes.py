@@ -360,7 +360,7 @@ class EpisodesMixin:
         doc = self.active_doc
         src = self._trim_source()
         if src is None:
-            messagebox.showinfo("Export clip", "The recording for this transcript was not found.", parent=self)
+            self._inform("Export clip", "The recording for this transcript was not found.", parent=self)
             return None
         T = THEME
         win = self._dialog("Export episode as a clip")
@@ -403,9 +403,9 @@ class EpisodesMixin:
                 lbl.config(text="That would overwrite the recording itself. Choose another name or folder.")
                 return None
             old_transcript = out / name / f"{name}{TranscriptDocument.SUFFIX}"
-            if (target.exists() or old_transcript.exists()) and not messagebox.askyesno(
+            if (target.exists() or old_transcript.exists()) and not self._confirm(
                     "Export clip", f"{name} was exported before. Replace the clip and its transcript?\n\nChanges made to that "
-                    "transcript since are replaced too (a backup of it is kept in its _backups folder).", parent=win):
+                    "transcript since are replaced too (a backup of it is kept in its _backups folder).", parent=win, danger=True):
                 return None
             self.settings["episode_mode"] = v_mode.get()
             self.settings.setdefault("episode_dirs", {})[ep["type"]] = str(out)
@@ -442,7 +442,7 @@ class EpisodesMixin:
     def _on_episode_msg(self, msg: Dict):
         if msg["event"] == "failed":
             self._append_log(f"Clip export failed: {msg['error']}", "ERROR")
-            messagebox.showerror("Export clip", f"The export failed:\n\n{msg['error'][-600:]}", parent=self)
+            self._report_error("Export clip", f"The export failed:\n\n{msg['error'][-600:]}", parent=self)
             return
         doc = self.active_doc
         if doc is None or str(doc.path) != msg["doc"]:
@@ -533,11 +533,11 @@ class EpisodesMixin:
             already = (other.data.get("linked_session") or {}).get("transcript")
             if not (already and Path(already).resolve() == Path(doc.path).resolve()):
                 if use is None:
-                    ans = messagebox.askyesnocancel(
+                    ans = self._confirm(
                         "Its own transcript", f"{f.name} has a transcript of its own ({path.name}).\n\nYes: use its text "
                         f"in the session, for the episode (it replaces the session's text there; "
                         f"{'⌘' if IS_MAC else 'Ctrl+'}Z undoes it).\nNo: write the session's text into it (a backup of it "
-                        "is kept).\n\nEither way, corrections in the session go into it from then on.", parent=self)
+                        "is kept).\n\nEither way, corrections in the session go into it from then on.", parent=self, cancel=True)
                     if ans is None:
                         return None
                     use = "theirs" if ans else "session"
@@ -665,7 +665,7 @@ class EpisodesMixin:
             return None
         media = self._media()
         if media is None:
-            messagebox.showinfo("Find interview clips", "The recording for this transcript was not found.", parent=self)
+            self._inform("Find interview clips", "The recording for this transcript was not found.", parent=self)
             return None
         T = THEME
         win = self._dialog(f"Find interview clips in {doc.base_name}", pad=(14, 12))
@@ -830,12 +830,12 @@ class EpisodesMixin:
                 return None
             checked = sum(1 for _p, r, _t in todo for s in d.segments
                           if s.get("checked") and r["start"] <= (float(s["start"]) + float(s["end"])) / 2 < r["end"])
-            if not wait and not messagebox.askyesno(
+            if not wait and not self._confirm(
                     "Use the clips' transcripts", f"Replace the session's text in {len(todo)} interview(s) by the clips' "
                     f"transcripts (speakers, checked marks, notes, codings and comments)?"
                     + (f"\n\n{checked} checked segment(s) of the session in those stretches are replaced." if checked else "")
                     + f"\n\n{'⌘' if IS_MAC else 'Ctrl+'}Z undoes it in the session. From then on, corrections in the session "
-                      "are written into the clips too.", parent=win):
+                      "are written into the clips too.", parent=win, danger=True):
                 return None
             self._autosave_edit(rerender=False)
             n_seg = n_cod = 0

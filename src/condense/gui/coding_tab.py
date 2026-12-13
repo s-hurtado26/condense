@@ -601,7 +601,7 @@ class CodingMixin:
         try:
             cid = cb.add(name, parent=parent)
         except ValueError as exc:
-            messagebox.showerror("New code", str(exc), parent=self)
+            self._report_error("New code", str(exc), parent=self)
             return None
         cb.save()
         self._cd_fill_codebook()
@@ -707,9 +707,9 @@ class CodingMixin:
         if cb.get(target) is None:
             return None
         n = self._cd_exact_counts(cb.path.parent).get(cid, 0)
-        if not messagebox.askyesno("Merge code", f"Merge “{c['name']}” into “{cb.get(target)['name']}”?\n\n{n} coding(s) change code. Its "
+        if not self._confirm("Merge code", f"Merge “{c['name']}” into “{cb.get(target)['name']}”?\n\n{n} coding(s) change code. Its "
                                    "subcodes move under the new code. Each changed transcript keeps a backup and can be undone "
-                                   "when open; the codebook change is recorded in its log.", parent=self):
+                                   "when open; the codebook change is recorded in its log.", parent=self, danger=True):
             return None
         self._cd_flush_active()
         moved = cod.recode_everywhere(cb.path.parent, {cid: target}, save_doc=self._cd_save_other)
@@ -734,8 +734,8 @@ class CodingMixin:
         counts = self._cd_exact_counts(cb.path.parent)
         n = sum(counts.get(i, 0) for i in ids)
         sub = f" and its {len(ids) - 1} subcode(s)" if len(ids) > 1 else ""
-        if not messagebox.askyesno("Delete code", f"Delete “{c['name']}”{sub}?" + (f"\n\nIts {n} coding(s) are removed from the transcripts "
-                                   "(each keeps a backup and can be undone when open)." if n else ""), parent=self):
+        if not self._confirm("Delete code", f"Delete “{c['name']}”{sub}?" + (f"\n\nIts {n} coding(s) are removed from the transcripts "
+                                   "(each keeps a backup and can be undone when open)." if n else ""), parent=self, danger=True):
             return None
         self._cd_flush_active()
         if True:  # every transcript is checked, whatever the (cached) count said
@@ -1300,7 +1300,7 @@ class CodingMixin:
             previous = doc.saved_text() if doc.path.exists() else None
             doc.save(backup=True)
         except Exception as exc:
-            messagebox.showerror("Could not save transcript", str(exc), parent=self)
+            self._report_error("Could not save transcript", str(exc), parent=self)
             return
         if previous is not None:
             self._push_undo(doc.path, message, previous)
@@ -1334,11 +1334,8 @@ class CodingMixin:
         for k, cid in enumerate(rec):
             c = cb.get(cid)
             # no outline: the code's name in its colour, the key before it
-            chip = tk.Label(fr, text=f"{k + 1}  {c['name']}", font=self.f["small_bold"], padx=8, pady=3, cursor="hand2", bg=THEME["bg_panel"],
-                            fg=c["color"], highlightthickness=0)
-            chip.bind("<Button-1>", lambda e, cid=cid: self._cd_apply(cid))
-            chip.condense_invoke = lambda cid=cid: self._cd_apply(cid)
-            self._tip(chip, f"Code the selection with “{c['name']}”  {k + 1}")
+            chip = self._name_chip(fr, f"{k + 1}  {c['name']}", c["color"], lambda cid=cid: self._cd_apply(cid),
+                                   bg=THEME["bg_panel"], tip=f"Code the selection with “{c['name']}”  {k + 1}")
             fr.add(chip)
             self._cd_recent_items.append(chip)
 

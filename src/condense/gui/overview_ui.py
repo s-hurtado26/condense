@@ -421,7 +421,7 @@ class OverviewMixin:
             if not sel:
                 return None
             name = st["defs"][sel[0]]["name"]
-            if not messagebox.askyesno("Delete attribute", f"Delete {name} and its values in every transcript?", parent=win):
+            if not self._confirm("Delete attribute", f"Delete {name} and its values in every transcript?", parent=win, danger=True):
                 return None
             n = follow(name, None)
             del st["defs"][sel[0]]
@@ -542,9 +542,9 @@ class OverviewMixin:
             kept = f"\n\nLeft alone where it is part of: {', '.join(protect)}." if protect else (
                 "\n\nIf someone else has this name as part of theirs (e.g. a full name said in the text), add that "
                 "person with Add name… first, so it is left alone.")
-            if not messagebox.askyesno("Rename throughout", f"Rename {old} to {new} in {len(preview)} transcript(s): "
+            if not self._confirm("Rename throughout", f"Rename {old} to {new} in {len(preview)} transcript(s): "
                                        f"{n_spk} speaker label(s) and {n_txt} time(s) said in the text, and in the project's "
-                                       f"speaker lists.{kept}\n\nEach transcript keeps a backup.", parent=win):
+                                       f"speaker lists.{kept}\n\nEach transcript keeps a backup.", parent=win, danger=True):
                 return None
             changed = self._rename_throughout(project, list(preview), old, new, protect)
             nameslib.rename_in_project_file(project, old, new)
@@ -559,7 +559,7 @@ class OverviewMixin:
         def export(target: Optional[Path] = None):
             repl = nameslib.mapping(st["entries"])
             missing = [e["name"] for e in st["entries"] if not e.get("pseudonym")]
-            if missing and target is None and not messagebox.askyesno(
+            if missing and target is None and not self._confirm(
                     "Export with pseudonyms", f"{len(missing)} name(s) have no pseudonym and stay as they are: "
                     f"{', '.join(missing[:6])}{' …' if len(missing) > 6 else ''}.\n\nExport anyway?", parent=win):
                 return None

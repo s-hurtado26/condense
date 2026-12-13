@@ -156,9 +156,9 @@ class FindMixin:
             self._paint_found()
             return
         total = sum(n for _, n in matches)
-        if not messagebox.askyesno("Replace all", f"Replace {total} occurrence(s) of “{self.var_find.get().strip()}” in "
+        if not self._confirm("Replace all", f"Replace {total} occurrence(s) of “{self.var_find.get().strip()}” in "
                                                   f"{len(matches)} segment(s) with “{self.var_replace.get()}”?\n\nOne undo step reverts it.",
-                                   parent=self):
+                                   parent=self, danger=True):
             return
         n = replace_in_document(doc, rx, self.var_replace.get())
         if n and self._commit(f"Replaced {n} occurrence(s) in {len(matches)} segment(s).") is not None:
@@ -273,10 +273,10 @@ class FindMixin:
                 return
             files = len({str(x["path"]) for x in res})
             total = sum(x["count"] for x in res)
-            if not messagebox.askyesno("Replace in all transcripts",
+            if not self._confirm("Replace in all transcripts",
                                        f"Replace {total} occurrence(s) of “{v_q.get().strip()}” with “{v_r.get()}” in {files} transcript(s)?\n\n"
                                        "Each transcript gets a backup and new exports, and the change is logged in its edit history.",
-                                       parent=win):
+                                       parent=win, danger=True):
                 return
             self._autosave_edit(rerender=False)
             changed = self._replace_all_transcripts(Path(v_dir.get()).expanduser(), r, v_r.get())

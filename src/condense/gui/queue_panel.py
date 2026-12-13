@@ -176,7 +176,7 @@ class QueueMixin:
         kept = task.get("kept") or {}
         if not kept:
             return None
-        if ask and not messagebox.askyesno(
+        if ask and not self._confirm(
                 "Compress anyway", f"Condense kept the original of {Path(kept['input']).name}: {kept['reason']}.\n\n"
                 f"Make the copy all the same (about {kept['estimate'] / 1e9:.2f} GB, the original is "
                 f"{kept['source'] / 1e9:.2f} GB)? Nothing is transcribed again.", parent=self):

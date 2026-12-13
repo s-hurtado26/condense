@@ -84,8 +84,8 @@ class VideosWindowMixin:
                 gone = not Path(main).exists()
                 row("main", f"{'▶ ' if sel is None else ''}{self._main_video_label()}  ({Path(main).name})",
                     ("The file was moved or deleted. " if gone else "") + how,
-                    [("Show", lambda: (self._select_video(None), refresh())),
-                     ("♪ Sound", lambda: (self._set_sound_choice(""), refresh())),
+                    [("Show it big", lambda: (self._select_video(None), refresh())),
+                     ("Play its sound", lambda: (self._set_sound_choice(""), refresh())),
                      ("Link another…", lambda: (self._link_video_dialog(), refresh())),
                      ("Rename…", lambda: (self._rename_video(None), refresh()))]
                     + ([("Unlink", lambda: (self._unlink_video(), refresh()))] if link else []), warn=gone)
@@ -109,9 +109,9 @@ class VideosWindowMixin:
                         + (f"{method}{f' ({v['score']:.0%})' if v.get('score') else ''} · shows {span_text(spans)}{drift}"
                            if v.get("pieces") else "Not lined up with the transcript yet: sync it by its sound or by hand."))
                 vid = v["id"]
-                acts = [("Show", lambda vid=vid: (self._select_video(vid), refresh())),
-                        ("♪ Sound", lambda vid=vid: (self._set_sound_choice(vid), refresh()))] if not gone and v.get("pieces") else \
-                    ([("Show", lambda vid=vid: (self._select_video(vid), refresh()))] if not gone else [])
+                acts = [("Show it big", lambda vid=vid: (self._select_video(vid), refresh())),
+                        ("Play its sound", lambda vid=vid: (self._set_sound_choice(vid), refresh()))] if not gone and v.get("pieces") else \
+                    ([("Show it big", lambda vid=vid: (self._select_video(vid), refresh()))] if not gone else [])
                 if self._sound_choice() == vid:
                     info = "♪ Its sound plays (the transcript's audio where it has none). " + info
                 ep = self._episode_of_video(vid)
@@ -125,8 +125,8 @@ class VideosWindowMixin:
                 else:
                     acts += [("◂", lambda vid=vid: (self._select_video(vid), self._nudge_video(-0.1))),
                              ("▸", lambda vid=vid: (self._select_video(vid), self._nudge_video(+0.1))),
-                             ("By sound", lambda vid=vid: (self._resync_video(vid), refresh())),
-                             ("By hand…", lambda vid=vid: self._sync_by_hand_dialog(vid))]
+                             ("Sync by its sound", lambda vid=vid: (self._resync_video(vid), refresh())),
+                             ("Sync by hand…", lambda vid=vid: self._sync_by_hand_dialog(vid))]
                 acts += [("Rename…", lambda vid=vid: (self._rename_video(vid), refresh())),
                          ("Remove", lambda vid=vid: (self._remove_video(vid), refresh()))]
                 row(f"video:{vid}", f"{'▶ ' if sel is not None and sel['id'] == vid else ''}{v['label']}  "
@@ -180,7 +180,7 @@ class VideosWindowMixin:
         except Exception:  # noqa: BLE001
             ok = False
         if not ok:
-            messagebox.showerror("Locate the video", f"{p.name} has no picture, or could not be read.", parent=self)
+            self._report_error("Locate the video", f"{p.name} has no picture, or could not be read.", parent=self)
             return False
         from condense.core.util import is_within
         doc.update_video(vid, file=os.path.relpath(p, doc.out_dir) if is_within(p, doc.out_dir) else str(p.resolve()))

@@ -49,9 +49,9 @@ class ReviewMarksMixin:
             return 0
         what = "checked (100 %)" if checked else "not checked (0 %)"
         names = "\n".join(f"• {p.name.replace(TranscriptDocument.SUFFIX, '')}" for p in paths[:8]) + ("\n…" if len(paths) > 8 else "")
-        if ask and not messagebox.askyesno("Mark transcripts", f"Mark every segment of {len(paths)} transcript(s) as {what}?\n\n{names}\n\n"
+        if ask and not self._confirm("Mark transcripts", f"Mark every segment of {len(paths)} transcript(s) as {what}?\n\n{names}\n\n"
                                            "Cut segments don't count. A backup is kept, and "
-                                           f"{kbd('⌘Z')} undoes it when the transcript is open.", parent=self):
+                                           f"{kbd('⌘Z')} undoes it when the transcript is open.", parent=self, danger=True):
             return 0
         total = 0
         for path in paths:
@@ -174,22 +174,16 @@ class ReviewMarksMixin:
         self._chip_by_name = {}
         for i, name in enumerate(roster):
             # no outlines: the name in its colour; the segment's speaker filled
-            chip = tk.Label(chips, text=(f"{i + 1}  " if i < 9 else "") + name, font=self.f["small_bold"], padx=8, pady=2, cursor="hand2",
-                            bg=T["bg_card"], fg=SPEAKER_COLORS[i % len(SPEAKER_COLORS)], highlightthickness=0)
-            chip.condense_color = SPEAKER_COLORS[i % len(SPEAKER_COLORS)]
-            chip.bind("<Button-1>", lambda e, n=name: self._assign_speaker(n))
+            chip = self._name_chip(chips, (f"{i + 1}  " if i < 9 else "") + name, SPEAKER_COLORS[i % len(SPEAKER_COLORS)],
+                                   lambda n=name: self._assign_speaker(n), bg=T["bg_card"])
             for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
                 chip.bind(seq, lambda e, n=name: self._speaker_chip_menu(e, n))
             chips.add(chip)
             self._chip_by_name[name] = chip
-        add = tk.Label(chips, text="0  + Speaker", font=self.f["small"], padx=8, pady=2, cursor="hand2", bg=T["bg_card"], fg=T["fg_dim"],
-                       highlightthickness=0)
-        add.bind("<Button-1>", lambda e: self._add_speaker_quick())
+        add = self._name_chip(chips, "0  + Speaker", T["fg_dim"], self._add_speaker_quick, bg=T["bg_card"], bold=False)
         chips.add(add)
         if sig[2]:  # labels from speaker detection still waiting for a name
-            who = tk.Label(chips, text="Who is who?…", font=self.f["small_bold"], padx=8, pady=2, cursor="hand2", bg=T["bg_card"],
-                           fg="#fbbf24", highlightthickness=0)
-            who.bind("<Button-1>", lambda e: self._match_speakers_dialog())
+            who = self._name_chip(chips, "Who is who?…", "#fbbf24", self._match_speakers_dialog, bg=T["bg_card"])
             chips.add(who)
         self._paint_speaker_chips(current)
 
@@ -234,7 +228,7 @@ class ReviewMarksMixin:
         m.add_command(label="   another name…", command=lambda: self._merge_speaker(
             name, simpledialog.askstring("Speaker", f"Who is {name}?", parent=self) or ""))
         m.add_separator()
-        m.add_command(label="Who is who? (all detected speakers)…", command=self._match_speakers_dialog)
+        m.add_command(label="Who is who? (name the detected speakers)…", command=self._match_speakers_dialog)
         try:
             m.tk_popup(event.x_root, event.y_root)
         finally:

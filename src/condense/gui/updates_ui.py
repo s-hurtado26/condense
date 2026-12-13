@@ -55,7 +55,7 @@ class UpdatesMixin:
             if not updates.is_newer(info["version"]):
                 if manual:
                     self.lbl_status.config(text=f"Condense {__version__} is the latest version.")
-                    messagebox.showinfo("No update", f"You have the latest version of Condense ({__version__}).", parent=self)
+                    self._inform("No update", f"You have the latest version of Condense ({__version__}).", parent=self)
                 return
             self._update_info = info
             self._append_log(f"Condense {info['version']} is available (you have {__version__}) — Help ▸ Check for Updates.", "INFO")
@@ -67,7 +67,7 @@ class UpdatesMixin:
             self._update_busy = False
             if manual:
                 self.lbl_status.config(text="Could not check for updates.")
-                messagebox.showwarning("Could not check for updates",
+                self._warn("Could not check for updates",
                                        f"GitHub could not be reached ({error}).\n\nAre you offline? You can also look at {updates.RELEASES_PAGE}",
                                        parent=self)
             else:
@@ -80,13 +80,13 @@ class UpdatesMixin:
             if code == 0:
                 self._append_log("Update installed.", "SUCCESS")
                 self.lbl_status.config(text="Update installed — restart Condense to use it.")
-                if messagebox.askyesno("Update installed", "The update is installed. Restart Condense now?", parent=self):
+                if self._confirm("Update installed", "The update is installed. Restart Condense now?", parent=self):
                     self._restart_app()
             else:
                 self._append_log(f"The update failed (exit code {code}); details above. Condense was not changed or is still usable.", "ERROR")
                 how = (f"powershell -ExecutionPolicy Bypass -File \"{updates.updater_path()}\" -Update" if PLATFORM == "windows"
                        else f"{updates.updater_path()} --update")
-                messagebox.showerror("Update failed", "The update did not finish. The Console tab shows what happened.\n\n"
+                self._report_error("Update failed", "The update did not finish. The Console tab shows what happened.\n\n"
                                      f"You can also run it in a terminal:  {how}", parent=self)
 
     # ----- the dialog -----
@@ -121,7 +121,7 @@ class UpdatesMixin:
     # ----- updating -----
     def _start_update(self):
         if self.worker is not None and self.worker.is_alive():
-            messagebox.showinfo("Busy", "The task queue is running. Update when it has finished.", parent=self)
+            self._inform("Busy", "The task queue is running. Update when it has finished.", parent=self)
             return
         if self._update_busy:
             return
