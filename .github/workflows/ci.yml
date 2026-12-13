@@ -39,13 +39,13 @@ jobs:
 
       - name: Run tests
         if: runner.os != 'Linux'
-        run: python -m pytest -q -rs
+        run: python -m pytest -q -rs --durations=15
 
       - name: Run tests (Linux, with a virtual display for the real-Tk test)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y xvfb
-          xvfb-run -a -s "-screen 0 1600x1000x24" python -m pytest -q -rs
+          xvfb-run -a -s "-screen 0 1600x1000x24" python -m pytest -q -rs --durations=15
 
       - name: Measure a 5-hour session in the real app (timings, informational)
         if: runner.os != 'Linux'
