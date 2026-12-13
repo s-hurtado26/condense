@@ -1,11 +1,10 @@
 """Copy for MAXQDA: an H.264 MP4 of the recording a transcript is timed to (at most 720p — MAXQDA's own advice — or
 1080p), for MAXQDA and every player, when the working copy is AV1. Optional; it can always be made again."""
-import re
-import subprocess
 import threading
 
 from condense.gui._common import *  # noqa: F401,F403
 from condense.media import compress as complib
+from condense.media import ff
 
 
 def copy_path(out_dir: Path, name: str) -> Path:
@@ -81,15 +80,8 @@ class MaxqdaCopyMixin:
                     total = complib.probe(j["video"])["duration"] or 0.0
                     cmd = complib.maxqda_command(j["video"], part, max_h=height)
                     self._append_log("Executing: " + " ".join(cmd), "CMD")
-                    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                    for line in proc.stdout:
-                        m = re.match(r"out_time_us=(\d+)", line.strip())
-                        if m and total:
-                            q.put({"type": "maxqda_copy", "event": "progress", "name": j["name"], "k": k, "n": len(jobs),
-                                   "f": min(1.0, int(m.group(1)) / 1e6 / total)})
-                    err = proc.stderr.read() if proc.stderr else ""
-                    if proc.wait() != 0:
-                        raise RuntimeError(" ".join(err.strip().splitlines()[-2:]) or "ffmpeg failed")
+                    ff.run_progress(cmd, total, lambda f, k=k, j=j: q.put(
+                        {"type": "maxqda_copy", "event": "progress", "name": j["name"], "k": k, "n": len(jobs), "f": f}))
                     part.replace(j["dst"])
                     done.append(str(j["dst"]))
                     q.put({"type": "maxqda_copy", "event": "done", "dst": str(j["dst"]), "bytes": j["dst"].stat().st_size})

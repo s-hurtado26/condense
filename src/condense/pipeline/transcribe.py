@@ -11,6 +11,7 @@ from condense import __version__
 from condense.asr.runner import WHISPER_RUNNER, is_harmless_output, runner_command
 from condense.core.transcript import TranscriptDocument
 from condense.core.util import *  # noqa: F401,F403
+from condense.media import ff
 from condense.platform import DEFAULT_BACKEND, GPU_DIARIZATION, MacAppInstaller, SystemProbe
 
 
@@ -23,7 +24,7 @@ class TranscribeMixin:
     }
 
     def to_wav16k(self, src: Path, dst: Path, audio_filter: Optional[str] = None) -> Path:
-        cmd = ["ffmpeg", "-hide_banner", "-y", "-i", str(src), "-vn"]
+        cmd = ff.ffmpeg("-i", src, "-vn", overwrite=True)
         if audio_filter:
             cmd += ["-af", audio_filter]
         self.run_checked(cmd + ["-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", str(dst)],
@@ -50,7 +51,7 @@ class TranscribeMixin:
             return None
         dst = out_dir / f"{base_name}_playback.m4a"
         self.run_checked(
-            ["ffmpeg", "-hide_banner", "-y", "-i", str(existing[0]), "-vn", "-c:a", "aac", "-b:a", "96k", str(dst)],
+            ff.ffmpeg("-i", existing[0], "-vn", "-c:a", "aac", "-b:a", "96k", dst, overwrite=True),
             "Saving playback audio for the transcript editor",
         )
         return dst

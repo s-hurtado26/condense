@@ -124,10 +124,7 @@ def vaapi_device() -> Optional[str]:
 
 
 def has_ffmpeg_vaapi() -> bool:
-    if not shutil.which("ffmpeg") or vaapi_device() is None:
+    if vaapi_device() is None:
         return False
-    try:
-        res = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=8)
-        return "hevc_vaapi" in res.stdout or "h264_vaapi" in res.stdout
-    except Exception:
-        return False
+    from condense.media import ff
+    return ff.has_encoder("hevc_vaapi") or ff.has_encoder("h264_vaapi")

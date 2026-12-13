@@ -12,13 +12,15 @@ from typing import Callable, Dict, Optional
 
 import numpy as np
 
+from condense.media import ff
+
 RATE = 8000
 HOP = 80  # samples per loudness value: 10 ms
 
 
 def _decode(path: Path, start: Optional[float] = None, duration: Optional[float] = None, stop=None,
             on_progress: Optional[Callable[[float], None]] = None, total: Optional[float] = None) -> np.ndarray:
-    cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error"]
+    cmd = ff.ffmpeg()
     if start is not None:
         cmd += ["-ss", f"{max(0.0, start):.3f}"]
     cmd += ["-i", str(path), "-vn", "-ac", "1", "-ar", str(RATE)]
@@ -78,8 +80,7 @@ def _ncc(long: np.ndarray, short: np.ndarray) -> np.ndarray:
 def stream_envelope(path: Path, stop=None, on_progress: Optional[Callable[[float], None]] = None,
                     total: Optional[float] = None) -> np.ndarray:
     """envelope(_decode(path)) without holding the decoded sound in memory (5 hours at 8 kHz would be ~600 MB)."""
-    cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(RATE),
-           "-f", "s16le", "-"]
+    cmd = ff.ffmpeg("-i", path, "-vn", "-ac", "1", "-ar", RATE, "-f", "s16le", "-")
     errf = tempfile.TemporaryFile()  # (see _decode)
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf)
     out, rest, got = [], np.zeros(0, np.float32), 0

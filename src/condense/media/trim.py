@@ -5,15 +5,13 @@ lossless  copies the streams: fast and without quality loss, but each kept part 
           to a few seconds before it (from the cut part) stay in. The parts actually written are returned, so the
           transcript is re-timed to the real file and stays in sync either way.
 """
-import json
 import os
-import re
-import subprocess
 import threading
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence, Tuple
 
 from condense.core.util import ffconcat_line
+from condense.media import ff
 
 Range = Tuple[float, float]
 
@@ -27,12 +25,16 @@ def _rate(text: str) -> float:
         return 0.0
 
 
+def _probe_or_fail(path: Path, entries: str) -> dict:
+    """ffprobe's answer; an error only when ffprobe can't run at all (a file it can't read: {})."""
+    if not ff.available("ffprobe"):
+        raise RuntimeError("ffprobe not found")
+    return ff.probe(path, entries, timeout=60)
+
+
 def probe(path: Path) -> dict:
     """{"duration", "video", "audio", "fps"} — fps: the picture's frames a second (its average; 0 when unknown)."""
-    res = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                          "format=duration:stream=codec_type,avg_frame_rate,r_frame_rate",
-                          "-of", "json", str(path)], capture_output=True, text=True, timeout=60)
-    data = json.loads(res.stdout or "{}")
+    data = _probe_or_fail(path, "format=duration:stream=codec_type,avg_frame_rate,r_frame_rate")
     streams = data.get("streams", [])
     kinds = {s.get("codec_type") for s in streams}
     vs = next((s for s in streams if s.get("codec_type") == "video"), {})
@@ -44,22 +46,15 @@ def probe(path: Path) -> dict:
 def start_time(path: Path) -> float:
     """Where the file's clock starts. Camera files often don't start at 0 (.MTS at about 1.4 s, some MP4/MOV files later
     still), while ffmpeg's -ss and the transcript count from the start of the file."""
-    res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", str(path)],
-                         capture_output=True, text=True, timeout=60)
-    try:
-        return float((res.stdout or "").strip().splitlines()[0])
-    except (ValueError, IndexError):
-        return 0.0
+    return ff.number(_probe_or_fail(path, "format=start_time").get("format", {}).get("start_time")) or 0.0
 
 
 def video_lead(path: Path) -> float:
     """How long after the file's start its picture starts. A stream copy starts the picture at a keyframe, but some
     formats (MPEG-TS: .MTS / .ts) also keep the sound from a little before it, so the copy really starts that much
     earlier than the keyframe."""
-    res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=start_time:stream=codec_type,start_time",
-                          "-of", "json", str(path)], capture_output=True, text=True, timeout=60)
+    data = _probe_or_fail(path, "format=start_time:stream=codec_type,start_time")
     try:
-        data = json.loads(res.stdout or "{}")
         t0 = float((data.get("format") or {}).get("start_time") or 0.0)
         v = next(float(st["start_time"]) for st in data.get("streams", [])
                  if st.get("codec_type") == "video" and st.get("start_time") not in (None, "N/A"))
@@ -72,11 +67,13 @@ def keyframes(path: Path) -> List[float]:
     """Times of the video keyframes (read from the packets, without decoding), counted from the start of the file
     like -ss and the transcript — not on the file's own clock, which made lossless clips of such files start seconds
     away from where the transcript said."""
-    res = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags",
-                          "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=3600)
+    res = ff.run(ff.ffprobe("-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", path),
+                 timeout=3600, text=True)  # (csv: a 5-hour video has half a million packets)
+    if res.code is None:
+        raise RuntimeError(res.err)
     t0 = start_time(path)
     out = []
-    for line in res.stdout.splitlines():
+    for line in res.out.splitlines():
         parts = line.strip().split(",")
         if len(parts) >= 2 and "K" in parts[1]:
             try:
@@ -109,14 +106,14 @@ def exact_command(src: Path, dst: Path, kept: Sequence[Range], has_video: bool, 
     directly instead of decoding everything before it — frame-accurate, because the output is re-encoded."""
     if len(kept) == 1:
         a, b = kept[0]
-        cmd = ["ffmpeg", "-hide_banner", "-y", "-ss", f"{a:.3f}", "-i", str(src), "-t", f"{b - a:.3f}"]
+        cmd = ff.ffmpeg("-ss", f"{a:.3f}", "-i", src, "-t", f"{b - a:.3f}", overwrite=True)
         if has_video:
             cmd += ["-map", "0:v:0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"]
         if has_audio:
             cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "192k"]
         if dst.suffix.lower() in (".mp4", ".m4a", ".mov"):
             cmd += ["-movflags", "+faststart"]
-        return cmd + ["-progress", "pipe:1", "-nostats", str(dst)]
+        return cmd + ff.PROGRESS + [str(dst)]
     parts, labels = [], []
     for i, (a, b) in enumerate(kept):
         if has_video:
@@ -126,46 +123,20 @@ def exact_command(src: Path, dst: Path, kept: Sequence[Range], has_video: bool, 
         labels.append((f"[v{i}]" if has_video else "") + (f"[a{i}]" if has_audio else ""))
     out_labels = ("[v]" if has_video else "") + ("[a]" if has_audio else "")
     graph = ";".join(parts) + ";" + "".join(labels) + f"concat=n={len(kept)}:v={int(has_video)}:a={int(has_audio)}{out_labels}"
-    cmd = ["ffmpeg", "-hide_banner", "-y", "-i", str(src), "-filter_complex", graph]
+    cmd = ff.ffmpeg("-i", src, "-filter_complex", graph, overwrite=True)
     if has_video:
         cmd += ["-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"]
     if has_audio:
         cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     if dst.suffix.lower() in (".mp4", ".m4a", ".mov"):
         cmd += ["-movflags", "+faststart"]
-    return cmd + ["-progress", "pipe:1", "-nostats", str(dst)]
+    return cmd + ff.PROGRESS + [str(dst)]
 
 
 def output_path(src: Path, out_dir: Path, base_name: str, mode: str, has_video: bool) -> Path:
     if mode == "lossless":
         return out_dir / f"{base_name}{src.suffix}"
     return out_dir / f"{base_name}{'.mp4' if has_video else '.m4a'}"
-
-
-def _run(cmd: List[str], total: float, on_progress: Optional[Callable[[float], None]], stop: Optional[threading.Event],
-         base: float = 0.0, span: float = 1.0, cwd: Optional[str] = None) -> None:
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", cwd=cwd)
-    err_lines: List[str] = []
-
-    def read_err():
-        for line in proc.stderr:
-            err_lines.append(line.rstrip())
-            del err_lines[:-12]
-
-    t = threading.Thread(target=read_err, daemon=True)
-    t.start()
-    for line in proc.stdout:
-        if stop is not None and stop.is_set():
-            proc.terminate()
-            proc.wait()
-            raise InterruptedError("Cancelled.")
-        m = re.match(r"out_time_(?:ms|us)=(\d+)", line.strip())
-        if m and on_progress and total > 0:
-            on_progress(min(1.0, base + span * (int(m.group(1)) / 1e6) / total))
-    proc.wait()
-    t.join(timeout=2)
-    if proc.returncode != 0:
-        raise RuntimeError("ffmpeg failed:\n" + "\n".join(err_lines[-8:]))
 
 
 def write_trimmed(src: Path, dst: Path, kept: Sequence[Range], mode: str = "exact", work_dir: Optional[Path] = None,
@@ -178,7 +149,7 @@ def write_trimmed(src: Path, dst: Path, kept: Sequence[Range], mode: str = "exac
     dst.parent.mkdir(parents=True, exist_ok=True)
     total = sum(b - a for a, b in kept)
     if mode != "lossless":
-        _run(exact_command(src, dst, kept, info["video"], info["audio"]), total, on_progress, stop)
+        ff.run_progress(exact_command(src, dst, kept, info["video"], info["audio"]), total, on_progress, stop)
         return {"kept": list(kept), "not_applied": 0}
     planned, not_applied = snap_to_keyframes(kept, keyframes(src)) if info["video"] else (list(kept), 0)
     actual: List[Range] = []
@@ -191,9 +162,9 @@ def write_trimmed(src: Path, dst: Path, kept: Sequence[Range], mode: str = "exac
             piece = work / f".{dst.stem}.part{i:03d}{src.suffix}"
             # no -avoid_negative_ts make_zero: it shifted the copy by the frames' reorder delay (0.1–0.5 s) against the
             # transcript; the container's own handling keeps sound and picture where they were
-            cmd = ["ffmpeg", "-hide_banner", "-y", "-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", str(src), "-map", "0",
-                   "-c", "copy", "-progress", "pipe:1", "-nostats", str(piece)]
-            _run(cmd, all_total, on_progress, stop, base=done / all_total if all_total else 0, span=1.0)
+            cmd = ff.ffmpeg("-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", src, "-map", "0", "-c", "copy", *ff.PROGRESS, piece,
+                            overwrite=True)
+            ff.run_progress(cmd, all_total, on_progress, stop, base=done / all_total if all_total else 0, span=1.0)
             done += b - a
             pieces.append(piece)
             # map the transcript with what was really written: the copy may start a little before the keyframe (sound
@@ -208,8 +179,8 @@ def write_trimmed(src: Path, dst: Path, kept: Sequence[Range], mode: str = "exac
             lst = work / f".{dst.stem}.concat.txt"
             lst.write_text("\n".join(ffconcat_line(p) for p in pieces) + "\n", encoding="utf-8")
             pieces.append(lst)
-            _run(["ffmpeg", "-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-map", "0", "-c", "copy",
-                  "-progress", "pipe:1", "-nostats", str(dst)], all_total, None, stop)
+            ff.run_progress(ff.ffmpeg("-f", "concat", "-safe", "0", "-i", lst, "-map", "0", "-c", "copy", *ff.PROGRESS, dst,
+                                      overwrite=True), all_total, None, stop)
     finally:
         for p in pieces:
             try:

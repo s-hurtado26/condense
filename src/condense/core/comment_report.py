@@ -7,8 +7,6 @@ come under headings of its levels (Day, then Group, then the transcript — or i
 With pseudonyms (the project's list) the names in speakers, passages and your texts are replaced.
 """
 import re
-import shutil
-import subprocess
 from datetime import date
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -17,6 +15,7 @@ from condense.core import coding as cod
 from condense.core import commentary as cm
 from condense.core import docx
 from condense.core import timeline_img
+from condense.media import ff
 
 FRAMES = {0: (), 1: ("middle",), 2: ("start", "end"), 3: ("start", "middle", "end")}
 PASSAGES = ("none", "short", "full")
@@ -404,16 +403,7 @@ def _sources_at(doc, t: float) -> List[Tuple[str, Path, float]]:
 
 
 def _grab(media: Path, vt: float, w: int, h: int) -> Optional[bytes]:
-    if not shutil.which("ffmpeg"):
-        return None
-    vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
-    try:
-        res = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", f"{vt:.2f}", "-i", str(media),
-                              "-an", "-sn", "-frames:v", "1", "-vf", vf, "-q:v", "5", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
-                             capture_output=True, timeout=30)
-    except Exception:  # noqa: BLE001
-        return None
-    return res.stdout or None
+    return ff.frame(media, vt, ff.fit_pad(w, h), quality=5)
 
 
 def entry_pictures(doc, e: Dict, shots: Dict) -> List[List[Tuple[bytes, float, str]]]:

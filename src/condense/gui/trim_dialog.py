@@ -5,6 +5,7 @@ transcribing (Settings: "Apply LosslessCut (.llc) trims"), and LosslessCut opens
 """
 from condense.core import cuts as cutlib
 from condense.gui._common import *  # noqa: F401,F403
+from condense.media import ff
 from condense.media import trim as trimlib
 from condense.media.losslesscut import LosslessCutHelper
 
@@ -111,14 +112,9 @@ class TrimDialogMixin:
             pos = st["pos"]
 
             def work():
-                try:
-                    res = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{pos:.3f}", "-i", str(video),
-                                          "-frames:v", "1", "-vf", "scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2",
-                                          "-f", "image2pipe", "-vcodec", "ppm", "-"], capture_output=True, timeout=20)
-                    if res.returncode == 0 and res.stdout:
-                        self.msg_queue.put({"type": "trim_ui", "kind": "still", "data": res.stdout, "st": st})
-                except Exception:
-                    pass
+                data = ff.frame(video, pos, ff.fit_pad(320, 180), "ppm", timeout=20)
+                if data:
+                    self.msg_queue.put({"type": "trim_ui", "kind": "still", "data": data, "st": st})
 
             threading.Thread(target=work, daemon=True).start()
 
@@ -229,16 +225,14 @@ class TrimDialogMixin:
             try:
                 wave = tmp / "wave.png"
                 if info["audio"]:
-                    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video), "-filter_complex",
-                                    f"aformat=channel_layouts=mono,showwavespic=s={STRIP_W}x{WAVE_H}:colors=0x5b8def",
-                                    "-frames:v", "1", str(wave)], timeout=300)
+                    ff.run(ff.ffmpeg("-i", video, "-filter_complex",
+                                     f"aformat=channel_layouts=mono,showwavespic=s={STRIP_W}x{WAVE_H}:colors=0x5b8def",
+                                     "-frames:v", "1", wave), timeout=300)
                 strip = tmp / "strip.png"
                 if info["video"]:
                     n = 12
-                    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video), "-vf",
-                                    f"fps={n}/{max(dur, 1):.3f},scale={STRIP_W // n}:{STRIP_H}:force_original_aspect_ratio=decrease,"
-                                    f"pad={STRIP_W // n}:{STRIP_H}:(ow-iw)/2:(oh-ih)/2,tile={n}x1",
-                                    "-frames:v", "1", str(strip)], timeout=300)
+                    ff.run(ff.ffmpeg("-i", video, "-vf", f"fps={n}/{max(dur, 1):.3f},{ff.fit_pad(STRIP_W // n, STRIP_H)},"
+                                     f"tile={n}x1", "-frames:v", "1", strip), timeout=300)
                 self.msg_queue.put({"type": "trim_ui", "kind": "images", "wave": str(wave) if wave.exists() else None,
                                     "strip": str(strip) if strip.exists() else None, "st": st, "tmp": str(tmp)})
             except Exception:

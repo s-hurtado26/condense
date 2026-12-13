@@ -13,8 +13,6 @@ start is None for a photo not placed yet.
 """
 import io
 import os
-import shutil
-import subprocess
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -219,19 +217,9 @@ def frame_source(doc, p: Dict) -> Tuple[Optional[Path], Optional[float]]:
 
 
 def _ffmpeg_frame(media: Path, vt: float, max_w: Optional[int], max_h: Optional[int], fmt: str) -> Optional[bytes]:
-    if not shutil.which("ffmpeg"):
-        return None
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", f"{max(0.0, vt):.3f}", "-i", str(media),
-           "-an", "-sn", "-frames:v", "1"]
-    if max_w or max_h:
-        cmd += ["-vf", f"scale=w={max_w or 8192}:h={max_h or 8192}:force_original_aspect_ratio=decrease:force_divisible_by=2"]
-    codec = {"jpeg": "mjpeg", "png": "png", "ppm": "ppm"}[fmt]
-    cmd += (["-q:v", "3"] if fmt == "jpeg" else []) + ["-f", "image2pipe", "-vcodec", codec, "-"]
-    try:
-        res = subprocess.run(cmd, capture_output=True, timeout=60)
-    except Exception:  # noqa: BLE001
-        return None
-    return res.stdout or None
+    from condense.media import ff
+    return ff.frame(media, vt, ff.fit(max_w or 8192, max_h or 8192) if (max_w or max_h) else None, fmt, quality=3,
+                    timeout=60)
 
 
 def _photo_bytes(path: Path, max_w: Optional[int], max_h: Optional[int], fmt: str) -> Optional[bytes]:

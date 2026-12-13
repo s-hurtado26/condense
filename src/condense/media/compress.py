@@ -5,12 +5,11 @@ with the original (VMAF when ffmpeg has it, SSIM otherwise) — and never larger
 Encoders, best first for the computer: av1_vaapi (AMD RX 7000 / Intel Arc on Linux), av1_nvenc / av1_amf / av1_qsv
 (Windows, recent GPUs), libsvtav1 (CPU; Macs have no AV1 encoder, not even M5). For H.264: libx264 (CPU, veryfast).
 """
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+from condense.media import ff
 
 GOALS = ("Small: AV1, up to 1080p (recommended)", "Compatible: H.264 MP4, up to 1080p (MAXQDA, every player)",
          "Custom: the encoder settings below")
@@ -37,36 +36,29 @@ def goal_kind(goal: str) -> str:
 
 
 def has_filter(name: str) -> bool:
-    try:
-        out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, timeout=10).stdout
-    except Exception:
-        return False
-    return re.search(rf"\s{re.escape(name)}\s", out) is not None
+    return ff.has_filter(name)
 
 
 def _works(cmd: List[str]) -> bool:
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=40).returncode == 0
-    except Exception:
-        return False
+    return ff.run(cmd, timeout=40).ok
 
 
 def vaapi_av1_works(device: Optional[str]) -> bool:
     if not device:
         return False
-    return _works(["ffmpeg", "-hide_banner", "-loglevel", "error", "-vaapi_device", device, "-f", "lavfi", "-i",
-                   "testsrc2=s=640x360:d=0.3", "-vf", "format=nv12,hwupload", "-c:v", "av1_vaapi", "-f", "null", "-"])
+    return _works(ff.ffmpeg("-vaapi_device", device, "-f", "lavfi", "-i", "testsrc2=s=640x360:d=0.3", "-vf",
+                            "format=nv12,hwupload", "-c:v", "av1_vaapi", "-f", "null", "-"))
 
 
 def encoder_works(codec: str) -> bool:
-    return _works(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=0.3",
-                   "-frames:v", "5", "-c:v", codec, "-f", "null", "-"])
+    return _works(ff.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:d=0.3", "-frames:v", "5", "-c:v", codec,
+                            "-f", "null", "-"))
 
 
 def pick_encoder(kind: str, vaapi_device: Optional[str] = None, check: Callable[[str], bool] = encoder_works,
                  check_vaapi: Callable[[Optional[str]], bool] = vaapi_av1_works) -> Optional[str]:
     """The best working encoder for 'av1' or 'h264' on this computer, or None."""
-    if not shutil.which("ffmpeg"):
+    if not ff.available():
         return None
     if kind == "h264":
         return "libx264" if check("libx264") else None
@@ -94,7 +86,7 @@ def encode_command(codec: str, src: Path, dst: Path, q: int, max_h: int = 1080, 
                    vaapi_device: Optional[str] = None, start: Optional[float] = None, duration: Optional[float] = None,
                    fps: Optional[str] = None, progress: bool = True) -> List[str]:
     """The ffmpeg command for one encode (a sample: start + duration, no sound)."""
-    cmd = ["ffmpeg", "-hide_banner", "-y", "-nostdin"]
+    cmd = ff.ffmpeg(overwrite=True, quiet=False)
     if start is not None:
         cmd += ["-ss", f"{start:.3f}"]
     if codec == "av1_vaapi":
@@ -130,7 +122,7 @@ def encode_command(codec: str, src: Path, dst: Path, q: int, max_h: int = 1080, 
     if Path(dst).suffix.lower() in (".mp4", ".m4v", ".mov"):
         cmd += ["-movflags", "+faststart"]
     if progress:
-        cmd += ["-progress", "pipe:1", "-nostats"]
+        cmd += ff.PROGRESS
     return cmd + [str(dst)]
 
 
@@ -139,9 +131,7 @@ def probe(path: Path) -> Dict:
     out = {"duration": 0.0, "size": 0, "width": 0, "height": 0, "codec": "", "bitrate": 0}
     try:
         out["size"] = Path(path).stat().st_size
-        res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,bit_rate:stream=codec_type,codec_name,width,height",
-                              "-of", "json", str(path)], capture_output=True, text=True, timeout=30)
-        data = json.loads(res.stdout or "{}")
+        data = ff.probe(path, "format=duration,bit_rate:stream=codec_type,codec_name,width,height")
         fmt = data.get("format") or {}
         out["duration"] = float(fmt.get("duration") or 0.0)
         out["bitrate"] = int(float(fmt.get("bit_rate") or 0))
@@ -175,15 +165,12 @@ def compare(src: Path, sample: Path, start: float, length: float, use_vmaf: bool
     # to the best quality, and the estimate came out "not smaller", so nothing was ever compressed
     graph = (f"[0:v]scale={w}:{h}:flags=bicubic,format=yuv420p,settb=1/1000,setpts=N[ref];"
              f"[1:v]format=yuv420p,settb=1/1000,setpts=N[dist];[dist][ref]{metric}")
-    try:
-        res = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(src),
-                              "-i", str(sample), "-lavfi", graph, "-f", "null", "-"], capture_output=True, text=True, timeout=600)
-    except Exception:
-        return None
+    res = ff.run(ff.ffmpeg("-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", src, "-i", sample, "-lavfi", graph,
+                           "-f", "null", "-", quiet=False), timeout=600, text=True)  # (the score is an info line)
     if use_vmaf:
-        m = re.search(r"VMAF score[:=]\s*([0-9.]+)", res.stderr)
+        m = re.search(r"VMAF score[:=]\s*([0-9.]+)", res.err)
     else:
-        m = re.search(r"SSIM .*All:([0-9.]+)", res.stderr)
+        m = re.search(r"SSIM .*All:([0-9.]+)", res.err)
     return float(m.group(1)) if m else None
 
 
@@ -217,9 +204,9 @@ def search_quality(src: Path, codec: str, work_dir: Path, target: str = TARGETS[
                 raise InterruptedError("Stopped.")
             out = work_dir / f"sample_{q}_{k}.mkv"
             cmd = encode_command(codec, src, out, q, max_h=max_h, vaapi_device=vaapi_device, start=st, duration=length, progress=False)
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
-            if res.returncode != 0 or not out.exists():
-                raise RuntimeError(f"The {codec} encoder failed on a sample: " + " ".join(res.stderr.strip().splitlines()[-2:]))
+            res = ff.run(cmd, timeout=900, text=True)
+            if not res.ok or not out.exists():
+                raise RuntimeError(f"The {codec} encoder failed on a sample: " + " ".join(res.err.strip().splitlines()[-2:]))
             p = probe(out)
             size_seen = (p["width"], p["height"])
             total_bytes += out.stat().st_size

@@ -22,6 +22,7 @@ from condense.core import pictures as piclib
 from condense.core import videolink
 from condense.core import project as proj
 from condense.core import sections as seclib
+from condense.media import ff
 from condense.gui._common import *  # noqa: F401,F403
 
 LABEL_W = 128         # the lane names
@@ -981,7 +982,7 @@ class CodingTimelineMixin:
         missing = [t for t in want if t not in self.cdt["thumbs"]]
         self.cdt["thumb_gen"] += 1
         gen = self.cdt["thumb_gen"]
-        if not missing or not shutil.which("ffmpeg"):
+        if not missing or not ff.available():
             return missing
         media = self._video_media()
         mapped = [(t, videolink.to_video_time(self._video_pieces(), t)[0]) for t in missing]  # (the main video's pictures)
@@ -993,13 +994,7 @@ class CodingTimelineMixin:
                     return
                 data = None
                 if vt is not None:
-                    try:
-                        res = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", f"{vt:.2f}", "-i",
-                                              str(media), "-an", "-sn", "-frames:v", "1", "-vf", f"scale=-2:{FRAMES_H}",
-                                              "-f", "image2pipe", "-vcodec", "ppm", "-"], capture_output=True, timeout=20)
-                        data = res.stdout or None
-                    except Exception:
-                        data = None
+                    data = ff.frame(media, vt, ff.height(FRAMES_H), "ppm", timeout=20)
                 q.put((gen, t, data))
 
         threading.Thread(target=work, daemon=True).start()

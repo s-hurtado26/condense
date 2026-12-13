@@ -1,5 +1,6 @@
 """Timeline strip and audio player."""
 from condense.gui._common import *  # noqa: F401,F403
+from condense.media import ff
 
 
 class PlayerMixin:
@@ -349,11 +350,10 @@ class PlayerMixin:
         elif shutil.which("ffmpeg"):
             chunk = Path(tempfile.gettempdir()) / "condense_play.wav"
             length = duration or 600.0  # afplay can't seek: play up to 10 min, Pause/Play continues from there
-            try:
-                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{seek:.2f}", "-t", f"{length:.2f}", "-i", str(media)]
-                               + tempo + [str(chunk)], capture_output=True, timeout=60, check=True)
-            except Exception as exc:
-                self._append_log(f"Could not prepare audio for playback: {exc}", "ERROR")
+            res = ff.run(ff.ffmpeg("-ss", f"{seek:.2f}", "-t", f"{length:.2f}", "-i", media, *tempo, chunk, overwrite=True),
+                         timeout=60)
+            if not res.ok:
+                self._append_log(f"Could not prepare audio for playback: {res.error}", "ERROR")
                 return
             cmd = ["afplay", str(chunk)]
         else:

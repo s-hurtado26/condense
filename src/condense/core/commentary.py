@@ -9,8 +9,6 @@ a sheet per transcript as well).
 """
 import csv
 import io
-import shutil
-import subprocess
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -85,20 +83,14 @@ def frame_jpeg(doc, t: float, width: int = FRAME_W, height: int = FRAME_H) -> Op
     """The video frame at transcript time t as a small JPEG (None without a video or ffmpeg)."""
     from condense.core import videolink
     media = doc.find_video()
-    if media is None or not shutil.which("ffmpeg"):
+    if media is None:
         return None
     pieces = doc.video_pieces() if doc.media_path("video") else None
     vt, _ = videolink.to_video_time(pieces, t)
     if vt is None:
         return None
-    vf = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
-    try:
-        res = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", f"{vt:.2f}", "-i", str(media),
-                              "-an", "-sn", "-frames:v", "1", "-vf", vf, "-q:v", "5", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
-                             capture_output=True, timeout=30)
-    except Exception:
-        return None
-    return res.stdout or None
+    from condense.media import ff
+    return ff.frame(media, vt, ff.fit_pad(width, height), quality=5)
 
 
 def _safe_text(v):

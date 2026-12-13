@@ -1,6 +1,7 @@
 """Re-transcribe a passage / re-run speaker detection."""
 from condense.gui._common import *  # noqa: F401,F403
 from condense.asr.worker import WhisperWorker, WorkerGone
+from condense.media import ff
 
 
 class RerunMixin:
@@ -43,13 +44,11 @@ class RerunMixin:
             tmp = Path(tempfile.mkdtemp(prefix="condense_rerun_"))
             try:
                 wav = tmp / "clip.wav"
-                cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
-                if clip:
-                    cmd += ["-ss", f"{clip[0]:.3f}", "-t", f"{clip[1] - clip[0]:.3f}"]
-                cmd += ["-i", str(media), "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", str(wav)]
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-                if res.returncode != 0:
-                    raise RuntimeError("Could not cut the audio: " + (res.stderr or "").strip()[-300:])
+                cmd = ff.ffmpeg(*(["-ss", f"{clip[0]:.3f}", "-t", f"{clip[1] - clip[0]:.3f}"] if clip else []), "-i", media,
+                                "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", wav, overwrite=True)
+                res = ff.run(cmd, timeout=1800)
+                if not res.ok:
+                    raise RuntimeError("Could not cut the audio: " + res.err.strip()[-300:])
                 out = tmp / "out.json"
                 env = os.environ.copy()
                 env.update(PYTORCH_ENABLE_MPS_FALLBACK="1", PYTHONUNBUFFERED="1", PIPELINE_HF_TOKEN=token,
