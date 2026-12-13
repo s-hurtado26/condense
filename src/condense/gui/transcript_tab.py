@@ -6,7 +6,7 @@ from tkinter import ttk
 from condense.gui import rounded
 from condense.gui.popup import PopupMenu
 from condense.gui.theme import THEME
-from condense.gui.widgets import IS_MAC, kbd
+from condense.gui.widgets import IS_MAC, kbd, later
 
 
 class TranscriptTabMixin:
@@ -102,12 +102,34 @@ class TranscriptTabMixin:
         frame.columnconfigure(0, weight=1)
         return frame
 
+    def keep_text_width(self, delta: int):
+        """Something `delta` px wide came (or went, < 0) left of the transcript: the divider to the video moves by as
+        much, so the text keeps its width (a narrower text wraps again: up to 2 s for a 5-hour session on the Mac)."""
+        if not delta:
+            return
+        try:
+            n = len(self.tx_paned.panes())
+        except (tk.TclError, TypeError):
+            return
+        if n < 2 or not self.video.__dict__.get("panel_shown"):
+            return  # no video beside it: the text gives the room
+        try:
+            x, y = self.tx_paned.sash_coord(n - 2)
+            self._tx_keep_width = True
+            self.tx_paned.sash_place(n - 2, int(x) + int(delta), int(y))
+        except (tk.TclError, ValueError, TypeError):
+            self.__dict__.pop("_tx_keep_width", None)
+            return
+        later(self, 300, lambda: self.__dict__.pop("_tx_keep_width", None))
+
     def _tx_frame_resized(self, event):
         """While the window (or a divider) is dragged, the transcript keeps its width: Tk would wrap a long session
         anew for every pixel of the drag. It wraps once, at the new width, when the drag rests."""
         size = (int(event.width), int(event.height))
         last = self.__dict__.get("_txf_size")
         self._txf_size = size
+        if self.__dict__.get("_tx_keep_width"):  # the codebook came or went: the text itself kept its width
+            return
         pt = self.editor.preview_text
         if not last or last[0] < 50 or size[0] == last[0]:
             if self.__dict__.get("_tx_frozen"):
@@ -188,46 +210,35 @@ class TranscriptTabMixin:
                 self.code_mode.refresh()
             return mode
         here = self._tx_word_now()
-        pos = self._current_pos() if self.active_doc is not None else None
-        # both modes stay where they are, one above the other: nothing is taken out or laid out again, the video
-        # column keeps its width
+        # one transcript for both modes: it stays where it is, with its width (nothing is wrapped again); only what is
+        # around it changes (code_mode.show), and each mode's marks
         if mode == "code":
             self.editor.autosave_edit(rerender=False)  # a correction still being typed is kept
             if self.__dict__.get("_find_visible"):
                 self._hide_find()
             self.editor.tx_bar.pack_forget()
             self.code_mode.bar.pack(fill=tk.X, pady=5)
-            self.code_mode.split.tkraise()
         else:
-            try:
-                if self.code_mode.left.winfo_width() > 1:
-                    self.settings["codebook_width"] = max(200, int(self.code_mode.left.winfo_width()))
-            except tk.TclError:
-                pass
             self.code_mode.bar.pack_forget()
             self.editor.tx_bar.pack(fill=tk.X, pady=5)
-            self.tx_text_frame.tkraise()
         self.tx_mode = mode
+        self.code_mode.show(mode == "code")
         self.settings["tx_mode"] = mode
         self._mode_buttons()
         if mode == "code":
-            self.code_mode.refresh(if_changed=True)  # (drawn again only if the transcript changed in Edit mode)
-            if here is not None:
+            self.code_mode.refresh(if_changed=True)  # (its marks painted again only if the transcript changed)
+            if here is not None:  # the open segment's word is where you are in Code mode (scrolled to only if off screen)
                 self.code_mode.show_word(*here)
-            elif pos is not None:
-                self.code_mode.follow_to(pos)
             try:
                 self.code_mode.text.focus_set()
             except tk.TclError:
                 pass
         else:
-            if self.editor.__dict__.get("tx_stale"):  # changed while coding: brought up to date now
-                self.editor.rerender()
-            if here is not None:
+            if here is not None:  # the word you were at in Code mode is the open segment's
                 key = (here[0], here[1])
                 i = (self.editor.__dict__.get("span_lookup") or {}).get(key)
                 if i is not None:
-                    self.editor.select_span(i)
+                    self.editor.select_span(i, scroll=False)
             try:
                 self.editor.preview_text.focus_set()
             except tk.TclError:

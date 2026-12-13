@@ -2,7 +2,7 @@
 import sys
 import tkinter as tk
 from tkinter import ttk
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 IS_MAC = sys.platform == "darwin"
 MOD = "Command" if IS_MAC else "Control"
@@ -352,6 +352,62 @@ class CanvasScroll:
 
     def scroll_pixels(self, px: int) -> None:
         scroll_canvas_pixels(self.canvas, px)
+
+
+class ModeText(tk.Text):
+    """The one transcript text of Edit and Code mode. Each mode binds its own handlers (`binding_mode` says which, while
+    it builds); an event runs the current mode's (`mode_of()`). A mode without one for that event gets what Tk would
+    have chosen on a text of its own: the same event without its modifiers (⇧-release → release), then, for a key, its
+    <Key> handler. Resizing and the like (not input) runs every mode's handlers."""
+
+    INPUT = ("Key", "Button", "Double", "Triple", "Motion", "Mouse", "Shift", "Control", "Command", "Mod", "Alt",
+             "Option", "Meta", "Return", "Escape", "Tab", "space", "Up", "Down", "Left", "Right", "Prior", "Next",
+             "Home", "End", "Delete", "BackSpace")
+
+    def __init__(self, master=None, mode_of=None, **kw):
+        super().__init__(master, **kw)
+        self.mode_of = mode_of or (lambda: "edit")
+        self.binding_mode = "edit"
+        self._handlers: Dict[Tuple[str, str], List] = {}
+        self._dispatching = set()
+
+    def bind(self, sequence=None, func=None, add=None):
+        if sequence is None or func is None or isinstance(func, str):
+            return super().bind(sequence, func, add)
+        key = (self.binding_mode, sequence)
+        self._handlers[key] = (self._handlers.get(key, []) if add else []) + [func]
+        if sequence not in self._dispatching:
+            self._dispatching.add(sequence)
+            super().bind(sequence, lambda e, s=sequence: self._dispatch(s, e))
+        return None
+
+    @classmethod
+    def _plainer(cls, sequence: str):
+        """The same event with fewer modifiers, then <Key> for a key: what Tk would match instead."""
+        inner = sequence.strip("<>").split("-")
+        while len(inner) > 1:
+            inner = inner[1:]
+            yield "<" + "-".join(inner) + ">"
+        if not any(w in sequence for w in ("Button", "Motion", "Mouse", "Configure", "Map", "Enter", "Leave", "Focus")):
+            yield "<Key>"
+
+    def _dispatch(self, sequence: str, event):
+        if not any(w in sequence for w in self.INPUT):  # <Configure>, <Map>, … : every mode keeps up
+            fns = [f for (m, s), fs in self._handlers.items() if s == sequence for f in fs]
+        else:
+            mode = self.mode_of()
+            fns = self._handlers.get((mode, sequence))
+            if fns is None:
+                for plainer in self._plainer(sequence):
+                    if plainer in self._dispatching or (mode, plainer) in self._handlers:
+                        fns = self._handlers.get((mode, plainer))
+                        if fns is not None:
+                            break
+        out = None
+        for fn in fns or ():
+            if fn(event) == "break":
+                out = "break"
+        return out
 
 
 class ScrollFrame(tk.Frame):

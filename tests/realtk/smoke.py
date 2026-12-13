@@ -1005,13 +1005,28 @@ def main():
     pump(app, 0.3)
     app.editor.goto_segment(9)
     pump(app, 0.3)
+    width_edit = app.editor.preview_text.winfo_width()
     key(app, app.editor.preview_text, f"<{MOD}-Key-e>")                    # Edit → Code: ⌘E / Ctrl+E
     pump(app, 1.0)
     assert app.tx_mode == "code" and app.code_mode.visible(), "⌘E did not switch to Code mode"
     assert app.code_mode.state["words"] and app.code_mode.state["resolved"], "Code mode shows nothing"
-    assert app.code_mode.left.winfo_ismapped() and app.code_mode.text.winfo_ismapped(), "no codebook / coding text in Code mode"
-    on_top = lambda: app.tx_modes.winfo_children()[-1]  # (the modes lie one above the other: the last is shown)
-    assert on_top() is app.code_mode.split, ("Edit mode still shown", on_top())
+    assert app.code_mode.text is app.editor.preview_text, "Code mode has a text of its own"  # one transcript
+    shown = app.code_mode.folded_strip if app.settings.get("codebook_folded") else app.code_mode.left
+    assert shown.winfo_ismapped() and app.code_mode.text.winfo_ismapped(), "no codebook / transcript in Code mode"
+    assert app.code_mode.list_panel.winfo_ismapped() and not app.editor.tx_edit_panel.winfo_ismapped(), "Edit mode's panel shown"
+    assert app.code_mode.stripes.winfo_ismapped() and not app.editor.check_bar.winfo_ismapped(), "no stripes in the margin"
+    if app.video.__dict__.get("panel_shown"):  # the codebook takes its room from the video: the text isn't wrapped again
+        assert abs(app.editor.preview_text.winfo_width() - width_edit) <= 2, ("the transcript's width changed",
+                                                                               width_edit, app.editor.preview_text.winfo_width())
+        folded0 = bool(app.settings.get("codebook_folded"))
+        for fold in (not folded0, folded0):
+            app.code_mode.fold_codebook(fold)
+            pump(app, 0.4)
+            shown = app.code_mode.folded_strip if fold else app.code_mode.left
+            assert shown.winfo_ismapped(), ("codebook fold", fold)
+            assert abs(app.editor.preview_text.winfo_width() - width_edit) <= 2, ("folding changed the transcript's width",
+                                                                                   fold, app.editor.preview_text.winfo_width())
+    ok("one transcript for both modes: Code mode around it (codebook, stripes, codings); its width kept, also folding the codebook")
     assert app.code_mode.bar.winfo_ismapped() and not app.editor.tx_bar.winfo_ismapped()
     w9 = app.code_mode.state["words"][app.code_mode.state["word"]]
     assert w9[3] == 9, w9                                              # the same place as in Edit mode
@@ -1330,7 +1345,7 @@ def main():
     dropdowns = {}
     def collect(w):
         for c in w.winfo_children():
-            if c in (app.code_mode.left, app.code_mode.bar, app.code_mode.body):
+            if c in (app.code_mode.left, app.code_mode.bar, app.code_mode.list_panel, app.code_mode.folded_strip):
                 continue  # Code mode's own menus (its codebook has a More ▾ too)
             if hasattr(c, "menu"):
                 dropdowns[c.cget("text")] = c.menu

@@ -75,7 +75,7 @@ before = count(app)
 if variant in names and hasattr(app, names[variant]):
     clear(getattr(app, names[variant]))
 elif variant == "code mode":
-    clear(app.code_mode.split)
+    clear(app.code_mode.left)
 elif variant == "video":
     clear(app.video.frame)
 elif variant == "timeline":

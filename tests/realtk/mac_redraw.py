@@ -317,29 +317,29 @@ def main():
     print("\nThe parts of a switch, by hand (Code mode shown)", flush=True)
     app._set_tx_mode("code")
     pump(app, 0.3)
-    paned = app.code_mode.split  # (Code mode: the codebook | the coding view)
-    row("cd_text unmapped and mapped again (pack_forget / pack)",
-        ms(app, lambda: (ct.pack_forget(), app.update_idletasks(), ct.pack(side="left", fill="both", expand=True))))
-    w0 = ct.winfo_width()
-    row("cd_text 1 px narrower (its frame's width)", ms(app, lambda: paned.paneconfigure(app.code_mode.body, width=w0 - 1), 1))
-    row("cd_text 1 px wider again", ms(app, lambda: paned.paneconfigure(app.code_mode.body, width=w0), 1))
+    margin = app.editor.margin  # (one transcript: 1 px more margin is 1 px less text)
+    m0 = int(margin.cget("width"))
+    row("the transcript unmapped and mapped again (grid_remove / grid)",
+        ms(app, lambda: (ct.grid_remove(), app.update_idletasks(), ct.grid())))
+    row("the transcript 1 px narrower (its margin 1 px wider)", ms(app, lambda: margin.configure(width=m0 + 1), 1))
+    row("cd_text 1 px wider again", ms(app, lambda: margin.configure(width=m0), 1))
     row("cd_text.sync() after a width change (all lines measured)",
-        ms(app, lambda: (paned.paneconfigure(app.code_mode.body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
-    paned.paneconfigure(app.code_mode.body, width=w0)
+        ms(app, lambda: (margin.configure(width=m0 + 1), app.tk.call(ct._w, "sync")), 1))
+    margin.configure(width=m0)
     pump(app, 0.3)
     for label, kw in (("episodes off", {"episodes": False}), ("codes off", {"codes": False})):
         set_show(**kw)
         row(f"cd_text 1 px narrower and sync(), {label}",
-            ms(app, lambda: (paned.paneconfigure(app.code_mode.body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
-        paned.paneconfigure(app.code_mode.body, width=w0)
+            ms(app, lambda: (margin.configure(width=m0 + 1), app.tk.call(ct._w, "sync")), 1))
+        margin.configure(width=m0)
         set_show(codes=True, episodes=True, comments=True)
         pump(app, 0.3)
     try:
         for k in range(8):
             ct.tag_config(f"EPB{k}", lmargincolor="", rmargincolor="")
         row("cd_text 1 px narrower and sync(), episodes tinted but no margin colours",
-            ms(app, lambda: (paned.paneconfigure(app.code_mode.body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
-        paned.paneconfigure(app.code_mode.body, width=w0)
+            ms(app, lambda: (margin.configure(width=m0 + 1), app.tk.call(ct._w, "sync")), 1))
+        margin.configure(width=m0)
         for k, tint in enumerate(app.code_mode.ep_tints):
             ct.tag_config(f"EPB{k}", lmargincolor=tint, rmargincolor=tint)
     except Exception as exc:  # noqa: BLE001
