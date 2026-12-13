@@ -116,13 +116,21 @@ if variant == "as it is" or fixes:  # how often the Settings tab's labels are to
         if w.winfo_class() == "Label":
             w.bind("<Configure>", lambda e: configures.append(1), add="+")
 removed = before - count(app)
+sizes = {}
+if variant == "as it is":  # who is resized during the first layout, and to what
+    watch = {"window": app, "notebook": app.notebook, "left panel": app.left_tabs,
+             "settings canvas": app.settings_scroll.canvas, "settings cards": app.cards_frame}
+    for name, w in watch.items():
+        sizes[name] = []
+        w.bind("<Configure>", lambda e, n=name, w=w: sizes[n].append((e.width, e.height)) if e.widget is w else None,
+               add="+")
 t = time.perf_counter(); app.update_idletasks(); idle = time.perf_counter() - t
 t = time.perf_counter(); app.update(); draw = time.perf_counter() - t
 show = None
 if variant == "as it is":  # then the Settings tab, opened for the first time
     t = time.perf_counter(); app.notebook.select(app.tab_settings); app.update_idletasks(); app.update()
     show = time.perf_counter() - t
-print(json.dumps({"idle": idle, "draw": draw, "removed": removed, "widgets": before, "configures": len(configures), "show": show}))
+print(json.dumps({"idle": idle, "draw": draw, "removed": removed, "widgets": before, "configures": len(configures), "show": show, "sizes": sizes}))
 app.destroy()
 """
 
@@ -161,6 +169,9 @@ def main():
             continue
         if base is None:
             base = r
+            for name, seq in (r.get("sizes") or {}).items():
+                print(f"      {name}: resized {len(seq)} times: " + " ".join(f"{w}x{h}" for w, h in seq[:24])
+                      + (" …" if len(seq) > 24 else ""), flush=True)
             print(f"    {v:14} layout {r['idle'] * 1000:6.0f} ms   draw {r['draw'] * 1000:6.0f} ms   "
                   f"({r['widgets']} widgets; the Settings tab's labels told their size {r.get('configures', 0)} times; "
                   f"opening the Settings tab then took {(r.get('show') or 0) * 1000:.0f} ms)", flush=True)
