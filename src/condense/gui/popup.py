@@ -12,6 +12,7 @@ import tkinter as tk
 from typing import Callable, Dict, List, Optional
 
 from condense.gui.theme import THEME
+from condense.gui.widgets import cancel_later, later
 
 
 class PopupMenu:
@@ -182,7 +183,7 @@ class PopupMenu:
             self._grab()
             import time
             self._opened_at = time.monotonic()
-            self._poll = win.after(300, self._check_focus)
+            self._poll = later(win, 300, self._check_focus)
         try:
             win.focus_force()
         except tk.TclError:
@@ -208,10 +209,7 @@ class PopupMenu:
         win, self.win = self.win, None
         if win is not None:
             if self._poll is not None:
-                try:
-                    win.after_cancel(self._poll)
-                except tk.TclError:
-                    pass
+                cancel_later(win, self._poll)
                 self._poll = None
             try:
                 win.grab_release()
@@ -261,7 +259,7 @@ class PopupMenu:
         if focused is None:
             self.unpost()
             return
-        self._poll = self.win.after(300, self._check_focus)
+        self._poll = later(self.win, 300, self._check_focus)
 
     def _highlight(self, n: Optional[int], open_cascade: bool = False):
         T = THEME

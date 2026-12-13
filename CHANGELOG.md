@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.53.0 — 2026-12-12
+
+The last long functions, in parts. (The interface, step seven.) Everything looks and works the same.
+
+- **Fixed: closing a window could, now and then, run another window's key handler** (seen as an error in CI on
+  Windows and Linux). A timer set on a window that closed before it was due left Tk holding a stale name, which a new
+  handler could take over. Timers for windows are now held by the main window and skipped once their window is
+  gone; a test keeps it that way.
+- **Names & pseudonyms, Project speakers and Videos & clips** are each a class of their own (`NamesWindow`,
+  `SpeakersWindow`, `VideosWindow`).
+- **The timeline** works out what to draw in four steps: the bands (episodes, sections, pictures, videos, cuts), the
+  ruler, the speakers, the code lanes. It then draws the shapes and the rows' names in two steps.
+- **Drawing a transcript** is split into tidying a newly opened one, choosing what is shown (a filter, paragraphs or
+  segments), building its lines (still only the paragraphs that changed), the summary line, and settling a newly
+  opened one.
+- **The Settings tab** is built one card at a time.
+- No function in the interface is longer than 120 lines now (the longest is 113; there were 22). A test keeps it so.
+
 ## 0.52.0 — 2026-12-12
 
 The next five long ones, in parts. (The interface, step six.) They look and work the same.

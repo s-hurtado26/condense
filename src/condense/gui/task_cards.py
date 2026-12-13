@@ -8,7 +8,7 @@ from tkinter import ttk
 from typing import Callable, Dict, List, Optional, Tuple
 
 from condense.gui.theme import THEME
-from condense.gui.widgets import IS_MAC, CanvasScroll
+from condense.gui.widgets import IS_MAC, CanvasScroll, later
 
 STEP_NAMES = {"merge": "Merge", "compress": "Compress", "audio": "Audio", "whisper": "Transcribe"}
 DOTS = {"Pending": "#6b7280", "Running": "#38bdf8", "Completed": "#10b981", "Failed": "#f87171"}
@@ -207,8 +207,8 @@ class TaskCards(tk.Frame):
     def _later(self):
         if self._job is None:
             try:
-                self._job = self.after_idle(self._draw)
-            except tk.TclError:  # noqa: BLE001
+                self._job = later(self, 0, self._draw)
+            except tk.TclError:
                 self._job = None
 
     def _resized(self, event):

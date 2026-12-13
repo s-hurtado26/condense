@@ -43,13 +43,21 @@ class SettingsTabMixin:
         return f"RF {rf}  ·  {HW_QUALITY_NAME} {'q' if IS_MAC_PLATFORM else ''}{hw}"
 
     def _build_settings_tab(self):
+        """The Settings tab: four cards (new tasks, video, audio & Whisper, speakers & exports), laid out in as many
+        columns as fit."""
         self.settings_scroll = ScrollFrame(self.tab_settings, bg=THEME["bg_panel"])
         self.settings_scroll.pack(fill=tk.BOTH, expand=True)
         self.cards_frame = tk.Frame(self.settings_scroll.inner, bg=THEME["bg_panel"], padx=10, pady=10)
         self.cards_frame.pack(fill=tk.BOTH, expand=True)
-        T = THEME
+        self._cards = [self._settings_card_tasks(), self._settings_card_video(), self._settings_card_audio(),
+                       self._settings_card_speakers()]
+        self._card_cols = None
+        self.cards_frame.bind("<Configure>", self._layout_cards)
+        self._layout_cards()
 
-        # --- Output
+    def _settings_card_tasks(self):
+        """New tasks · defaults: the steps a new task runs, and where its results go."""
+        T = THEME
         out = self._card(self.cards_frame, "New tasks  ·  defaults")
         self.var_stage_compress = tk.BooleanVar(value=True)
         self.var_stage_audio = tk.BooleanVar(value=True)
@@ -75,8 +83,11 @@ class SettingsTabMixin:
         self._tool(folder, "Browse…", self._browse_output).grid(row=0, column=1, padx=(6, 0))
         self._row_widget(out, "Output folder", folder)
         self._row_full(out, self._wrapping_label(out.form, "Used when subfolders are off (merge tasks get their own subfolder inside it).", font="small", fg=T["fg_dim"]), pady=(0, 0))
+        return out
 
-        # --- Video
+    def _settings_card_video(self):
+        """Video · stages 1–2: compression (HandBrake) and its quality."""
+        T = THEME
         hb = self._card(self.cards_frame, "Video  ·  stages 1–2")
         self.var_hb_goal = tk.StringVar(value=COMPRESS_GOALS[0])
         self._row_combo(hb, "Goal", self.var_hb_goal, list(COMPRESS_GOALS), "hb_goal")
@@ -109,8 +120,11 @@ class SettingsTabMixin:
         self._row_combo(hb, "Container", self.var_hb_container, ["MKV", "MP4"], "hb_container")
         self.var_hb_abitrate = tk.StringVar(value="192")
         self._row_combo(hb, "Audio kbps", self.var_hb_abitrate, ["128", "160", "192", "256", "320"], "hb_abitrate")
+        return hb
 
-        # --- Audio & Whisper
+    def _settings_card_audio(self):
+        """Audio & Whisper · stages 3–4."""
+        T = THEME
         aw = self._card(self.cards_frame, "Audio & Whisper  ·  stages 3–4")
         self.var_audio_format = tk.StringVar(value="WAV (16kHz Mono - Optimal for Whisper)")
         self._row_combo(aw, "Audio format", self.var_audio_format, ["WAV (16kHz Mono - Optimal for Whisper)", "WAV (48kHz Stereo)", "MP3 (192kbps)", "FLAC", "M4A"], "audio_format")
@@ -145,8 +159,11 @@ class SettingsTabMixin:
                                                 font="small", fg=T["fg_dim"]), pady=(0, 4))
         self._row_full(aw, self._wrapping_label(aw.form, "Set the language for single-language interviews; auto-detect only listens to the first 30 s.",
                                                 font="small", fg=T["fg_dim"]), pady=(2, 0))
+        return aw
 
-        # --- Speakers & exports
+    def _settings_card_speakers(self):
+        """Speakers & exports: speaker detection, its token, and the export formats."""
+        T = THEME
         se = self._card(self.cards_frame, "Speakers & exports")
         self.var_diarize_mode = tk.StringVar(value=GPU_DIARIZATION)
         self._row_combo(se, "Diarization", self.var_diarize_mode, [
@@ -195,11 +212,7 @@ class SettingsTabMixin:
         self._row_full(se, self._wrapping_label(se.form, "Paragraphs = one block per speaker turn, for reading and coding. Subtitles (SRT/VTT) keep the "
                                                           "short timed segments for video. A <name>.transcript.json master copy is always saved; "
                                                           "all exports are regenerated from it after every edit.", font="small", fg=T["fg_dim"]), pady=(4, 0))
-
-        self._cards = [out, hb, aw, se]
-        self._card_cols = None
-        self.cards_frame.bind("<Configure>", self._layout_cards)
-        self._layout_cards()
+        return se
 
     def _layout_cards(self, event=None):
         width = event.width if event else self.cards_frame.winfo_width()

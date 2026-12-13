@@ -756,6 +756,8 @@ class EditorMixin:
         return out.lines[:-1], wspans, lows, ranges
 
     def _render_doc(self, doc: TranscriptDocument, reset_editor: bool = True):
+        """Draw a transcript in Edit mode (and Code mode, if shown): only the paragraphs that changed are built again
+        (_render_cache), and only the lines that changed are sent to Tk (gui/textrender.py)."""
         if reset_editor and self.active_doc is not None and doc is not self.active_doc:
             self._remember_position()
             self._autosave_edit(rerender=False)  # the old document is about to be replaced
@@ -763,25 +765,11 @@ class EditorMixin:
         new_doc = doc is not self.active_doc
         self.active_doc = doc
         if new_doc:
-            synced = doc.sync_text_with_words()
-            removed = doc.remove_empty_segments()
-            if synced or removed:
-                try:
-                    doc.save()
-                    doc.export_all()
-                    parts = []
-                    if synced:
-                        parts.append(f"matched the text of {synced} segment(s) to their timed words")
-                    if removed:
-                        parts.append(f"removed {removed} empty segment(s)")
-                    self._append_log(f"{doc.base_name}: {' and '.join(parts)}; exports regenerated, logged in the edit history.", "INFO")
-                except Exception as exc:
-                    self._append_log(f"Could not save cleanup: {exc}", "WARN")
+            self._render_tidy(doc)
         report = doc.confidence_report(all_segments=True)
         cut_set = {i for i in range(len(doc.segments)) if doc.is_segment_cut(i)} if doc.cuts else set()
         high_t, med_t, poor_t = report["high_thresh"], report["med_thresh"], report["poor_thresh"]
         show_pct = bool(self.var_show_pct.get())
-        speakers = doc.speakers()
         if new_doc:
             self._project_follow_doc(doc)
             self._forget_project_cache()
@@ -790,6 +778,64 @@ class EditorMixin:
         roster = self._roster()
         spk_tag = {spk: f"SPK{i % len(SPEAKER_COLORS)}" for i, spk in enumerate(roster)}
         rsegs = report["segments"]
+        groups, show = self._render_groups(doc, rsegs, cut_set, med_t)
+        txt = self.preview_text
+        out, spans, line_spans, low, seg_ranges, new_cache = self._render_lines(
+            doc, groups, rsegs, cut_set, spk_tag, (high_t, med_t, poor_t, show_pct))
+        self._render_cache, self._render_cache_doc = new_cache, doc
+        self._shown_lines = textrender.show_lines(txt, self.__dict__.get("_shown_lines"), out.lines)
+        for tag in ("sel", "FOUND", "MULTISEL", "EDITSEG", "PLAYING", "CURRENT"):  # as after a full redraw; repainted below
+            txt.tag_remove(tag, "1.0", tk.END)
+        for tag in ("CUT", "FOUND", "MULTISEL", "EDITSEG", "PLAYING", "CURRENT"):
+            txt.tag_raise(tag)
+
+        self.word_spans, self.line_spans, self.low_conf, self.current_span = spans, line_spans, low, None
+        self.span_starts = [sp["start"] for sp in spans]
+        self.span_lookup = {(sp["seg"], sp["w"]): i for i, sp in enumerate(spans)}
+        self.seg_ranges = seg_ranges
+        self._schedule_check_bar()  # checked marks are in the margin: the text itself may not have changed
+        if new_doc:
+            self.sel_segs, self.sel_anchor = [], None
+        self._paint_multi_selection()
+        self._paint_found()
+        self._render_summary(doc, report, spans, low, roster, groups, show)
+        self.cmb_seg_speaker.configure(values=roster)
+        if self.__dict__.get("cmb_show") is not None:
+            self.cmb_show.configure(values=self.SHOW_FILTERS + [f"In {t}" for t in self._episode_types()])
+        self._refresh_speaker_chips()
+        if new_doc:
+            self._render_opened(doc)
+        self._update_time_label()
+        self._timeline_redraw()
+        if new_doc:
+            self._video_stop()
+            self._toggle_video_panel()
+            self._video_still(self.play_pos)
+        if self.__dict__.get("cd_text") is not None and self._cd_visible():
+            self._cd_refresh()  # the Coding tab shows the same transcript (also after undo)
+        else:
+            self._cd_stale = True  # (drawn when you switch to Code mode)
+
+    def _render_tidy(self, doc: TranscriptDocument):
+        """A transcript just opened: its text matched to its timed words, empty segments removed (saved, and said)."""
+        synced = doc.sync_text_with_words()
+        removed = doc.remove_empty_segments()
+        if synced or removed:
+            try:
+                doc.save()
+                doc.export_all()
+                parts = []
+                if synced:
+                    parts.append(f"matched the text of {synced} segment(s) to their timed words")
+                if removed:
+                    parts.append(f"removed {removed} empty segment(s)")
+                self._append_log(f"{doc.base_name}: {' and '.join(parts)}; exports regenerated, logged in the edit history.", "INFO")
+            except Exception as exc:
+                self._append_log(f"Could not save cleanup: {exc}", "WARN")
+
+    def _render_groups(self, doc: TranscriptDocument, rsegs, cut_set, med_t) -> Tuple[List[List[int]], str]:
+        """What is shown, as groups of segments: a filter shows the matching segments one by one; otherwise paragraphs,
+        or every segment. Returns (groups, the filter's name)."""
         show = self.var_show_filter.get() if self.__dict__.get("var_show_filter") is not None else "All segments"
         if show != "All segments":  # a filter shows matching segments one by one
             def wanted(i):
@@ -813,8 +859,13 @@ class EditorMixin:
             groups = [p["segments"] for p in doc.paragraphs(include_cut=True)]
         else:
             groups = [[i] for i in range(len(rsegs)) if not is_blank_text(rsegs[i].get("text"))]
+        return groups, show
 
-        txt = self.preview_text
+    def _render_lines(self, doc: TranscriptDocument, groups, rsegs, cut_set, spk_tag, render_opts):
+        """The text's lines with their tags, built in Python, each paragraph from the cache when nothing in it changed
+        (a 5-hour transcript has 40 000 words: building them all again took ~0.4 s); the episodes' start and end lines
+        between them. Returns (lines, word spans, spans by line, uncertain words, segment ranges, the new cache)."""
+        high_t, med_t, poor_t, show_pct = render_opts
         spans: List[Dict] = []
         line_spans: Dict[int, List[int]] = {}
         low: List[int] = []
@@ -827,7 +878,6 @@ class EditorMixin:
         if self.__dict__.get("_render_cache_doc") is not doc:
             old_cache = {}
         new_cache: Dict = {}
-        render_opts = (high_t, med_t, poor_t, show_pct)
         doc._notes_now = doc.segment_notes()  # (once per drawing: the notes are comments on the segments' words)
         for group in groups:
             first, last = rsegs[group[0]], rsegs[group[-1]]
@@ -863,22 +913,10 @@ class EditorMixin:
             low.extend(base + k for k in lows)
             for si, (dl0, col0, dl1, col1) in ranges.items():
                 seg_ranges[si] = (f"{line0 + dl0}.{col0}", f"{line0 + dl1}.{col1}")
-        self._render_cache, self._render_cache_doc = new_cache, doc
-        self._shown_lines = textrender.show_lines(txt, self.__dict__.get("_shown_lines"), out.lines)
-        for tag in ("sel", "FOUND", "MULTISEL", "EDITSEG", "PLAYING", "CURRENT"):  # as after a full redraw; repainted below
-            txt.tag_remove(tag, "1.0", tk.END)
-        for tag in ("CUT", "FOUND", "MULTISEL", "EDITSEG", "PLAYING", "CURRENT"):
-            txt.tag_raise(tag)
+        return out, spans, line_spans, low, seg_ranges, new_cache
 
-        self.word_spans, self.line_spans, self.low_conf, self.current_span = spans, line_spans, low, None
-        self.span_starts = [sp["start"] for sp in spans]
-        self.span_lookup = {(sp["seg"], sp["w"]): i for i, sp in enumerate(spans)}
-        self.seg_ranges = seg_ranges
-        self._schedule_check_bar()  # checked marks are in the margin: the text itself may not have changed
-        if new_doc:
-            self.sel_segs, self.sel_anchor = [], None
-        self._paint_multi_selection()
-        self._paint_found()
+    def _render_summary(self, doc: TranscriptDocument, report, spans, low, roster, groups, show: str):
+        """The line above the transcript: checked, words, uncertain, mean p, speakers, edited, cuts, the filter."""
         total = max(1, len(spans))
         edited = sum(1 for s in doc.segments if s.get("edited"))
         self.lbl_ci_summary.config(
@@ -889,34 +927,22 @@ class EditorMixin:
                  + (f"  ·  ✂ {cutlib.describe(doc.cuts)}" if doc.cuts else "")
                  + (f"  ·  showing {len(groups)} {show.lower()}" if show != "All segments" else "")
         )
-        self.cmb_seg_speaker.configure(values=roster)
-        if self.__dict__.get("cmb_show") is not None:
-            self.cmb_show.configure(values=self.SHOW_FILTERS + [f"In {t}" for t in self._episode_types()])
-        self._refresh_speaker_chips()
-        if new_doc:
-            self.play_pos = 0.0
-            self._clear_editor()
-            self._update_task_progress(doc)
-            media = self._media()
-            if media:
-                self.lbl_word.config(text="")
-                self.lbl_status.config(text=kbd("Click a word to edit its segment · drag or ⇧-click to select several · 1–9 assigns a speaker · "
-                                                "↑/↓ segments · ←/→ uncertain words · View ▸ Keyboard Shortcuts"))
-            else:
-                self.lbl_word.config(text="")
-                self.lbl_status.config(text="⚠ Playback media not found (moved or deleted?) — see 'media' in the .transcript.json")
-            self._resume_position(doc)
-        self._update_time_label()
-        self._timeline_redraw()
-        if new_doc:
-            self._video_stop()
-            self._toggle_video_panel()
-            self._video_still(self.play_pos)
-        if self.__dict__.get("cd_text") is not None and self._cd_visible():
-            self._cd_refresh()  # the Coding tab shows the same transcript (also after undo)
-        else:
-            self._cd_stale = True  # (drawn when you switch to Code mode)
 
+    def _render_opened(self, doc: TranscriptDocument):
+        """A transcript just opened: the editor empty, the task's progress, a hint (or that its media is missing), and
+        where you left it."""
+        self.play_pos = 0.0
+        self._clear_editor()
+        self._update_task_progress(doc)
+        media = self._media()
+        if media:
+            self.lbl_word.config(text="")
+            self.lbl_status.config(text=kbd("Click a word to edit its segment · drag or ⇧-click to select several · 1–9 assigns a speaker · "
+                                            "↑/↓ segments · ←/→ uncertain words · View ▸ Keyboard Shortcuts"))
+        else:
+            self.lbl_word.config(text="")
+            self.lbl_status.config(text="⚠ Playback media not found (moved or deleted?) — see 'media' in the .transcript.json")
+        self._resume_position(doc)
 
     def _select_span(self, idx: int, autoplay: bool = False, scroll: bool = True, load_editor: bool = True):
         if not (0 <= idx < len(self.word_spans)):

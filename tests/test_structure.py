@@ -188,3 +188,50 @@ def test_one_way_to_work_in_the_background():
             if isinstance(node, ast.Attribute) and node.attr == "Thread" and getattr(node.value, "id", "") == "threading":
                 found.append(f"{mod}:{node.lineno}")
     assert not found, found
+
+
+GUI_FUNCTION_MAX_LINES = 120
+
+
+def test_gui_functions_stay_short():
+    """No function in the GUI longer than 120 lines (0.53.0: the longest is 113). The long ones were windows built in
+    one function, their parts sharing a dict of closures: hard to change safely. A window that grows goes into a class of
+    its own (HandSync, SectionsWindow, RetrievalWindow …), each part a method."""
+    long = []
+    for path, mod in _modules():
+        if not mod.startswith("condense.gui"):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                n = node.end_lineno - node.lineno + 1
+                if n > GUI_FUNCTION_MAX_LINES:
+                    long.append(f"{mod}.{node.name}: {n} lines")
+    assert not long, long
+
+
+def test_timers_only_on_the_main_window():
+    """after()/after_idle() only on the app itself (self in its mixins, app or self.app elsewhere); on any other
+    window or widget, through widgets.later(). Tk keeps an `after` by the name of its command, and a window closed
+    first deletes that command while Tk still holds the name: tkinter names every lambda "<id><lambda>", so a new
+    callback (a window's Escape handler) could get the same name, and Tk called it with no arguments (#70, #73)."""
+    found = []
+    for path, mod in _modules():
+        if not mod.startswith("condense.gui") or mod == "condense.gui.widgets":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        widget_classes = []  # classes that are Tk widgets themselves (their self is not the app)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and any(isinstance(b, ast.Attribute) and getattr(b.value, "id", "") in ("tk", "ttk")
+                                                      and b.attr != "Tk" for b in node.bases):  # (Tk: the main window)
+                widget_classes.append(node)
+        inside_widget = {id(n) for c in widget_classes for n in ast.walk(c)}
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in ("after", "after_idle")):
+                continue
+            recv = node.func.value
+            ok = (isinstance(recv, ast.Name) and recv.id in ("self", "app") and id(node) not in inside_widget) or \
+                 (isinstance(recv, ast.Attribute) and recv.attr == "app")
+            if not ok:
+                found.append(f"{mod}:{node.lineno} {ast.unparse(recv)}.{node.func.attr}(…)")
+    assert not found, found
