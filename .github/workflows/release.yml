@@ -69,6 +69,8 @@ jobs:
           irm https://raw.githubusercontent.com/s-hurtado26/condense/main/install.ps1 | iex
           ```
 
+          **Something wrong after updating?** Help ▸ Install Another Version… goes back to an earlier version (your files are kept).
+
           **Already installed?** Condense offers this update itself (Help ▸ Check for Updates). Guides: [Mac](https://github.com/s-hurtado26/condense/blob/main/docs/install-mac.md) · [Linux](https://github.com/s-hurtado26/condense/blob/main/docs/install-linux.md) · [Windows](https://github.com/s-hurtado26/condense/blob/main/docs/install-windows.md).
           NOTES
 
