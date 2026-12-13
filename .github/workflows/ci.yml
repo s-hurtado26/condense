@@ -49,16 +49,6 @@ jobs:
           sudo apt-get install -y xvfb imagemagick fonts-dejavu
           xvfb-run -a -s "-screen 0 1600x1000x24" python -m pytest -q -rs --durations=15
 
-      - name: (temporary) the Edit and Code mode screenshots into the log
-        if: runner.os == 'Linux' && always()
-        continue-on-error: true
-        run: |
-          for f in editor editor-episodes coding coding-margin; do
-            [ -f "smoke-shots/$f.png" ] || continue
-            convert "smoke-shots/$f.png" -resize 1400x -quality 72 "/tmp/$f.jpg"
-            echo "SHOT-BEGIN $f"; base64 -w0 "/tmp/$f.jpg"; echo; echo "SHOT-END $f"
-          done
-
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux' && always()
         with:

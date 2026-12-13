@@ -783,7 +783,7 @@ class CodeMode:
     def show(self, on: bool):
         """Code mode around the one transcript (on) or Edit mode's (off). Nothing about the text itself changes — its
         options, its width: that would lay all of it out again — only what is beside and under it, how each mode's
-        marks look (plain in the other mode), the ◆ lines (Code) and cut segments (Edit)."""
+        marks look (plain in the other mode) and the ◆ lines (Code mode's codings by time)."""
         ed, t = self.app.editor, self.text
         if on:
             try:
@@ -804,9 +804,7 @@ class CodeMode:
                 pen.place_forget()
         self._column(on)
         self._looks(on)
-        t.tag_config("MOMENT", elide=not on)
-        for tag in ("CUT", "CUT_HDR"):  # cut segments: struck through in Edit mode, left out in Code mode
-            t.tag_config(tag, elide=on)
+        t.tag_config("MOMENT", elide=not on)  # (cut segments look the same in both: struck through)
 
     def fit_list(self, event=None):
         """The codings list as tall as the segment editor it replaces (the text keeps its height too) — but the text
