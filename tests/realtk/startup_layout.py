@@ -22,9 +22,45 @@ from condense import updates
 import condense.gui.app as appmod
 updates.due = lambda settings: False
 appmod.CondenseApp._probe_system = lambda self: None   # (its thread would compete with the layout)
+variant = sys.argv[1]
+fixes = variant[len("fix: "):].split(" + ") if variant.startswith("fix: ") else []
+import tkinter as tk
+if "wrap from 300 px" in fixes:
+    orig_wl = appmod.CondenseApp._wrapping_label
+    def wl(self, parent, text, **kw):
+        lbl = orig_wl(self, parent, text, **kw)
+        lbl.configure(wraplength=300)
+        return lbl
+    appmod.CondenseApp._wrapping_label = wl
+if "rewrap once per idle" in fixes:
+    def wl2(self, parent, text, **kw):
+        kw.setdefault("justify", tk.LEFT); kw.setdefault("anchor", "w")
+        lbl = self._label(parent, text, **kw)
+        job = []
+        def apply():
+            job.clear()
+            want = max(120, lbl.winfo_width() - 4)
+            if abs(want - int(lbl.cget("wraplength") or 0)) >= 6:
+                lbl.configure(wraplength=want)
+        def rewrap(e):
+            if not job:
+                job.append(self.after_idle(apply))
+        lbl.bind("<Configure>", rewrap)
+        return lbl
+    appmod.CondenseApp._wrapping_label = wl2
+if "cards once per idle" in fixes:
+    from condense.gui import settings_tab as st
+    orig_lc = st.SettingsTabMixin._layout_cards
+    def lc(self, event=None):
+        if self.__dict__.get("_lc_job"):
+            return
+        def run():
+            self._lc_job = None
+            orig_lc(self)
+        self._lc_job = self.after_idle(run)
+    st.SettingsTabMixin._layout_cards = lc
 app = appmod.CondenseApp()
 app.geometry("1440x900+0+0")
-variant = sys.argv[1]
 
 def count(w):
     return 1 + sum(count(c) for c in w.winfo_children())
@@ -71,7 +107,7 @@ elif variant.startswith("settings: "):
             if w.winfo_exists() and w.winfo_class() == kind:
                 w.destroy()
 configures = []
-if variant == "as it is":  # how often the Settings tab's labels are told their size during the first layout and draw
+if variant == "as it is" or fixes:  # how often the Settings tab's labels are told their size during the first layout and draw
     def walk2(w):
         yield w
         for c in w.winfo_children():
@@ -93,7 +129,10 @@ app.destroy()
 VARIANTS = ["as it is", "settings tab", "tasks tab", "project tab", "console tab", "code mode", "video", "timeline",
             "edit toolbar", "menu bar", "settings: no rewrapping", "settings: no scroll region updates",
             "settings: no column switching", "settings: no comboboxes", "settings: no checkboxes", "settings: no buttons",
-            "settings: no labels", "settings: no entries"]
+            "settings: no labels", "settings: no entries",
+            "fix: wrap from 300 px", "fix: rewrap once per idle", "fix: cards once per idle",
+            "fix: wrap from 300 px + rewrap once per idle + cards once per idle",
+            "fix: rewrap once per idle + cards once per idle"]
 
 
 def run(variant: str) -> dict:
@@ -127,8 +166,10 @@ def main():
                   f"opening the Settings tab then took {(r.get('show') or 0) * 1000:.0f} ms)", flush=True)
             continue
         saved = (base["idle"] + base["draw"]) - (r["idle"] + r["draw"])
-        print(f"    {'without ' + v:24} layout {r['idle'] * 1000:6.0f} ms   draw {r['draw'] * 1000:6.0f} ms   "
-              f"saves {saved * 1000:6.0f} ms   ({r['removed']} widgets removed)", flush=True)
+        label = v if v.startswith("fix: ") else "without " + v
+        extra = f"; labels told their size {r.get('configures')} times" if v.startswith("fix: ") else ""
+        print(f"    {label:24} layout {r['idle'] * 1000:6.0f} ms   draw {r['draw'] * 1000:6.0f} ms   "
+              f"saves {saved * 1000:6.0f} ms   ({r['removed']} widgets removed{extra})", flush=True)
     print("STARTUP LAYOUT DONE")
 
 
