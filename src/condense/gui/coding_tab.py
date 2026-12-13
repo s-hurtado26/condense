@@ -138,10 +138,14 @@ class CodeMode:
         self.var_show = {k: tk.BooleanVar(value=bool(self.app.settings.get(f"cd_show_{k}", True))) for k in SHOW_KINDS}
         for k, v in self.var_show.items():
             v.trace_add("write", lambda *_a, k=k: self.show_changed(k))
+        self.var_confidence = tk.BooleanVar(value=bool(self.app.settings.get("code_confidence")))
+        self.var_confidence.trace_add("write", lambda *_a: self.confidence_changed())
         show = self.app._dropdown(top, "Show ▾", [("check", "Episodes", self.var_show["episodes"]),
                                               ("check", "Codes", self.var_show["codes"]),
-                                              ("check", "Comments", self.var_show["comments"])])
-        self.app._tip(show, "What shows in and beside the text: episodes (tinted, with their line), codes (lines), comments (✎)")
+                                              ("check", "Comments", self.var_show["comments"]),
+                                              ("check", "Confidence colours", self.var_confidence)])
+        self.app._tip(show, "What shows in and beside the text: episodes (tinted, with their line), codes (lines), "
+                            "comments (✎), and the words' confidence colours as in Edit mode (off at first)")
         self._btn_show = show
         top.add(show)
         self._recent_items: List = []  # the recent codes: chips at the end of the same row (what doesn't fit: in ⋯)
@@ -819,13 +823,21 @@ class CodeMode:
         except (tk.TclError, TypeError, ValueError):
             pass
 
+    CONFIDENCE = ("HIGH", "MED", "LOW", "POOR")  # the words' confidence colours: Code mode shows them if asked
+
     def _looks(self, code: bool):
-        """Each mode's marks keep their look in their mode and are plain in the other (colours only: no layout)."""
+        """Each mode's marks keep their look in their mode and are plain in the other (colours only: no layout).
+        The confidence colours are plain in Code mode unless Show ▾ ▸ Confidence colours is ticked."""
         t = self.text
-        saved = self.__dict__.setdefault("_saved_looks", {})
         mine = [f"EPB{k}" for k in range(len(self.ep_tints))] + ["CODED", "KSEL"]
-        hide, show = (self.EDIT_LOOK, mine) if code else (mine, self.EDIT_LOOK)
-        for tag in hide:
+        if code:
+            keep = self.CONFIDENCE if self.app.settings.get("code_confidence") else ()
+            want = {tag for tag in self.EDIT_LOOK if tag not in keep}
+        else:
+            want = set(mine)
+        saved = self.__dict__.setdefault("_saved_looks", {})
+        blanked = self.__dict__.setdefault("_blanked", set())
+        for tag in sorted(want - blanked):
             look = {}
             for opt in self.LOOK_OPTS:
                 try:
@@ -833,18 +845,24 @@ class CodeMode:
                 except tk.TclError:
                     pass
             saved[tag] = look
-            plain = {opt: ("" if opt != "underline" else False) for opt in look}
             try:
-                t.tag_config(tag, **plain)
+                t.tag_config(tag, **{opt: ("" if opt != "underline" else False) for opt in look})
             except tk.TclError:
                 pass
-        for tag in show:
-            look = saved.get(tag)
-            if look:
-                try:
-                    t.tag_config(tag, **{k: (v if not (k == "underline" and v == "") else False) for k, v in look.items()})
-                except tk.TclError:
-                    pass
+            blanked.add(tag)
+        for tag in sorted(blanked - want):
+            look = saved.get(tag) or {}
+            try:
+                t.tag_config(tag, **{k: (v if not (k == "underline" and v == "") else False) for k, v in look.items()})
+            except tk.TclError:
+                pass
+            blanked.discard(tag)
+
+    def confidence_changed(self):
+        """Show ▾ ▸ Confidence colours: remembered; in Code mode the colours come or go at once."""
+        self.app.settings["code_confidence"] = bool(self.var_confidence.get())
+        if self.app.__dict__.get("tx_mode") == "code":
+            self._looks(True)
 
     def _side_tab(self, on: bool):
         """Code mode brings up the side panel's Codes tab (unless the side panel is hidden); Edit mode goes back to the
