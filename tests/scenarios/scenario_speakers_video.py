@@ -64,9 +64,9 @@ print("[4] GUI: chips, ⌃digits, speakers dialog, video panel")
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-assert app._video_panel_shown
+assert app.video.panel_shown
 app.editor.render_doc(TD.load(d.path))
-assert app._video_media().name == "Interview O'Brien.mp4"
+assert app.video.media().name == "Interview O'Brien.mp4"
 names = [w.cget("text") for w in app.editor.spk_chips._items]
 print("    chips:", names)
 assert names[1:] == ["1  SPEAKER_02", "2  P03", "0  + Speaker", "Who is who?…"], names  # SPEAKER_02 has no name yet
@@ -89,10 +89,10 @@ ok(f"Speakers dialog: rename + add several + remove unused → {TD.load(d.path).
 
 # still frame when paused
 deadline = time.time() + 15
-while time.time() < deadline and app._video_img is None:
-    app._video_pump(); time.sleep(0.1)
-assert app._video_img is not None
-print("    still:", app._video_img.w, "x", app._video_img.h, "|", app.lbl_video_caption.cget("text"))
+while time.time() < deadline and app.video.img is None:
+    app.video.pump(); time.sleep(0.1)
+assert app.video.img is not None
+print("    still:", app.video.img.w, "x", app.video.img.h, "|", app.video.lbl_video_caption.cget("text"))
 ok("paused: the frame at the selected word is shown")
 
 # streaming while playing: fake ffplay (audio), real ffmpeg (video), fake clock
@@ -107,24 +107,24 @@ clock = [1000.0]
 pipe.time.monotonic = lambda: clock[0]
 app.play_pos = 0.0
 app._player_start(0.0)
-assert app._video_proc is not None
+assert app.video.proc is not None
 shown = []
-orig_show = app._show_frame
-app._show_frame = lambda pos, fr: (shown.append(round(pos, 2)), orig_show(pos, fr))
+orig_show = app.video.show_frame
+app.video.show_frame = lambda pos, fr: (shown.append(round(pos, 2)), orig_show(pos, fr))
 for step in range(12):                 # advance the playback clock 0.25 s at a time
     clock[0] += 0.25 if step else 0.25 + 0.25
     t_end = time.time() + 2
     while time.time() < t_end:
-        app._video_pump()
+        app.video.pump()
         if shown and shown[-1] >= app._current_pos() - 0.11:
             break
         time.sleep(0.02)
 print("    frames shown at:", shown[:6], "…", shown[-3:], " | clock at", round(app._current_pos(), 2))
 assert shown == sorted(shown) and abs(shown[-1] - app._current_pos()) <= 0.11 and len(shown) >= 8
 ok("playing: frames are paced by the player clock (never ahead, ≤ 1 frame behind)")
-vp = app._video_proc
+vp = app.video.proc
 app._player_pause()
-assert app._video_proc is None
+assert app.video.proc is None
 # the stopped ffmpeg really ends — it used to stay, blocked on its full pipe, holding its decoder's memory
 started = []
 def track(cmd, *a, **k):
@@ -134,9 +134,9 @@ def track(cmd, *a, **k):
     return p
 pipe.subprocess.Popen = track
 for t in (1.0, 2.0, 0.5, 2.5, 1.5):  # jumping around while playing
-    app._video_start(t)
+    app.video.start(t)
     time.sleep(0.3)
-app._video_stop()
+app.video.stop()
 t_end = time.time() + 5
 while time.time() < t_end and (vp.poll() is None or any(p.poll() is None for p in started)):
     time.sleep(0.05)
@@ -144,7 +144,7 @@ assert vp.poll() is not None and len(started) == 5 and all(p.poll() is not None 
 pipe.subprocess.Popen = popen
 ok("pause stops the stream and shows a still at the pause position; stopped video streams end (none left running)")
 pipe.subprocess.Popen = REAL_POPEN
-app.var_show_video.set(False); app._toggle_video_panel()
-assert not app._video_panel_shown
+app.var_show_video.set(False); app.video.toggle_video_panel()
+assert not app.video.panel_shown
 ok("video panel can be hidden (View ▸ Show Video Preview / 'Video' checkbox)")
 print("\nALL TESTS PASSED")

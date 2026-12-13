@@ -66,7 +66,7 @@ def settle(app, scr, seconds=6.0):
     end = time.time() + seconds
     while time.time() < end:
         pump(app, 0.1)
-        if app._video_img is not None and all(t.image is not None for t in scr.tiles.values()):
+        if app.video.img is not None and all(t.image is not None for t in scr.tiles.values()):
             return True
     return False
 
@@ -92,39 +92,39 @@ def main():
     doc.add_video(str(phone), "Phone (Robin)", {"pieces": [[30.0, 2.0, 55.0]], "method": "matched by sound", "score": 0.93})
     piclib.add_frame(doc, 20.0, title="Raft, first try")
     app._commit("(demo) videos and a picture")
-    app._set_subtitles(True)
-    app._set_reference({"follow": True})
+    app.video.set_subtitles(True)
+    app.video.set_reference({"follow": True})
     seg = next(i for i, s in enumerate(doc.segments) if float(s["start"]) > 35.0)
     t = float(doc.segments[seg]["start"]) + 0.6
     app.play_pos = t
-    app._video_still(t)
-    scr = app._video_screens["tx"]
+    app.video.still(t)
+    scr = app.video.screens["tx"]
     for layout in ("big", "grid"):
-        app._set_video_layout(layout)
-        app._video_refresh()
+        app.video.set_video_layout(layout)
+        app.video.refresh()
         assert settle(app, scr), f"{layout}: a video shows no picture ({[(k, x.img.cget('text')) for k, x in scr.tiles.items()]})"
-        app._subtitles_update(t)
+        app.video.subtitles_update(t)
         assert scr.sub_shown, "no subtitles on the big picture"
         shot(app, f"column-{layout}")
         print(f"  ✓ beside the transcript, {layout}: {1 + len(scr.tiles)} videos with pictures; subtitles; the reference", flush=True)
-    app._select_video(v_ipad)
-    app._set_video_layout("big")
-    pop = app._video_pop_out()
+    app.video.select_video(v_ipad)
+    app.video.set_video_layout("big")
+    pop = app.video.pop_out()
     pop.win.geometry("1280x800+40+40")
     pump(app, 1.0)
     for layout in ("big", "side", "grid"):
-        app._set_video_layout(layout)
-        app._video_refresh()
+        app.video.set_video_layout(layout)
+        app.video.refresh()
         assert settle(app, pop), f"window, {layout}: a video shows no picture"
-        app._subtitles_update(t)
+        app.video.subtitles_update(t)
         shot(app, f"window-{layout}", pop.win)
         print(f"  ✓ its own window, {layout}", flush=True)
-    app._video_pop_in()
+    app.video.pop_in()
     pump(app, 0.3)
     # sync by hand: both pictures
     v_new = doc.add_video(str(phone), "Phone, not synced", {"pieces": [], "method": "not synced yet"})
     app._commit("(demo) a video to sync by hand")
-    hs = app._sync_by_hand_dialog(v_new)
+    hs = app.video.sync_by_hand_dialog(v_new)
     hs["set_to"](8.0)
     end = time.time() + 15
     while time.time() < end and (hs["img"] is None or hs["img_left"] is None):
@@ -133,7 +133,7 @@ def main():
     shot(app, "sync-by-hand", hs["win"])
     hs["done"]()
     print("  ✓ sync by hand: both pictures", flush=True)
-    assert "pop" not in app._video_screens
+    assert "pop" not in app.video.screens
     app.destroy()
     print("VIDEO WINDOW SHOTS DONE", flush=True)
 

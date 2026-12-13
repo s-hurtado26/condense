@@ -234,7 +234,7 @@ class CommentsMixin:
             show(f"Commentary: {res['rows']} rows from {res['sessions']} transcript(s)"
                  + (f", {res['frames']} frames" if res.get("frames") else "") + f" → {Path(target).name}")
             if open_after:
-                self._open_externally(Path(target))
+                self.video.open_externally(Path(target))
             if done is not None:
                 done(res)
             return res

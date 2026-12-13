@@ -380,7 +380,7 @@ class Timeline:
 
     def _has_video(self) -> bool:
         try:
-            return self.app._video_media() is not None
+            return self.app.video.media() is not None
         except Exception:
             return False
 
@@ -532,10 +532,10 @@ class Timeline:
         if not extras:
             return []
         dur = self.app._duration()
-        sel = self.app._selected_video()
+        sel = self.app.video.selected_video()
         out = []
         if doc.find_video() is not None:
-            out.append((None, self.app._main_video_label(), videolink.covered(doc.video_pieces(), dur), sel is None))
+            out.append((None, self.app.video.main_video_label(), videolink.covered(doc.video_pieces(), dur), sel is None))
         for v in extras:
             out.append((v["id"], v["label"], videolink.covered(v.get("pieces"), dur) if v.get("pieces") else [],
                         sel is not None and sel["id"] == v["id"]))
@@ -1030,8 +1030,8 @@ class Timeline:
         gen = self.state["thumb_gen"]
         if not missing or not ff.available():
             return missing
-        media = self.app._video_media()
-        mapped = [(t, videolink.to_video_time(self.app._video_pieces(), t)[0]) for t in missing]  # (the main video's pictures)
+        media = self.app.video.media()
+        mapped = [(t, videolink.to_video_time(self.app.video.pieces(), t)[0]) for t in missing]  # (the main video's pictures)
         q = self.state["thumb_q"]
 
         def work():
@@ -1248,7 +1248,7 @@ class Timeline:
             vl = self.state.get("video_lanes") or []
             if 0 <= k < len(vl):
                 self.state["drag"] = None
-                self.app._select_video(vl[k][0])
+                self.app.video.select_video(vl[k][0])
                 if event.x >= LABEL_W:
                     self.jump(self.t(event.x))
                 self.draw()
@@ -1629,4 +1629,4 @@ class Timeline:
         else:
             self.app.play_pos = pos
             self.app._update_time_label()
-            self.app._video_still(pos)
+            self.app.video.still(pos)

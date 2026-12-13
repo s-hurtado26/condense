@@ -105,5 +105,5 @@ class StorageMixin:
         bar = tk.Frame(win, bg=T["bg_panel"])
         bar.pack(fill=tk.X, pady=(12, 0))
         self._tool(bar, "Close", win.destroy).pack(side=tk.RIGHT)
-        self._tool(bar, "Show Folder", lambda: self._open_externally(folder)).pack(side=tk.RIGHT, padx=(0, 6))
+        self._tool(bar, "Show Folder", lambda: self.video.open_externally(folder)).pack(side=tk.RIGHT, padx=(0, 6))
         return win, {"keep": v_keep, "thin": thin, "clear": clear, "state": st, "refresh": fill}

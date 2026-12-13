@@ -91,12 +91,12 @@ class MemoryMixin:
                 stacks.pop(path, None)
         playing = bool(self.__dict__.get("playing", False))
         if not playing:
-            self._video_stop()
+            self.video.stop()
         self.__dict__["_project_cache"] = {}
         self.__dict__["_overview_caches"] = {}
         gc.collect()
         if not playing and self.active_doc is not None:
-            self._video_still(self.__dict__.get("play_pos", 0.0))
+            self.video.still(self.__dict__.get("play_pos", 0.0))
         return {"undo_bytes": held["other_bytes"], "undo_steps": held["other_steps"]}
 
     # ----- restart -----

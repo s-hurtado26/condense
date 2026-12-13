@@ -36,14 +36,14 @@ class PicturesMixin:
             return None
         stretch = self._marked_stretch()
         start, end = stretch if stretch else (self._current_pos(), None)
-        v = self._selected_video()
+        v = self.video.selected_video()
         probe = {"kind": "frame", "start": start, "video": v["id"] if v else None}
         if piclib.frame_source(doc, probe)[0] is None:
             self.lbl_status.config(text=f"{v['label'] if v else 'The video'} has no picture for {short_ts(start)[:-2]}.")
             return None
         pid = piclib.add_frame(doc, start, end, video=probe["video"], title=title)
         where = piclib.when(piclib.get(doc, pid))
-        if self._commit(f"Picture at {where} ({piclib.source_label(doc, piclib.get(doc, pid), self._main_video_label())}).") is None:
+        if self._commit(f"Picture at {where} ({piclib.source_label(doc, piclib.get(doc, pid), self.video.main_video_label())}).") is None:
             return None
         self.lbl_status.config(text=f"Picture at {where} — on the timeline's Pictures lane; click it for its title and note.")
         self.timeline.redraw_soon()
@@ -281,7 +281,7 @@ class PictureWindow(dict):
             return
         sec = app._section_name_at(q["start"]) if q.get("start") is not None else ""
         self.info.configure(text=" · ".join(x for x in (piclib.when(q), sec,
-                                                        piclib.source_label(doc, q, app._main_video_label())) if x))
+                                                        piclib.source_label(doc, q, app.video.main_video_label())) if x))
         data = piclib.image_bytes(doc, q, VIEW_W, VIEW_H, fmt="ppm")
         if data:
             self["img"] = tk.PhotoImage(data=data, format="ppm")
@@ -369,7 +369,7 @@ class PictureWindow(dict):
         if q and q.get("start") is not None:
             self.app.timeline.jump(q["start"])
             if q.get("kind") == "frame":
-                self.app._select_video(q.get("video"))
+                self.app.video.select_video(q.get("video"))
 
     def move_here(self):
         app, q = self.app, self._q()

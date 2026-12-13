@@ -616,9 +616,9 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         self.app._update_time_label()
         self.app.timeline.redraw_soon()
         if new_doc:
-            self.app._video_stop()
-            self.app._toggle_video_panel()
-            self.app._video_still(self.app.play_pos)
+            self.app.video.stop()
+            self.app.video.toggle_video_panel()
+            self.app.video.still(self.app.play_pos)
         if self.app.code_mode.__dict__.get("text") is not None and self.app.code_mode.visible():
             self.app.code_mode.refresh()  # the Coding tab shows the same transcript (also after undo)
         else:
@@ -777,7 +777,7 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         if not self.app.playing:
             self.app.play_pos = max(0.0, sp["start"] - 0.5)
             self.app._update_time_label()
-            self.app._video_still(sp["start"])
+            self.app.video.still(sp["start"])
         if autoplay:
             self.app._player_start(max(0.0, sp["start"] - 1.0), duration=max(3.0, sp["end"] - sp["start"] + 2.5))
 

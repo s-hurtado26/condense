@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.62.0 — 2026-12-13
+
+The video, a part of its own. (Components, step six: the last of the main window's areas.) Everything looks and works
+the same.
+
+- **The video is a component** (`VideoArea`, held by the app as `app.video`): the preview synced to the player,
+  the video window (one big and the others small, beside the transcript or in a window of its own) and a session's
+  other videos with their sound and syncing. It is made of three parts, each in its own module: the preview and
+  linking (`video.py`), the video window (`video_stage.py`) and more videos of a session (`video_sources.py`).
+- Its names lost the `video` prefix (`app.video.refresh`, `.screen`, `.frame`); the 92 used elsewhere are its
+  interface.
+- The main window's areas are now all components: the task queue, the project panel, Edit mode, Code mode, the
+  timeline and the video. What stays with the app is what they share: the open transcript, saving and undo, the
+  mode, the player, the windows and menus.
+- A performance check printed "video stream: off" whatever the stream did (it asked for a property by name); it now
+  reads it.
+
 ## 0.61.0 — 2026-12-13
 
 The timeline, a part of its own. (Components, step five.) Everything looks and works the same.

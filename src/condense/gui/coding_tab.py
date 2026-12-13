@@ -1078,9 +1078,9 @@ class CodeMode:
 
     def video_size(self):
         """The video column: a third of the tab, or more than half of it (for watching closely)."""
-        if not self.app.__dict__.get("_video_panel_shown"):
+        if not self.app.video.__dict__.get("panel_shown"):
             self.app.var_show_video.set(True)
-            self.app._toggle_video_panel()
+            self.app.video.toggle_video_panel()
         try:
             panes = self.app.tx_paned.panes()
             width = int(self.app.tx_paned.winfo_width())
@@ -1088,7 +1088,7 @@ class CodeMode:
             x = int(width * (0.42 if big else 0.67))
             self.app.tx_paned.sash_place(len(panes) - 2, x, 0)
             self._video_big = big
-            self.app.after(120, lambda: self.app._video_resized(self.app._video_screen()))
+            self.app.after(120, lambda: self.app.video.resized(self.app.video.screen()))
         except Exception:
             return None
         return self._video_big

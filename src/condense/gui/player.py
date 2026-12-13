@@ -127,7 +127,7 @@ class PlayerMixin:
 
     def _player_start(self, pos: float, duration: Optional[float] = None):
         pos = max(0.0, pos)
-        media, seek, switch_at = self._sound_source(pos)  # the transcript's audio, or a video's sound (Sound from ▸)
+        media, seek, switch_at = self.video.sound_source(pos)  # the transcript's audio, or a video's sound (Sound from ▸)
         if media is None:
             self.lbl_status.config(text="⚠ Playback media not found (moved or deleted?) — see 'media' in the .transcript.json")
             return
@@ -161,7 +161,7 @@ class PlayerMixin:
         self._play_t0 = time.monotonic() + self.PLAYER_LATENCY_S
         self._play_until = pos + duration if duration else None
         self.btn_play.configure(text="❚❚")
-        self._video_start(pos)
+        self.video.start(pos)
         self._schedule_tick()
 
     def _current_pos(self) -> float:
@@ -174,12 +174,12 @@ class PlayerMixin:
             self.play_pos = self._current_pos()
             if self._play_until is not None:
                 self.play_pos = min(self.play_pos, self._play_until)
-        was_streaming = self._video_proc is not None
+        was_streaming = self.video.proc is not None
         self.playing = False
         self._kill_player()
-        self._video_stop()
+        self.video.stop()
         if was_streaming:
-            self._video_still(self.play_pos)
+            self.video.still(self.play_pos)
         if self._tick_job is not None:
             try:
                 self.after_cancel(self._tick_job)
@@ -235,7 +235,7 @@ class PlayerMixin:
             self.play_pos = pos
             self._follow(pos)
             self._update_time_label()
-            self._video_still(pos)
+            self.video.still(pos)
 
     def _play_from_current_word(self):
         if self.editor.current_span is None:
@@ -367,10 +367,10 @@ class PlayerMixin:
         self._persist["show_video"] = self.var_show_video
         self.var_preview_original = tk.BooleanVar(value=False)  # the preview decodes the original recording (sharper)
         self._persist["preview_original"] = self.var_preview_original
-        self.var_preview_original.trace_add("write", lambda *a: self.after_idle(self._video_refresh))
-        self.var_show_video.trace_add("write", lambda *a: self.after_idle(self._toggle_video_panel))
+        self.var_preview_original.trace_add("write", lambda *a: self.after_idle(self.video.refresh))
+        self.var_show_video.trace_add("write", lambda *a: self.after_idle(self.video.toggle_video_panel))
         self.var_subtitles = tk.BooleanVar(value=bool(self.settings.get("video_subtitles")))
-        self.var_subtitles.trace_add("write", lambda *a: self._set_subtitles(bool(self.var_subtitles.get())))
+        self.var_subtitles.trace_add("write", lambda *a: self.video.set_subtitles(bool(self.var_subtitles.get())))
         # playing only: the video's own things (add, link, pictures, the reference …) are in the video's ⋯
         player.add(self._dropdown(player, "Playback ▾", [
             ("check", "Follow the text while playing", self.var_follow),
@@ -379,8 +379,8 @@ class PlayerMixin:
             ("Go to time…", self._goto_time_dialog),
             ("-",),
             ("check", "Show the video", self.var_show_video),
-            ("Video in its own window (⤢)", self._video_pop_out),
-            ("Sound from…  (the transcript's audio, or a video's)", self._sound_menu_popup),
+            ("Video in its own window (⤢)", self.video.pop_out),
+            ("Sound from…  (the transcript's audio, or a video's)", self.video.sound_menu_popup),
             ("check", "Subtitles on the video", self.var_subtitles),
             ("-",),
             ("Keyboard shortcuts…", self.editor.show_shortcuts),

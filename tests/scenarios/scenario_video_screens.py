@@ -24,10 +24,10 @@ d.save()
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app._toggle_video_panel()
+app.video.toggle_video_panel()
 app.editor.render_doc(TD.load(d.path))
-screens = app._video_screens
-assert set(screens) == {"tx"} and app._video_panel_shown  # one screen in the tab (Code and Edit mode)
+screens = app.video.screens
+assert set(screens) == {"tx"} and app.video.panel_shown  # one screen in the tab (Code and Edit mode)
 
 
 def size(scr, w, h):
@@ -36,15 +36,15 @@ def size(scr, w, h):
 
 
 def frame_now(pos=1.0, timeout=20):
-    app._video_img = None
-    app._big.still_busy = False
-    app._video_still(pos)
+    app.video.img = None
+    app.video.big.still_busy = False
+    app.video.still(pos)
     t_end = time.time() + timeout
-    while time.time() < t_end and app._video_img is None:
-        app._video_pump()
+    while time.time() < t_end and app.video.img is None:
+        app.video.pump()
         time.sleep(0.05)
-    assert app._video_img is not None, "no frame"
-    return app._video_img
+    assert app.video.img is not None, "no frame"
+    return app.video.img
 
 
 print("[1] the picture fills its screen")
@@ -53,7 +53,7 @@ size(screens["tx"], 800, 600)
 img = frame_now()
 assert (img.w, img.h) == (800, 450), (img.w, img.h)  # 16:9 into 800×600: full width, not stretched
 size(screens["tx"], 400, 600)
-assert (frame_now().w, app._video_img.h) == (400, 226) or (app._video_img.w, app._video_img.h) == (400, 224), (app._video_img.w, app._video_img.h)
+assert (frame_now().w, app.video.img.h) == (400, 226) or (app.video.img.w, app.video.img.h) == (400, 224), (app.video.img.w, app.video.img.h)
 size(screens["tx"], 1200, 300)
 img = frame_now()
 assert img.h == 300 and abs(img.w - 534) <= 2, (img.w, img.h)  # height-bound
@@ -64,29 +64,29 @@ print("[2] Code mode: the same screen")
 del app.code_mode.visible
 app.notebook.select(app.tab_preview)
 app._set_tx_mode("code")
-assert app.code_mode.visible() and app._video_screen() is screens["tx"]
+assert app.code_mode.visible() and app.video.screen() is screens["tx"]
 size(screens["tx"], 640, 480)
-app._video_retarget(force=True)
+app.video.retarget(force=True)
 img = frame_now()
 assert screens["tx"].label.cget("image") is img and (img.w, img.h) == (640, 360)
 app._set_tx_mode("edit")
-assert app._video_screen() is screens["tx"]
+assert app.video.screen() is screens["tx"]
 ok("in Code mode the frame goes to the tab's one video column (640×360); switching modes keeps it")
 
 print("[3] a window of its own")
-assert app._video_panel_shown
-pop = app._video_pop_out()
+assert app.video.panel_shown
+pop = app.video.pop_out()
 assert pop.win.condense_free  # not made transient: it can go to another screen (macOS)
-assert not app._video_panel_shown  # no empty dark column in the tab while the video has a window of its own
+assert not app.video.panel_shown  # no empty dark column in the tab while the video has a window of its own
 size(pop, 1600, 900)
-app._video_retarget()
+app.video.retarget()
 img = frame_now()
 assert pop.label.cget("image") is img and (img.w, img.h) == (1600, 900)
-assert app._video_pop_out() is pop  # a second ⤢ brings the same window forward
+assert app.video.pop_out() is pop  # a second ⤢ brings the same window forward
 app._set_tx_mode("code")  # (switching modes without the column works)
 app._set_tx_mode("edit")
-app._video_pop_in()
-assert "pop" not in app._video_screens and app._video_popout is None and app._video_panel_shown  # the column is back
+app.video.pop_in()
+assert "pop" not in app.video.screens and app.video.popout_window is None and app.video.panel_shown  # the column is back
 img = frame_now()
 assert screens["tx"].label.cget("image") is img
 ok("⤢ opens the video in its own window (1600×900 there) and the tab's column goes; closing it puts the column back")
@@ -107,9 +107,9 @@ assert dd.original_recording() is None  # trimmed: the original is on another ti
 ok("the video's ⋯ ▸ Sharper preview decodes the camera's original (same timeline); never a trimmed or merged one")
 
 print("[5] the video hidden")
-app.var_show_video.set(False); app._toggle_video_panel()
-assert not app._video_panel_shown and app._video_screen() is None
-app.var_show_video.set(True); app._toggle_video_panel()
-assert app._video_screen() is screens["tx"]
+app.var_show_video.set(False); app.video.toggle_video_panel()
+assert not app.video.panel_shown and app.video.screen() is None
+app.var_show_video.set(True); app.video.toggle_video_panel()
+assert app.video.screen() is screens["tx"]
 ok("Show the video hides and shows the column")
 print("\nALL TESTS PASSED")

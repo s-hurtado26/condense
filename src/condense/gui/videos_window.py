@@ -52,8 +52,8 @@ class VideosWindowMixin:
         doc.update_video(vid, file=os.path.relpath(p, doc.out_dir) if is_within(p, doc.out_dir) else str(p.resolve()))
         if self._commit(f"Found the video {v['label']} at {p}.") is None:
             return False
-        self._update_source_bars(force=True)
-        self._video_refresh()
+        self.video.update_source_bars(force=True)
+        self.video.refresh()
         return True
 
 
@@ -84,7 +84,7 @@ class VideosWindow(dict):
         self.body = sf.inner
         bottom = tk.Frame(win, bg=bg)
         bottom.pack(fill=tk.X, pady=(10, 0))
-        app._tool(bottom, "+ Add a video from another device…", self._then(app._add_video_dialog)).pack(side=tk.LEFT)
+        app._tool(bottom, "+ Add a video from another device…", self._then(app.video.add_video_dialog)).pack(side=tk.LEFT)
         app._tool(bottom, "Find interview clips in the recording…", lambda: app._link_clips_dialog()).pack(side=tk.LEFT, padx=6)
         app._tool(bottom, "Close", win.destroy, primary=True).pack(side=tk.RIGHT)
         self["refresh"] = self.refresh
@@ -125,7 +125,7 @@ class VideosWindow(dict):
             self.app._label(self.body, "Another transcript is open now: close this window and open it again there.",
                             font="small", bg=self.bg).pack(anchor="w")
             return
-        sel = self.app._selected_video()
+        sel = self.app.video.selected_video()
         self._main_section(sel)
         self._videos_section(sel)
         self._episodes_section()
@@ -137,18 +137,18 @@ class VideosWindow(dict):
         main = doc.find_video()
         if main is None:
             self.row("main", "No video", "Link the recording with the picture (it is lined up by its sound).",
-                     [("Link a video…", then(app._link_video_dialog))])
+                     [("Link a video…", then(app.video.link_video_dialog))])
             return
         link = doc.data.get("video_link") or {}
-        how = app._describe_video_link(link) if link else "the video the transcript was made from"
+        how = app.video.describe_video_link(link) if link else "the video the transcript was made from"
         gone = not Path(main).exists()
-        self.row("main", f"{'▶ ' if sel is None else ''}{app._main_video_label()}  ({Path(main).name})",
+        self.row("main", f"{'▶ ' if sel is None else ''}{app.video.main_video_label()}  ({Path(main).name})",
                  ("The file was moved or deleted. " if gone else "") + how,
-                 [("Show it big", then(app._select_video, None)),
-                  ("Play its sound", then(app._set_sound_choice, "")),
-                  ("Link another…", then(app._link_video_dialog)),
-                  ("Rename…", then(app._rename_video, None))]
-                 + ([("Unlink", then(app._unlink_video))] if link else []), warn=gone)
+                 [("Show it big", then(app.video.select_video, None)),
+                  ("Play its sound", then(app.video.set_sound_choice, "")),
+                  ("Link another…", then(app.video.link_video_dialog)),
+                  ("Rename…", then(app.video.rename_video, None))]
+                 + ([("Unlink", then(app.video.unlink_video))] if link else []), warn=gone)
 
     def _videos_section(self, sel):
         app, doc = self.app, self.doc
@@ -171,7 +171,7 @@ class VideosWindow(dict):
             info = (("The file was moved or deleted: Locate… it. " if gone else "")
                     + (f"{method}{f' ({v['score']:.0%})' if v.get('score') else ''} · shows {span_text(spans)}{drift}"
                        if v.get("pieces") else "Not lined up with the transcript yet: sync it by its sound or by hand."))
-            if app._sound_choice() == vid:
+            if app.video.sound_choice() == vid:
                 info = "♪ Its sound plays (the transcript's audio where it has none). " + info
             ep = app._episode_of_video(vid)
             if ep is not None:
@@ -184,9 +184,9 @@ class VideosWindow(dict):
         app, then, vid, synced = self.app, self._then, v["id"], bool(v.get("pieces"))
         acts = []
         if not gone:
-            acts.append(("Show it big", then(app._select_video, vid)))
+            acts.append(("Show it big", then(app.video.select_video, vid)))
             if synced:
-                acts.append(("Play its sound", then(app._set_sound_choice, vid)))
+                acts.append(("Play its sound", then(app.video.set_sound_choice, vid)))
         if ep is not None:
             acts.append(("Open its transcript", lambda: app._open_episode_transcript(ep["id"])))
         elif synced and not gone:
@@ -194,11 +194,11 @@ class VideosWindow(dict):
         if gone:
             acts.append(("Locate…", then(app._locate_video, vid)))
         else:
-            acts += [("◂", lambda: (app._select_video(vid), app._nudge_video(-0.1))),
-                     ("▸", lambda: (app._select_video(vid), app._nudge_video(+0.1))),
-                     ("Sync by its sound", then(app._resync_video, vid)),
-                     ("Sync by hand…", lambda: app._sync_by_hand_dialog(vid))]
-        return acts + [("Rename…", then(app._rename_video, vid)), ("Remove", then(app._remove_video, vid))]
+            acts += [("◂", lambda: (app.video.select_video(vid), app.video.nudge_video(-0.1))),
+                     ("▸", lambda: (app.video.select_video(vid), app.video.nudge_video(+0.1))),
+                     ("Sync by its sound", then(app.video.resync_video, vid)),
+                     ("Sync by hand…", lambda: app.video.sync_by_hand_dialog(vid))]
+        return acts + [("Rename…", then(app.video.rename_video, vid)), ("Remove", then(app.video.remove_video, vid))]
 
     def _episodes_section(self):
         app, doc, then = self.app, self.doc, self._then

@@ -47,7 +47,7 @@ stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 pipe.messagebox.askyesno = lambda *a, **k: True
 opened = []
-app._open_externally = lambda p: opened.append(p) or True
+app.video.open_externally = lambda p: opened.append(p) or True
 app.editor.render_doc(TD.load(docs[0].path))
 app.notebook.select(app.tab_preview)
 comments = lambda: [c for c in cod.codings(TD.load(docs[0].path)) if c["code"] == cod.COMMENT]

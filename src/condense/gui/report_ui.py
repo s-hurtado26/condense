@@ -313,7 +313,7 @@ class ReportMixin:
         st["progress"].config(text=text)
         self.lbl_status.config(text=text)
         if open_after:
-            self._open_externally(target)
+            self.video.open_externally(target)
         return grid
 
     def _report_layout_options(self, box, bg: str, st: Dict, project) -> None:

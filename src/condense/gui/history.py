@@ -214,6 +214,6 @@ class HistoryMixin:
         doc = self.active_doc
         if doc is not None:
             folder = doc.backup_dir if doc.backup_dir.exists() else doc.out_dir
-            self._open_externally(folder)
+            self.video.open_externally(folder)
 
     # ----- resume where you left off -----
