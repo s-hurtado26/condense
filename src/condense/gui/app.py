@@ -59,14 +59,6 @@ from condense.gui.memory_ui import MemoryMixin
 class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
-        # With Tk 9: hidden while it is built, shown at the end of __init__, so Tk lays the window out once, at its
-        # size. Shown from the start, it settled in ~28 passes as its parts found their sizes, each redoing the Settings
-        # tab's wrapped text — ~0.7 s of the start-up on the Mac (tests/realtk/startup_layout.py, 0.62.2). Tk 8.6 does
-        # those passes in ~70 ms, and there hiding the window moved Code mode's view after a speaker key on the Mac
-        # (the real-Tk check), so 8.6 is left as it was.
-        self._hidden_while_built = str(self.tk.call("info", "patchlevel")).split(".")[0] not in ("8",)
-        if self._hidden_while_built:
-            self.withdraw()
         self.title("Condense — Video, Audio & Transcripts")
         self.configure(bg=THEME["bg_root"])
         self.settings = SettingsStore.load()
@@ -136,8 +128,6 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self._background(self._probe_system, what="Checking the system (ffmpeg, Whisper, the GPU)")
         self._attach_log()
         self.after(100, self._poll_queue)
-        if self._hidden_while_built:
-            self.deiconify()
 
     # ================================================================== styles, fonts, zoom
     def _set_initial_geometry(self):

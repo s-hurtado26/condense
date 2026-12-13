@@ -29,8 +29,13 @@ import condense.gui.app as appmod
 t_import = time.perf_counter() - t0
 updates.due = lambda settings: False
 how = sys.argv[1] if len(sys.argv) > 1 else "now"
-if how in ("shown", "0.62.1"):  # shown while it is built (Tk 8.6 is never hidden: there it is the same)
-    appmod.CondenseApp.withdraw = lambda self: None
+if how == "hidden":  # tried in 0.62.2 and left out: hidden while it is built, shown at once after
+    appmod.CondenseApp._real_init = appmod.CondenseApp.__init__
+    def _init(self):
+        self.withdraw()
+        appmod.CondenseApp._real_init(self)
+        self.deiconify()
+    appmod.CondenseApp.__init__ = _init
 if how == "0.62.1":  # and the scroll frame as it was: every change at once, hidden or not
     from condense.gui import widgets as _w
     _w.ScrollFrame._canvas_changed = lambda self, e=None: e is not None and self.canvas.itemconfigure(self._win, width=e.width)
@@ -142,13 +147,13 @@ def main():
     print("    the largest at the top two levels (with what they import):")
     for s, c, d, name in tops:
         print(f"    {c / 1000:8.1f} ms  {'  ' * d}{name}")
-    runs = {"now": [], "shown": [], "0.62.1": []}
+    runs = {"now": [], "hidden": [], "0.62.1": []}
     for _ in range(3):  # alternating, in the same run: the runners vary too much from run to run
         for how in runs:
             runs[how].append(run_parts(how))
     bests = {how: min(rs, key=lambda r: r["total"]) for how, rs in runs.items()}
     best = bests["now"]
-    print(f"\n[0] now, against shown while built (the scroll frame as now), and 0.62.1 (both as before); best of 3 each:")
+    print(f"\n[0] now, against hidden while built (tried, left out) and 0.62.1 (the scroll frame as before); best of 3 each:")
     for name, r in bests.items():
         print(f"    {name:7} making the window {r['made'] * 1000:5.0f} ms · first layout {r['idle'] * 1000:5.0f} ms · "
               f"first draw {r['update'] * 1000:5.0f} ms · on screen after {r['total'] * 1000:5.0f} ms")

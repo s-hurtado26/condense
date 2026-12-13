@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.62.2 — 2026-12-13
+
+Start-up, measured part by part. (Speed, step two.) Everything looks and works the same.
+
+- **Two new timing checks run on every CI platform** (informational): `tests/realtk/startup_parts.py` (the imports,
+  every build step of the window, the first layout and draw) and `tests/realtk/startup_layout.py` (what each area of
+  the window costs the first layout). Start-up is fast with Tk 8.6 (on screen after ~0.5 s on Linux and the Mac,
+  ~0.9 s on Windows). With Tk 9.1 on the Mac it takes ~1.9 s, most of it Tk making the window's widgets.
+- **The scroll frame (the Settings tab, and some windows) does its work only while it is on screen and when something
+  changed,** with the scroll region set once when Tk is idle. In a fair comparison on the same machine it made no
+  measurable difference to start-up; it stays as tidier behaviour.
+- Tried and left out: hiding the window while it is built. With Tk 9 the gain was within the runners' noise, and with
+  Tk 8.6 on the Mac it moved Code mode's view after a speaker key.
+
 ## 0.62.1 — 2026-12-13
 
 A faster test suite. (Speed, step one.) The app is unchanged.

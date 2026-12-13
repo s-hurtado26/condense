@@ -373,10 +373,10 @@ class ScrollFrame(tk.Frame):
         self.canvas.bind("<Configure>", self._canvas_changed)
         self.canvas.bind("<Map>", self._shown, add="+")
 
-    # Only while it is on screen, and only when something changed. Each change sets off another layout: the inner
-    # frame's width rewraps its labels, which changes its height, which changes the scroll region. In a hidden tab
-    # (the Settings tab at start-up) that went round ~1,000 times during the first layout, which with Tk 9 on the Mac
-    # took about a second (0.62.2). A hidden frame is brought up to date when it is shown.
+    # Only while it is on screen, and only when something changed; the scroll region once when Tk is idle. Each change
+    # sets off another layout: the inner frame's width rewraps its labels, which changes its height, which changes the
+    # scroll region. A hidden frame is brought up to date when it is shown. (0.62.2; at start-up with Tk 9 on the Mac
+    # the difference was within the runners' noise — tests/realtk/startup_parts.py compares.)
     def _canvas_changed(self, event=None):
         if not self.canvas.winfo_viewable():
             return
