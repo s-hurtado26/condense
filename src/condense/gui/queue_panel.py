@@ -289,7 +289,7 @@ class QueueMixin:
                 infos = [self._probe_quick_media_info(Path(p)) for p in inputs[:20]]
                 self.msg_queue.put({"type": "job_info", "job_id": tid, "info": infos[0] if len(infos) == 1 else f"{len(inputs)} videos"})
 
-        threading.Thread(target=probe, daemon=True).start()
+        self._background(probe, what="Reading the new tasks' video size and length")
 
     def _add_tasks(self, tasks: List[Dict], select: bool = True):
         if not tasks:

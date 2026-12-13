@@ -7,6 +7,7 @@ from condense.core import project as proj
 from condense.core import renaming as rn
 from condense.core.transcript import TranscriptDocument
 from condense.core import patterns as patlib
+from condense.core.log import logged
 from condense.gui._common import *  # noqa: F401,F403
 
 TOKENS_HELP = patlib.HELP  # (core/patterns.py: the same placeholders as the study's folder template)
@@ -161,7 +162,8 @@ class RenamingMixin:
                     "here (Undo the last renaming). Programs that link these files by name (e.g. a MAXQDA project) "
                     "would need the new names.", parent=win):
                 return None
-            self._rename_before()
+            if not self._rename_before():
+                return None
             proj.update_project(project, rename_patterns={"session": st["session"].get().strip(),
                                                           "interview": st["interview"].get().strip()})
             res = rn.apply(project, st["rows"], progress=lambda m: st["info"].config(text=m))
@@ -177,7 +179,8 @@ class RenamingMixin:
             return res
 
         def undo():
-            self._rename_before()
+            if not self._rename_before():
+                return None
             moves = rn.undo(project)
             n = len(moves)
             self._rename_after(moves)
@@ -198,17 +201,15 @@ class RenamingMixin:
         win.after(50, preview)
         return win, st
 
-    def _rename_before(self):
-        """The open transcript saved first (renaming rewrites the files)."""
+    def _rename_before(self) -> bool:
+        """The open transcript saved first (renaming rewrites the files). False: it couldn't be, and you chose to stop."""
         if self.active_doc is not None:
-            try:
-                self._autosave_edit(rerender=False)
-                self.active_doc.save()
-            except Exception:
-                pass
+            if not self._save_before("renaming", doc_too=True):
+                return False
             self._rename_open = rn.real(self.active_doc.path)
         else:
             self._rename_open = None
+        return True
 
     def _rename_after(self, moves):
         """Open the transcript again where it is now; the project panel shows the new names."""
@@ -216,13 +217,9 @@ class RenamingMixin:
         if old and moves:
             new = Path(rn._map(old, moves))
             if os.path.normcase(str(new)) != os.path.normcase(old) and new.exists():
-                try:
+                with logged(f"Opening {new.name} again after renaming"):
                     doc = TranscriptDocument.load(new)
                     self.active_doc = None  # (not another document to save first: it was saved, then renamed)
                     self._render_doc(doc)
-                except Exception:
-                    pass
-        try:
+        with logged("Showing the new names in the project panel"):
             self._refresh_project_panel()
-        except Exception:
-            pass

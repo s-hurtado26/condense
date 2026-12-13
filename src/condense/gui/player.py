@@ -72,22 +72,7 @@ class PlayerMixin:
 
 
 
-    @staticmethod
-    def _parse_time(text: str) -> Optional[float]:
-        """'83.4', '1:23.4' or '0:01:23.4' -> seconds."""
-        text = (text or "").strip().replace(",", ".")
-        if not text:
-            return None
-        try:
-            parts = [float(p) for p in text.split(":")]
-        except ValueError:
-            return None
-        if len(parts) > 3 or any(p < 0 for p in parts):
-            return None
-        total = 0.0
-        for p in parts:
-            total = total * 60 + p
-        return total
+    _parse_time = staticmethod(parse_time)  # (core/util.py: '83.4', '1:23.4' or '0:01:23.4' -> seconds)
 
     def _insert_defaults(self) -> Tuple[float, float, str]:
         """Start = where you paused; end = start of the next segment (if close) or +3 s; speaker = the one speaking before."""
@@ -218,6 +203,20 @@ class PlayerMixin:
     def _autosave_edit(self, rerender: bool = True):
         if self._editor_dirty():
             self._save_segment_edit(rerender=rerender, reload=rerender)
+
+    def _save_before(self, what: str, doc_too: bool = False) -> bool:
+        """Before quitting, updating or renaming: save what is typed in the open segment (and the transcript). If that
+        fails, say why and ask whether to go on anyway — it used to be passed over, and the typing was lost."""
+        try:
+            self._autosave_edit(rerender=False)
+            if doc_too and self.active_doc is not None:
+                self.active_doc.save()
+            return True
+        except Exception as exc:  # noqa: BLE001  (a UI boundary: shown, and the choice is yours)
+            self._append_log(f"Could not save the open transcript before {what}: {exc}", "ERROR")
+            return messagebox.askyesno("Not saved", f"The open transcript could not be saved before {what}:\n\n{exc}\n\n"
+                                       f"Go on anyway? What you typed in the open segment would be lost.",
+                                       icon="warning", default="no", parent=self)
 
     def _revert_segment_edit(self):
         if self.edit_seg_idx is None:

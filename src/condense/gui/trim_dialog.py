@@ -6,6 +6,7 @@ transcribing (Settings: "Apply LosslessCut (.llc) trims"), and LosslessCut opens
 from condense.core import cuts as cutlib
 from condense.gui._common import *  # noqa: F401,F403
 from condense.media import ff
+from condense.core.log import log
 from condense.media import trim as trimlib
 from condense.media.losslesscut import LosslessCutHelper
 
@@ -235,8 +236,8 @@ class TrimDialogMixin:
                                      f"tile={n}x1", "-frames:v", "1", strip), timeout=300)
                 self.msg_queue.put({"type": "trim_ui", "kind": "images", "wave": str(wave) if wave.exists() else None,
                                     "strip": str(strip) if strip.exists() else None, "st": st, "tmp": str(tmp)})
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001  (the window works without them)
+                log.warning("The trim window's waveform and frames: %s", exc, exc_info=True)
 
         threading.Thread(target=make_images, daemon=True).start()
         st.update(redraw=redraw, set_pos=set_pos, mark_start=mark_start, mark_end=mark_end, remove=remove_selected, save=save,

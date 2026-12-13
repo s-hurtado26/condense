@@ -2,7 +2,7 @@
 line or two of its words (a long segment is shown a part at a time, like an SRT's lines), with the word now.
 """
 import bisect
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence, Tuple
 
 MAX_CHARS = 84   # two lines of about 42, as in subtitles
 HOLD_S = 0.6     # a line stays this long after its segment ends (short pauses don't blink)
@@ -57,3 +57,23 @@ def caption_at(doc, pos: float, max_chars: int = MAX_CHARS, hold: float = HOLD_S
     part = parts[ci]
     return {"speaker": str(seg.get("speaker") or ""), "words": [words[j] for j in part],
             "cur": part.index(cur) if cur in part else -1, "key": (i, ci, cur)}
+
+
+def around(starts: Sequence[float], at: float, n: int = 7) -> Tuple[int, List[int]]:
+    """The segment said at `at` (by its start; a few hundredths early still counts) and the n segments to list around
+    it, as many before as fit (sync by hand's words under each picture). starts: the segments' starts, in order."""
+    if not starts:
+        return 0, []
+    i = max(0, bisect.bisect_right(starts, at + 0.05) - 1)
+    lo = max(0, min(i - n // 2, len(starts) - n))
+    return i, list(range(lo, min(len(starts), lo + n)))
+
+
+def find_after(texts: Sequence[str], starts: Sequence[float], at: float, query: str) -> Optional[int]:
+    """The first segment after `at` whose text has the words (case aside), going round to the start; None if none."""
+    q = query.strip().lower()
+    if not q or not texts:
+        return None
+    i = bisect.bisect_right(starts, at + 0.05)
+    n = len(texts)
+    return next(((i + k) % n for k in range(n) if q in str(texts[(i + k) % n]).lower()), None)

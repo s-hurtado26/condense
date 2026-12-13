@@ -129,10 +129,8 @@ class UpdatesMixin:
             return
         if self._update_busy:
             return
-        try:
-            self._autosave_edit(rerender=False)  # nothing typed is lost
-        except Exception:
-            pass
+        if not self._save_before("updating"):  # nothing typed is lost
+            return
         self._update_busy = True
         self.notebook.select(self.tab_console)
         self._append_log("=== Updating Condense (this can take a few minutes) ===", "STAGE")

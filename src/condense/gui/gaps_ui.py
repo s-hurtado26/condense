@@ -196,8 +196,8 @@ class GapsMixin:
             self.lbl_status.config(text="Re-transcribing stopped: another transcript was opened.")
             try:
                 show()
-            except Exception:
-                pass
+            except tk.TclError:
+                pass  # the dialog was closed
             return None
         i, a, b = q["items"].pop(0)
         q["current"] = i
@@ -232,6 +232,6 @@ class GapsMixin:
             st["status"][i] = "re-transcribing…" if more else (f"✓ {counts[i]} segment(s)" if counts[i] else "nothing recognised")
         try:
             q["show"]()
-        except Exception:
+        except tk.TclError:
             pass  # the dialog was closed: keep going
         self._next_gap()

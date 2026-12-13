@@ -11,6 +11,7 @@ from typing import Sequence
 
 from condense.core import retrieval as rt
 from condense.gui._common import *  # noqa: F401,F403
+from condense.core.log import logged
 
 COLS = (("code", "Code", 150), ("where", "Where", 140), ("name", "Transcript", 140), ("time", "Time", 70),
         ("dur", "Length", 56), ("speakers", "Speakers", 110), ("section", "Section", 100), ("text", "Passage / memo", 360))
@@ -231,10 +232,8 @@ class RetrievalMixin:
             if r is None or not open_it(r):
                 return None
             self._cdt_jump(r["start"])
-            try:
+            with logged("Selecting the coding in Code mode"):
                 self._cd_select_coding(r["id"])
-            except Exception:  # noqa: BLE001
-                pass
             return r["id"]
 
         def play(r: Optional[Dict] = None):

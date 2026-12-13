@@ -1104,10 +1104,8 @@ class CondenseApp(BackgroundMixin, QueueMixin, SettingsTabMixin, EditorMixin, Na
             proc = self.worker.current_proc
             if proc is not None and proc.poll() is None:
                 proc.terminate()
-        try:
-            self._autosave_edit(rerender=False)
-        except Exception:
-            pass
+        if not self._save_before("quitting"):
+            return
         self._sync_token()
         self._save_settings()
         self._save_queue()

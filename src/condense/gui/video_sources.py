@@ -9,11 +9,12 @@ Lining up: by sound (core/videolink.find_extra_link — a single offset, then ch
 devices' clocks drifting apart), or by hand when there is no sound to compare (an iPad recording without its
 microphone): pick the moment in the other video that matches where the transcript is, then nudge in 0.1 s steps.
 """
-import bisect
+import logging
 from types import SimpleNamespace
 
 from condense.core import cliplink as cl
 from condense.core import videolink
+from condense.core.log import logged
 from condense.core.util import read_ppm_frame
 from condense.gui._common import *  # noqa: F401,F403
 from condense.media import ff
@@ -248,11 +249,9 @@ class VideoSourcesMixin:
         doc = self.active_doc
         audio = self._media()
         transcript_dur = self._duration()
-        try:
+        with logged("Reading the recording's length (the transcript's is used)", logging.INFO):
             if audio is not None:
                 transcript_dur = trimlib.probe(audio)["duration"] or transcript_dur
-        except Exception:
-            pass
         def job(stop, on_progress):
             if audio is None:
                 raise RuntimeError("the transcript's own audio was not found")
@@ -477,27 +476,10 @@ class VideoSourcesMixin:
         frame_r = 1.0 / float(info.get("fps") or 30.0)
         st["frame_l"], st["frame_r"] = frame_l, frame_r
 
-        def precise(t: float) -> str:
-            t = max(0.0, t)
-            h, rem = divmod(t, 3600)
-            m, sec = divmod(rem, 60)
-            return f"{int(h)}:{int(m):02d}:{sec:05.2f}"
+        precise = precise_ts
 
         def fine(frame):
             return ((-0.1, "−0.1 s"), (-frame, "−1 frame"), (frame, "+1 frame"), (0.1, "+0.1 s"))
-
-        def parse_time(text: str) -> Optional[float]:
-            """1:23.45 · 0:01:23.45 · 83.45 → seconds."""
-            try:
-                parts = [float(x) for x in str(text).strip().replace(",", ".").split(":")]
-            except ValueError:
-                return None
-            if not parts or len(parts) > 3 or any(x < 0 for x in parts):
-                return None
-            secs = 0.0
-            for x in parts:
-                secs = secs * 60 + x
-            return secs
 
         def move_left(x, from_scale=False, d=0.0):
             st["t"] = max(0.0, min(tdur, (st["t"] + d) if x is None else x))
@@ -556,10 +538,7 @@ class VideoSourcesMixin:
             if lb is None or d is None or not d.segments:
                 return
             starts = st.setdefault(f"starts_{which}", [float(x.get("start", 0.0)) for x in d.segments])
-            at = st["t"] if which == "left" else st["vt"]
-            i = max(0, bisect.bisect_right(starts, at + 0.05) - 1)
-            lo = max(0, min(i - 3, len(starts) - 7))
-            rows = list(range(lo, min(len(starts), lo + 7)))
+            i, rows = caplib.around(starts, st["t"] if which == "left" else st["vt"])
             if rows != st[f"rows_{which}"]:
                 st[f"rows_{which}"] = rows
                 lb.delete(0, tk.END)
@@ -589,13 +568,9 @@ class VideoSourcesMixin:
             if d is None or not q:
                 return None
             starts = st.setdefault(f"starts_{which}", [float(x.get("start", 0.0)) for x in d.segments])
-            at = st["t"] if which == "left" else st["vt"]
-            i = bisect.bisect_right(starts, at + 0.05)
-            n = len(d.segments)
-            for k in range(n):
-                j = (i + k) % n
-                if q in str(d.segments[j].get("text", "")).lower():
-                    return words_go(which, j)
+            j = caplib.find_after([x.get("text", "") for x in d.segments], starts, st["t"] if which == "left" else st["vt"], q)
+            if j is not None:
+                return words_go(which, j)
             (st["note_l"] if which == "left" else st["note_r"]).configure(text=f"“{q}” isn't in its transcript.", fg=T["warn"])
             return None
 
@@ -894,7 +869,5 @@ class VideoSourcesMixin:
             self._video_refresh()
 
     def _cdt_draw_soon(self):
-        try:
+        with logged("Redrawing the timeline"):
             self._timeline_redraw()
-        except Exception:  # noqa: BLE001
-            pass
