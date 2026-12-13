@@ -16,44 +16,44 @@ pipe.launch_gui(); app = holder["app"]
 app.queue.jobs = [{"id": "t1", "name": "demo_review", "inputs": ["x"], "steps": {}, "settings": {}, "output_dir": str(d.out_dir), "status": "Completed",
              "stage": "Completed ✓", "progress": 100.0, "doc_path": str(d.path)}]
 app.queue.refresh_tree()
-app.var_view_mode.set("Segments")
-app._render_doc(TD.load(d.path))
+app.editor.var_view_mode.set("Segments")
+app.editor.render_doc(TD.load(d.path))
 
 print("[1] checked marks, save-check-next, progress")
-app._select_span(app.span_lookup[(0, 0)])
-app.edit_text.delete("1.0", "end"); app.edit_text.insert("1.0", "Hello everyone")
-app._check_and_next()
+app.editor.select_span(app.editor.span_lookup[(0, 0)])
+app.editor.edit_text.delete("1.0", "end"); app.editor.edit_text.insert("1.0", "Hello everyone")
+app.editor.check_and_next()
 dd = TD.load(d.path)
-assert dd.segments[0]["checked"] and dd.segments[0]["text"].strip() == "Hello everyone" and app.edit_seg_idx == 1
+assert dd.segments[0]["checked"] and dd.segments[0]["text"].strip() == "Hello everyone" and app.editor.edit_seg_idx == 1
 pct = round(dd.checked_fraction() * 100)
 print("    summary:", app.lbl_ci_summary.cget("text")[:60], "| task stage:", app.queue.jobs[0]["stage"])
 assert pct == 18 and app.queue.jobs[0]["stage"] == "Done ✓ · 18% checked"
 # the checked mark is a green bar in the margin beside the segment's lines, not a ✓ in the text
-assert "✓" not in app.preview_text.content
-pt = app.preview_text
+assert "✓" not in app.editor.preview_text.content
+pt = app.editor.preview_text
 pt.winfo_height = lambda: 400
 pt.index = lambda i, _o=pt.index: ("1.0" if i == "@0,0" else "999.0") if i.startswith("@") else _o(i)
 pt.dlineinfo = lambda i: (0, (int(i.split(".")[0]) - 1) * 20, 300, 20, 15)
-bars = app._checked_bar_spans()
-a, b = app.seg_ranges[0]
-assert bars and bars[0][0] == (int(a.split(".")[0]) - 1) * 20 + 2, (bars, app.seg_ranges[0])
+bars = app.editor.checked_bar_spans()
+a, b = app.editor.seg_ranges[0]
+assert bars and bars[0][0] == (int(a.split(".")[0]) - 1) * 20 + 2, (bars, app.editor.seg_ranges[0])
 assert len(bars) == sum(1 for s_ in dd.segments if s_.get("checked")), bars
 ok("⌘↩ saves the edit, marks the segment checked and moves to the next; 18% (by speaking time) shown in view, summary and task list")
-app._toggle_checked(); app._toggle_checked()
+app.editor.toggle_checked(); app.editor.toggle_checked()
 assert not TD.load(d.path).segments[1].get("checked") or True
 
 print("[2] markers")
-app._load_segment_into_editor(1)
-app.edit_text.delete("1.0", "end"); app.edit_text.insert("1.0", "I like the swing")
+app.editor.load_segment_into_editor(1)
+app.editor.edit_text.delete("1.0", "end"); app.editor.edit_text.insert("1.0", "I like the swing")
 app.play_pos = 4.25
-app._insert_marker("[laughs]"); app._insert_marker("[inaudible {t}]")
-print("    box:", app.edit_text.content)
-assert app.edit_text.content == "I like the swing [laughs] [inaudible 0:00:04] "
-app._save_segment_edit()
+app.editor.insert_marker("[laughs]"); app.editor.insert_marker("[inaudible {t}]")
+print("    box:", app.editor.edit_text.content)
+assert app.editor.edit_text.content == "I like the swing [laughs] [inaudible 0:00:04] "
+app.editor.save_segment_edit()
 seg = TD.load(d.path).segments[1]
 assert [w["word"].strip() for w in seg["words"]][-3:] == ["[laughs]", "[inaudible", "0:00:04]"]
-tags = [sp for sp in app.word_spans if sp["seg"] == 1]
-assert app.preview_text.content.count("[laughs]") == 1
+tags = [sp for sp in app.editor.word_spans if sp["seg"] == 1]
+assert app.editor.preview_text.content.count("[laughs]") == 1
 ok("markers insert at the cursor (with playback time for [inaudible]) and are stored as words; shown in marker style")
 
 print("[3] undo / redo")
@@ -69,9 +69,9 @@ print("    status:", app.lbl_status.cget("text"))
 for _ in range(10): app._undo()
 assert TD.load(d.path).segments[0]["text"].strip() == "Hello everyone here" and not TD.load(d.path).segments[0].get("checked")
 ok("⌘Z steps back through every saved change to the opened state; ⇧⌘Z redoes; exports follow")
-app.edit_text.delete("1.0", "end"); app.edit_text.insert("1.0", "typed but not saved")
+app.editor.edit_text.delete("1.0", "end"); app.editor.edit_text.insert("1.0", "typed but not saved")
 app._undo()
-assert app.edit_text.content == app.edit_original[0]
+assert app.editor.edit_text.content == app.editor.edit_original[0]
 ok("with unsaved typing in the box, ⌘Z first reverts that typing")
 
 print("[4] backups")
@@ -79,7 +79,7 @@ for _ in range(3): app._redo()
 bks = TD.load(d.path).list_backups() if False else app.active_doc.list_backups()
 assert len(bks) == 1, bks
 TD.BACKUP_EVERY_S = 0
-time.sleep(1.1); app._toggle_checked(); time.sleep(1.1); app._toggle_checked()
+time.sleep(1.1); app.editor.toggle_checked(); time.sleep(1.1); app.editor.toggle_checked()
 assert len(app.active_doc.list_backups()) == 3
 print("    backups:", [b.name for b in app.active_doc.list_backups()])
 stub_tk2.fd._next = str(app.active_doc.list_backups()[-1])
@@ -88,11 +88,11 @@ assert TD.load(d.path).data["edit_history"][-1]["action"] == "restore_backup"
 ok("dated backups in _backups/ (throttled, pruned); Restore Backup is itself undoable and logged")
 
 print("[5] resume where you left off")
-app._load_segment_into_editor(2); app.play_pos = 6.7
+app.editor.load_segment_into_editor(2); app.play_pos = 6.7
 app._save_settings()
 holder.clear(); pipe.launch_gui(); app2 = holder["app"]
-app2._render_doc(TD.load(d.path))
-assert app2.edit_seg_idx == 2 and abs(app2.play_pos - 6.7) < 1e-6
+app2.editor.render_doc(TD.load(d.path))
+assert app2.editor.edit_seg_idx == 2 and abs(app2.play_pos - 6.7) < 1e-6
 print("    ", app2.lbl_status.cget("text"))
 ok("reopening the transcript returns to the same segment and playback position")
 
@@ -107,6 +107,6 @@ app2._timeline_redraw()
 x0, x1 = app2._cdt_plot()
 class E: x = (x0 + x1) / 2; y = 30; state = 0  # a click on the frames jumps
 app2._cdt_press(E()); app2._cdt_release(E())
-assert abs(app2.play_pos - dur / 2) < 1e-6 and app2.word_spans[app2.current_span]["start"] <= dur / 2
+assert abs(app2.play_pos - dur / 2) < 1e-6 and app2.editor.word_spans[app2.editor.current_span]["start"] <= dur / 2
 ok("timeline: speaker-coloured bands and checked bars (no uncertain-word ticks); clicking jumps there and selects the word")
 print("\nALL TESTS PASSED")

@@ -106,7 +106,7 @@ class EpisodesMixin:
         """E in the transcript: the selected segments (or the open one) become a new episode."""
         if self.active_doc is None:
             return None
-        segs = self._selected_segments()
+        segs = self.editor.selected_segments()
         if not segs:
             self.lbl_status.config(text="Select the segments of the interview or phase first (drag, or ⇧↓), then press E.")
             return None
@@ -266,7 +266,7 @@ class EpisodesMixin:
         doc.save()
         if self.active_doc is not None and str(self.active_doc.path) == msg["doc"]:
             self.active_doc = doc
-            self._rerender()
+            self.editor.rerender()
         line = f"Clip: {msg['dst']} — transcript and exports in {res_dir}: {clip_doc.path.name}, " \
                f"{', '.join(p.name for p in created.values())}"
         self._append_log(line, "SUCCESS")
@@ -307,7 +307,7 @@ class EpisodesMixin:
         f = doc.video_file(v) if v is not None else None
         if f is None:
             return None
-        self._autosave_edit(rerender=False)
+        self.editor.autosave_edit(rerender=False)
         for other in doc.episodes:  # one episode per video
             if other["id"] != ep_id and (other.get("source") or {}).get("video") == vid:
                 doc.update_episode(other["id"], source={})
@@ -334,7 +334,7 @@ class EpisodesMixin:
                     a, b, _to_clip, to_session = cl.clock(doc, doc.get_episode(ep_id))
                     res = cl.adopt(doc, other, a, b - a, ep_id, to_session)
                     self._commit(f"{v['label']}: its own transcript used for the episode ({res['added']} segment(s))")
-                    self._rerender()
+                    self.editor.rerender()
                     return str(path)
                 other.backup_now()
         doc.update_episode(ep_id, source=source)
@@ -345,7 +345,7 @@ class EpisodesMixin:
             cl.push(doc, doc.get_episode(ep_id), force=True)
         self.__dict__.get("_clip_sync_cache", {}).pop((str(doc.path), ep_id), None)
         self._commit(f"{v['label']} is the episode's video: its transcript {path.name}, kept in step with this one")
-        self._rerender()
+        self.editor.rerender()
         self.lbl_status.config(text=f"The episode's transcript is {path.parent.name}/{path.name}, next to {f.name}: corrections "
                                     "here go into it, on the video's own clock.")
         return str(path)
@@ -356,7 +356,7 @@ class EpisodesMixin:
             return
         doc.update_episode(ep_id, source={})
         self._commit("The episode is no longer of its video (its transcript stays, no longer kept in step)")
-        self._rerender()
+        self.editor.rerender()
 
     def _push_episode(self, ep_id: str) -> bool:
         """This transcript's stretch written into the episode's own transcript, though it was changed on its own."""
@@ -364,7 +364,7 @@ class EpisodesMixin:
         ep = doc.get_episode(ep_id) if doc is not None else None
         if ep is None or not (ep.get("source") or {}).get("transcript"):
             return False
-        self._autosave_edit(rerender=False)
+        self.editor.autosave_edit(rerender=False)
         state = cl.push(doc, ep, force=True)
         self.__dict__.get("_clip_sync_cache", {}).pop((str(doc.path), ep_id), None)
         self.lbl_status.config(text=f"Written into {Path(ep['source']['transcript']).name} (a backup of it is kept)."
@@ -380,7 +380,7 @@ class EpisodesMixin:
             self.lbl_status.config(text="This episode has no transcript of its own (yet).")
             return None
         self._sync_linked_clips(doc)
-        self._open_at(path)
+        self.editor.open_at(path)
         return path
 
     # ================================================================== find cut-out clips in the recording
@@ -640,7 +640,7 @@ class ClipsWindow(dict):
                 added += 1
         if added or updated:
             self.app._commit(f"Interview clips placed: {added} new, {updated} updated")
-            self.app._rerender()
+            self.app.editor.rerender()
         self.lbl.config(text=f"{added} episode(s) added, {updated} updated.")
         self._done()
         return added, updated
@@ -661,7 +661,7 @@ class ClipsWindow(dict):
                 + f"\n\n{'⌘' if IS_MAC else 'Ctrl+'}Z undoes it in the session. From then on, corrections in the session "
                   "are written into the clips too.", parent=self.win, danger=True):
             return None
-        app._autosave_edit(rerender=False)
+        app.editor.autosave_edit(rerender=False)
         n_seg = n_cod = 0
         for p, r, t in todo:
             clip_doc = TranscriptDocument.load(t)
@@ -680,7 +680,7 @@ class ClipsWindow(dict):
         if app._commit(f"Interview transcripts taken over: {len(todo)} clip(s), {n_seg} segment(s), {n_cod} "
                        f"coding(s)/comment(s)") is None:
             return None
-        app._rerender()
+        app.editor.rerender()
         self.lbl.config(text=f"{len(todo)} clip transcript(s) taken over and linked: {n_seg} segment(s), {n_cod} "
                              f"coding(s) and comment(s).")
         self.show()
@@ -809,7 +809,7 @@ class EpisodesWindow(dict):
             self.doc.update_episode(ep["id"], label=full)
         self.app._commit(f"Completed {len(todo)} episode name(s): "
                          + ", ".join(f"{ep.get('label')} → {full}" for ep, full in todo[:4]) + (" …" if len(todo) > 4 else ""))
-        self.app._rerender()
+        self.app.editor.rerender()
         self.fill()
         if self["id"]:
             self.load(self.doc.get_episode(self["id"]))
@@ -883,7 +883,7 @@ class EpisodesWindow(dict):
             self.load(self.doc.get_episode(sel[0]))
 
     def from_selection(self):
-        segs = self.app._selected_segments()
+        segs = self.app.editor.selected_segments()
         if not segs:
             self.lbl_msg.config(text="Select segments in the transcript first (drag, ⇧-click or ⇧↓).")
             return
@@ -918,7 +918,7 @@ class EpisodesWindow(dict):
         app._commit(msg)
         if preset.get("source", {}).get("video") and not (d.get_episode(self["id"]).get("source") or {}).get("linked"):
             app._link_episode_video(self["id"], preset["source"]["video"])
-        app._rerender()
+        app.editor.rerender()
         self.fill()
         self.tree.selection_set(self["id"])
         self.show_full()
@@ -930,7 +930,7 @@ class EpisodesWindow(dict):
         ep = self.doc.get_episode(self["id"])
         self.doc.remove_episode(self["id"])
         self.app._commit(f"Episode removed: {ep['type']} {ep.get('label') or ''}")
-        self.app._rerender()
+        self.app.editor.rerender()
         self.fill()
         self.load(None)
 
@@ -943,7 +943,7 @@ class EpisodesWindow(dict):
             return
         idx = self.doc.episode_segments(ep)
         if idx:
-            self.app._goto_segment(idx[0])
+            self.app.editor.goto_segment(idx[0])
         self.app.notebook.select(self.app.tab_preview)
 
     def export(self):

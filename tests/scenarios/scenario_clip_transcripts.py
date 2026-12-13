@@ -72,7 +72,7 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 pipe.messagebox.askyesno = lambda *a, **k: True
-app._render_doc(TD.load(doc.path))
+app.editor.render_doc(TD.load(doc.path))
 
 print("[1] found by its sound; its transcript taken over")
 win, lk = app._link_clips_dialog()
@@ -97,7 +97,7 @@ ok(f"found at {a:.2f} s; 3 checked segments with their speakers replaced the ses
 
 print("[2] a correction in the session goes into the clip; undo too")
 i = next(k for k, s in enumerate(app.active_doc.segments) if s["text"].strip() == "a raft with a big sail")
-app._goto_segment(i)
+app.editor.goto_segment(i)
 app.active_doc.edit_segment_text(i, " a raft with a huge sail")
 app._commit("corrected a word")
 assert TD.load(cdoc.path).segments[1]["text"].strip() == "a raft with a huge sail"

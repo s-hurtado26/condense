@@ -104,14 +104,14 @@ class MemoryMixin:
         """Save, close, start again, and reopen the transcript where you were."""
         doc = self.active_doc
         self.settings["reopen_after_restart"] = str(doc.path) if doc is not None else ""
-        self._remember_position()
+        self.editor.remember_position()
         self._restart_app()
 
     def _reopen_after_restart(self):
         path = self.settings.pop("reopen_after_restart", "")
         if path and Path(path).is_file():
             try:
-                self._open_at(path)
+                self.editor.open_at(path)
             except Exception as exc:
                 self._append_log(f"Could not reopen {path} after the restart: {exc}", "WARN")
 

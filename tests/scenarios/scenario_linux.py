@@ -105,7 +105,7 @@ assert "ROCm ✓" in app.hw_details, app.hw_details
 opened = []
 real_popen = subprocess.Popen
 pipe.subprocess.Popen = lambda cmd, *a, **k: opened.append(cmd) or real_popen(["true"])
-app._render_doc(gpu)
+app.editor.render_doc(gpu)
 app._open_in_quicktime()
 app._show_backups()
 pipe.subprocess.Popen = real_popen
@@ -219,17 +219,17 @@ ok("zenity (GNOME) or kdialog (KDE): multi-select, .MP4 matched too, starts in t
 print("[10] Ctrl+Enter (save, check, next) works from the transcript too, but only on the Transcript tab")
 from types import SimpleNamespace
 app.queue.jobs = []
-app._render_doc(TD.load(media / "P02" / "P02.transcript.json"))
-app._select_span(app.span_lookup[(0, 0)])
-app.preview_text.focus_set()
+app.editor.render_doc(TD.load(media / "P02" / "P02.transcript.json"))
+app.editor.select_span(app.editor.span_lookup[(0, 0)])
+app.editor.preview_text.focus_set()
 ev = SimpleNamespace(widget=SimpleNamespace(winfo_toplevel=lambda: app))
 app.notebook.select(app.tab_settings)
-assert app._check_and_next_key(ev) is None and not TD.load(media / "P02" / "P02.transcript.json").segments[0].get("checked")
+assert app.editor.check_and_next_key(ev) is None and not TD.load(media / "P02" / "P02.transcript.json").segments[0].get("checked")
 app.notebook.select(app.tab_preview)
-assert app._check_and_next_key(ev) == "break"
+assert app.editor.check_and_next_key(ev) == "break"
 d2 = TD.load(media / "P02" / "P02.transcript.json")
-assert d2.segments[0].get("checked") and app.edit_seg_idx == 1
+assert d2.segments[0].get("checked") and app.editor.edit_seg_idx == 1
 dialog = SimpleNamespace(widget=SimpleNamespace(winfo_toplevel=lambda: object()))
-assert app._check_and_next_key(dialog) is None and app.edit_seg_idx == 1   # from a dialog: ignored
-assert f"<{pipe.MOD}-KP_Enter>" in app.edit_text._binds  # MOD follows the real OS (Command on a Mac)
+assert app.editor.check_and_next_key(dialog) is None and app.editor.edit_seg_idx == 1   # from a dialog: ignored
+assert f"<{pipe.MOD}-KP_Enter>" in app.editor.edit_text._binds  # MOD follows the real OS (Command on a Mac)
 ok("Ctrl+Enter / keypad Enter from the transcript or the text box; ignored on other tabs and in dialogs")

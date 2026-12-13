@@ -76,7 +76,7 @@ d.save()
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 app._video_still(0.0)
 scr = app._video_screens["tx"]
 assert not scr.tiles  # one video: nothing small below it
@@ -159,7 +159,7 @@ ok(f"two ▸ nudges: picture 0.2 s later → piece {p0}")
 print("[7] an iPad recording without sound: asks, then sync by hand")
 asked = []
 stub_tk2.mb.askyesno = lambda *a, **k: asked.append(a) or True
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 app.play_pos = 40.0
 app._add_video_dialog(str(silent), wait=True, label="iPad (no mic)")
 assert asked and "Sync it by hand" in asked[-1][1], asked
@@ -219,7 +219,7 @@ app._cdt_items()
 assert app.cdt["rows"]["bottom"][1] == full and "videos" in app.cdt["rows"]
 ok(f"videos and video frames folded: {full} → {small} px; open again by the same click (kept in the settings)")
 print("[10] Videos & clips: one window for the transcript's own video, the session's others and its clips")
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 st = app._videos_window()
 rows = st["rows"]
 vids = app.active_doc.videos()

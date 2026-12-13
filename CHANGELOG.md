@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.59.0 — 2026-12-13
+
+Edit mode, a part of its own. (Components, step three.) Everything looks and works the same.
+
+- **Edit mode is a component** (`TranscriptEditor`, held by the app as `app.editor`): the transcript's text, the
+  segment editor under it, Edit's toolbar, its keys, selection, the checked bar, notes, and changing segments. It is
+  made of four parts, each in its own module: drawing and the segment editor (`editor.py`), changing segments
+  (`segments.py`), moving and selecting (`navigation.py`), and checked marks, markers and speakers
+  (`review_marks.py`). It reaches the rest of the app through `self.app`.
+- **What stays with the app** is what Edit and Code mode share: the open transcript, saving and undo, the mode, and
+  the player.
+- **What other parts use is its interface,** without an underscore (62 names, such as `render_doc`, `select_span`,
+  `load_segment_into_editor`, `save_segment_edit`, `rerender`). Nothing was kept on the app to forward to it.
+- **Two slips found by the tests before release, now checked for:** the editor first asked itself for the mode (so it
+  would have redrawn while you code), and compared a key's window with itself (so Ctrl+Enter, check and next, stopped
+  working). A new test checks that a component asks the app for the app's things.
+- The component tests now cover a component made of several modules.
+
 ## 0.58.0 — 2026-12-13
 
 The Transcript tab sorted, so the editor can become a part of its own. (Components, step three, part two.) Everything

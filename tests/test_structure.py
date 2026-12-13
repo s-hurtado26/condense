@@ -322,7 +322,13 @@ def test_settings_defaults_in_one_place():
 COMPONENTS = [  # (module file, class, the app's attribute for it)
     ("queue_panel.py", "QueuePanel", "queue"),
     ("project_panel.py", "ProjectPanel", "project_panel"),
+    ("editor.py", "TranscriptEditor", "editor"),
 ]
+PARTS_OF = {"editor.py": ["segments.py", "navigation.py", "review_marks.py"]}  # a component's other modules
+
+
+def component_files(module):
+    return [module] + PARTS_OF.get(module, [])
 
 
 @pytest.mark.parametrize("module, cls_name, attr", COMPONENTS)
@@ -334,17 +340,18 @@ def test_components_are_parts_of_their_own(module, cls_name, attr):
     import importlib
     from condense.gui.app import CondenseApp
     comp = getattr(importlib.import_module("condense.gui." + module[:-3]), cls_name)
-    assert comp not in CondenseApp.__mro__ and not any(c.__name__.endswith("Mixin") and c.__module__.endswith(module[:-3])
+    files = component_files(module)
+    assert comp not in CondenseApp.__mro__ and not any(c.__module__.split(".")[-1] + ".py" in files
                                                         for c in CondenseApp.__mro__)
     found = []
     for path in list((ROOT / "src" / "condense").rglob("*.py")) + list((ROOT / "tests").rglob("*.py")):
-        if path.name == module:
+        if path.name in files:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (isinstance(node, ast.Attribute) and node.attr.startswith("_") and not node.attr.startswith("__")
                     and isinstance(node.value, ast.Attribute) and node.value.attr == attr):
                 found.append(f"{path.name}:{node.lineno} .{attr}.{node.attr}")
-    own = {n.attr for n in ast.walk(ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8")))
+    own = {n.attr for f in files for n in ast.walk(ast.parse((ROOT / "src/condense/gui" / f).read_text(encoding="utf-8")))
            if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and getattr(n.value, "id", "") == "self"}
     for path in list((ROOT / "src" / "condense" / "gui").rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -359,7 +366,7 @@ def test_components_are_parts_of_their_own(module, cls_name, attr):
                 continue
             if not (isinstance(key, ast.Constant) and key.value in own):
                 continue
-            mine = (path.name == module and isinstance(recv, ast.Name) and recv.id == "self") or \
+            mine = (path.name in files and isinstance(recv, ast.Name) and recv.id == "self") or \
                 (isinstance(recv, ast.Attribute) and recv.attr == attr)
             if not mine:
                 found.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
@@ -369,7 +376,7 @@ def test_components_are_parts_of_their_own(module, cls_name, attr):
 TAKE_THE_COMPONENT = {"TaskCards"}  # what is given the component itself; everything else wants a Tk widget
 
 
-@pytest.mark.parametrize("module", [c[0] for c in COMPONENTS])
+@pytest.mark.parametrize("module", [f for c in COMPONENTS for f in component_files(c[0])])
 def test_components_give_the_app_as_parent(module):
     """A component isn't a widget: a menu, a window or a question needs the app (`PopupMenu(self.app)`,
     `parent=self.app`), not the component. Converting a mixin leaves a bare `self` where the app was (0.55.0, before
@@ -382,6 +389,34 @@ def test_components_give_the_app_as_parent(module):
         given = list(node.args) + [k.value for k in node.keywords]
         if name not in TAKE_THE_COMPONENT and any(isinstance(v, ast.Name) and v.id == "self" for v in given):
             found.append(f"{module}:{node.lineno} {ast.unparse(node)[:80]}")
+    assert not found, found
+
+
+@pytest.mark.parametrize("module", [f for c in COMPONENTS for f in component_files(c[0])])
+def test_components_ask_the_app_for_the_apps_things(module):
+    """In a component, `self` is the component: the main window (`winfo_toplevel() is self.app`) and the app's state
+    by name (`self.app.__dict__.get("tx_mode")`) are the app's. 0.59.0: the editor first asked itself for the mode
+    (so it redrew while hidden) and compared the key's window with itself (so Ctrl+Enter stopped working)."""
+    import importlib
+    comp_cls = next(c for c in COMPONENTS if module in component_files(c[0]))
+    comp = getattr(importlib.import_module("condense.gui." + comp_cls[0][:-3]), comp_cls[1])
+    own = set(dir(comp))
+    for f in component_files(comp_cls[0]):
+        own |= {n.attr for n in ast.walk(ast.parse((ROOT / "src/condense/gui" / f).read_text(encoding="utf-8")))
+                if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and getattr(n.value, "id", "") == "self"}
+        own |= {n.slice.value for n in ast.walk(ast.parse((ROOT / "src/condense/gui" / f).read_text(encoding="utf-8")))
+                if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Attribute)
+                and n.value.attr == "__dict__" and isinstance(n.slice, ast.Constant)}  # self.__dict__["x"] = …
+    found = []
+    for node in ast.walk(ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Compare) and any(isinstance(c, ast.Name) and c.id == "self"
+                                                 for c in [node.left] + node.comparators):
+            found.append(f"{module}:{node.lineno} {ast.unparse(node)[:80]}")
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("get", "setdefault", "pop") \
+                and isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "__dict__" \
+                and getattr(node.func.value.value, "id", "") == "self" and node.args \
+                and isinstance(node.args[0], ast.Constant) and node.args[0].value not in own:
+            found.append(f"{module}:{node.lineno} {ast.unparse(node)[:80]} (not the component's)")
     assert not found, found
 
 
@@ -401,8 +436,8 @@ def test_what_components_ask_of_the_app_exists(module, cls_name, attr):
             continue
         has |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
                 and getattr(n.value, "id", "") == "self"}
-    tree = ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8"))
-    asked = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute)
+    trees = [ast.parse((ROOT / "src/condense/gui" / f).read_text(encoding="utf-8")) for f in component_files(module)]
+    asked = {n.attr for t in trees for n in ast.walk(t) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute)
              and n.value.attr == "app" and getattr(n.value.value, "id", "") == "self"}
     assert not asked - has, sorted(asked - has)
 

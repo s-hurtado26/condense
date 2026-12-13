@@ -37,7 +37,7 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 pipe.messagebox.askyesno = lambda *a, **k: True
-app._render_doc(TD.load(doc.path))
+app.editor.render_doc(TD.load(doc.path))
 app._cd_refresh()
 cb = app._cd_codebook()
 making, materials, feel = (cb.add(n) for n in ("Making", "Materials", "Feelings"))
@@ -190,9 +190,9 @@ ok("Attach to words (and Keep by time only); right-click a bar or the marked ran
 print("[9] detect speakers in a selection, from the transcript's right-click menu")
 app._cdt_clear_mark()
 d = app.active_doc
-pt = app.preview_text
-first, last = app.span_lookup[(3, 0)], app.span_lookup[(6, 1)]
-a_, b_ = app.word_spans[first], app.word_spans[last]
+pt = app.editor.preview_text
+first, last = app.editor.span_lookup[(3, 0)], app.editor.span_lookup[(6, 1)]
+a_, b_ = app.editor.word_spans[first], app.editor.word_spans[last]
 pt.tags["sel"] = (f"{a_['line']}.{a_['c0']}", f"{b_['line']}.{b_['c1']}")
 asked = []
 real_dialog = app._rediarize_dialog
@@ -270,7 +270,7 @@ app._cd_visible = lambda: False                                  # (the Transcri
 d = TD.load(doc.path)
 dur = app._duration(); d.set_checked(3, True); d.cut_range(dur * 0.4, dur * 0.5); d.save()
 app.active_doc = TD.load(doc.path)
-app.low_conf = [5]
+app.editor.low_conf = [5]
 app._cdt_zoom("whole")
 items = app._cdt_items()
 kinds = {i[0] for i in items}

@@ -79,7 +79,7 @@ def redraws(n: int = 20) -> dict:
     app = CondenseApp()
     app.geometry("1440x900+0+0")
     settle(app, 1.0)
-    app._render_doc(TD.load(docs[0].path))
+    app.editor.render_doc(TD.load(docs[0].path))
     settle(app, 0.8)
 
     def median_of(change) -> float:

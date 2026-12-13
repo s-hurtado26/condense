@@ -133,7 +133,7 @@ class BackgroundMixin:
             self.queue.save()
             if self.active_doc is None:
                 try:
-                    self._render_doc(TranscriptDocument.load(Path(msg["doc_path"])))
+                    self.editor.render_doc(TranscriptDocument.load(Path(msg["doc_path"])))
                 except Exception as exc:
                     self._append_log(f"Could not load transcript: {exc}", "ERROR")
             else:

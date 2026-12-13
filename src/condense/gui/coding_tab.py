@@ -191,7 +191,7 @@ class CodingMixin:
         # read-only, but selectable: block typing, keep selection keys
         t.bind("<Key>", self._cd_key)
         for d in range(1, 10):  # speakers (more specific than <Key>, so it doesn't depend on which state bit Alt is)
-            t.bind(f"<{EDIT_MOD}-Key-{d}>", lambda e, d=d: (self._assign_speaker_number(d), "break")[-1])
+            t.bind(f"<{EDIT_MOD}-Key-{d}>", lambda e, d=d: (self.editor.assign_speaker_number(d), "break")[-1])
         t.bind("<Double-Button-1>", self._cd_play_word)
         t.bind("<ButtonRelease-1>", lambda e: self._cd_click(e))
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
@@ -299,8 +299,8 @@ class CodingMixin:
             if n is not None and n < len(words) and self._cd.get("doc") is doc:
                 return words[n][3], words[n][4]
         else:
-            i = self.__dict__.get("current_span")
-            spans = self.__dict__.get("word_spans") or []
+            i = self.editor.__dict__.get("current_span")
+            spans = self.editor.__dict__.get("word_spans") or []
             if i is not None and i < len(spans):
                 sp = spans[i]
                 if sp.get("seg") is not None:
@@ -323,10 +323,10 @@ class CodingMixin:
         # both modes stay where they are, one above the other: nothing is taken out or laid out again, the video
         # column keeps its width
         if mode == "code":
-            self._autosave_edit(rerender=False)  # a correction still being typed is kept
+            self.editor.autosave_edit(rerender=False)  # a correction still being typed is kept
             if self.__dict__.get("_find_visible"):
                 self._hide_find()
-            self.tx_bar.pack_forget()
+            self.editor.tx_bar.pack_forget()
             self.cd_bar.pack(fill=tk.X, pady=5)
             self.cd_split.tkraise()
         else:
@@ -336,7 +336,7 @@ class CodingMixin:
             except tk.TclError:
                 pass
             self.cd_bar.pack_forget()
-            self.tx_bar.pack(fill=tk.X, pady=5)
+            self.editor.tx_bar.pack(fill=tk.X, pady=5)
             self.tx_text_frame.tkraise()
         self.tx_mode = mode
         self.settings["tx_mode"] = mode
@@ -352,15 +352,15 @@ class CodingMixin:
             except tk.TclError:
                 pass
         else:
-            if self.__dict__.get("_tx_stale"):  # changed while coding: brought up to date now
-                self._rerender()
+            if self.editor.__dict__.get("tx_stale"):  # changed while coding: brought up to date now
+                self.editor.rerender()
             if here is not None:
                 key = (here[0], here[1])
-                i = (self.__dict__.get("span_lookup") or {}).get(key)
+                i = (self.editor.__dict__.get("span_lookup") or {}).get(key)
                 if i is not None:
-                    self._select_span(i)
+                    self.editor.select_span(i)
             try:
-                self.preview_text.focus_set()
+                self.editor.preview_text.focus_set()
             except tk.TclError:
                 pass
         # (the timeline shows the same in both modes, and the video column keeps its width: neither is drawn again —
@@ -457,7 +457,7 @@ class CodingMixin:
             self.lbl_status.config(text=f"Already {name}.")
             return 0
         if self._commit(f"Assigned {name} to {len(changed)} segment(s) ({'⌘' if IS_MAC else 'Ctrl+'}Z undoes).") is not None:
-            self._rerender()
+            self.editor.rerender()
             sel = self.cd_text.tag_ranges("sel")
             self._cd_render(self.active_doc)
             if sel:
@@ -781,13 +781,13 @@ class CodingMixin:
     def _cd_flush_active(self):
         """Pending text edits in the editor are saved before codes are changed in the files."""
         if self.active_doc is not None:
-            self._autosave_edit(rerender=False)
+            self.editor.autosave_edit(rerender=False)
 
     def _cd_after_project_change(self, message: str):
         self._cd_counts = None
         if self.active_doc is not None:
             self.active_doc = TranscriptDocument.load(self.active_doc.path)  # the file was changed on disk
-            self._rerender()
+            self.editor.rerender()
         self._cd_refresh()
         self._append_log(message, "INFO")
 

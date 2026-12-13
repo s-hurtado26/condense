@@ -360,7 +360,7 @@ class ProjectMixin:
             self._append_log(f"Project settings saved: {folder / proj.PROJECT_FILE}", "INFO")
             win.destroy()
             if self.active_doc is not None:
-                self._rerender()
+                self.editor.rerender()
             on_saved and on_saved()
             return True
 
@@ -461,7 +461,7 @@ class ProjectMixin:
             self._report_error("Could not open transcript", str(exc), parent=self)
             return
         self.settings["last_transcript_dir"] = str(Path(path).parent)
-        self._render_doc(doc)
+        self.editor.render_doc(doc)
         self.notebook.select(self.tab_preview)
 
     def _reexport_open_transcript(self):
@@ -469,7 +469,7 @@ class ProjectMixin:
         if doc is None:
             self.lbl_status.config(text="Open a transcript first.")
             return
-        self._autosave_edit()
+        self.editor.autosave_edit()
         doc.data["export_formats"] = self._export_formats()
         created = self._commit(f"Re-exported {doc.base_name} with the current export settings.", undoable=False, export_now=True)
         if created is not None:
@@ -609,7 +609,7 @@ class SpeakersWindow(dict):
         app._append_log(f"Speakers saved for: {', '.join(sorted(self['changed'])) or 'nothing changed'}", "INFO")
         self.win.destroy()
         if app.active_doc is not None:
-            app._rerender()
+            app.editor.rerender()
         if self.on_saved:
             self.on_saved()
 

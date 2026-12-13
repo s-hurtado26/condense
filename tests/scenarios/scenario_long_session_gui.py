@@ -26,21 +26,21 @@ calls = []
 real_insert = stub_tk2.Text.insert
 stub_tk2.Text.insert = lambda self, *a: (calls.append(len(a)), real_insert(self, *a))[1]
 t0 = time.perf_counter()
-app._render_doc(TD.load(doc.path))
-pt = app.preview_text
-print(f"    {len(calls)} Tk insert calls for {len(app.word_spans)} words, {time.perf_counter() - t0:.2f} s")
+app.editor.render_doc(TD.load(doc.path))
+pt = app.editor.preview_text
+print(f"    {len(calls)} Tk insert calls for {len(app.editor.word_spans)} words, {time.perf_counter() - t0:.2f} s")
 assert len(calls) < 200, len(calls)
-assert pt.content == "".join(chars for line in app._shown_lines for chars, _ in line)
+assert pt.content == "".join(chars for line in app.editor.shown_lines for chars, _ in line)
 ok("the whole session goes into the transcript view with a few large inserts")
 
 
 def check_same_as_full_redraw(what):
     incremental = pt.content
     lines = pt.content.split("\n")
-    for sp in app.word_spans[:: max(1, len(app.word_spans) // 300)]:  # spans point at their words
+    for sp in app.editor.word_spans[:: max(1, len(app.editor.word_spans) // 300)]:  # spans point at their words
         assert lines[sp["line"] - 1][sp["c0"]:sp["c1"]] == sp["word"], (what, sp)
-    app._shown_lines = None
-    app._rerender()
+    app.editor.shown_lines = None
+    app.editor.rerender()
     assert pt.content == incremental, what
 
 
@@ -55,23 +55,23 @@ def edit(what, fn, max_calls=3):
 
 mid = len(app.active_doc.segments) // 2
 def fix_text():
-    app._select_span(app.span_lookup[(mid, 0)])
-    app.edit_text.content = "corrected words here"
-    app._save_segment_edit()
+    app.editor.select_span(app.editor.span_lookup[(mid, 0)])
+    app.editor.edit_text.content = "corrected words here"
+    app.editor.save_segment_edit()
 n = edit("text correction", fix_text)
 ok(f"a correction in the middle: {n} Tk insert call(s), same text as a full redraw, every word findable")
-edit("speaker", lambda: (app._select_span(app.span_lookup[(mid + 3, 0)]), app._assign_speaker_number(2)))
-edit("checked", app._toggle_checked)
-edit("split", lambda: (app._select_span(app.span_lookup[(mid + 5, 2)]), app._split_at_current_word()))
-edit("merge", lambda: (app._select_span(app.span_lookup[(mid + 8, 0)]), app._merge_with_next()))
+edit("speaker", lambda: (app.editor.select_span(app.editor.span_lookup[(mid + 3, 0)]), app.editor.assign_speaker_number(2)))
+edit("checked", app.editor.toggle_checked)
+edit("split", lambda: (app.editor.select_span(app.editor.span_lookup[(mid + 5, 2)]), app.editor.split_at_current_word()))
+edit("merge", lambda: (app.editor.select_span(app.editor.span_lookup[(mid + 8, 0)]), app.editor.merge_with_next()))
 packed = app._undo_stacks[str(doc.path)][0][-1][1]
 assert isinstance(packed, bytes) and len(packed) * 3 < doc.path.stat().st_size, (len(packed), doc.path.stat().st_size)  # (the file itself is compact now: one line per segment)
 edit("undo", app._undo)
 edit("redo", app._redo)
-app.var_view_mode.set("Segments")
-edit("view: segments", app._rerender, max_calls=200)
-app.var_view_mode.set("Paragraphs")
-edit("view: paragraphs", app._rerender, max_calls=200)
+app.editor.var_view_mode.set("Segments")
+edit("view: segments", app.editor.rerender, max_calls=200)
+app.editor.var_view_mode.set("Paragraphs")
+edit("view: paragraphs", app.editor.rerender, max_calls=200)
 ok("speaker, checked, split, merge, undo, redo and switching the view: always identical to a full redraw")
 
 print("[2] coding tab")
@@ -94,13 +94,13 @@ ok("the Coding tab: first draw in a few inserts, a change redraws one line")
 
 print("[3] timeline and exports")
 items = app._cdt_items()
-print(f"    {len(items)} timeline shapes for {len(app.active_doc.segments)} segments and {len(app.low_conf)} uncertain words")
+print(f"    {len(items)} timeline shapes for {len(app.active_doc.segments)} segments and {len(app.editor.low_conf)} uncertain words")
 assert len(items) < len(app.active_doc.segments) + 1000 and not any(i[0] == "lowconf" for i in items)
 ok("timeline: shapes on the same pixels are merged")
-app._select_span(app.span_lookup[(mid + 30, 0)])
-app.edit_text.content = "exported later"
+app.editor.select_span(app.editor.span_lookup[(mid + 30, 0)])
+app.editor.edit_text.content = "exported later"
 assert app._commit("x") == {}  # long session: written in the background
-app._save_segment_edit()
+app.editor.save_segment_edit()
 app._wait_for_exports()
 assert "exported later" in (out / "five_hours.srt").read_text(encoding="utf-8")
 created = app._commit("re-export", undoable=False, export_now=True)
@@ -129,7 +129,7 @@ assert app._cdt_press(Ev(px + 60, 40)) == "range"; app._cdt_release(Ev(px + 60, 
 app._cdt_zoom("whole")
 ok("dragging along the timeline moves the playhead only; one jump when the mouse rests or is released")
 app._goto_time_dialog("2:15:30")
-assert abs(app.play_pos - 8130) < 1e-6 and abs(app.word_spans[app.current_span]["start"] - 8130) < 30
+assert abs(app.play_pos - 8130) < 1e-6 and abs(app.editor.word_spans[app.editor.current_span]["start"] - 8130) < 30
 app._goto_time_dialog("nonsense")
 assert "not a time" in app.lbl_status.cget("text")
 stub_tk2.sd._next = "1:00:00"
@@ -152,21 +152,21 @@ ok("video frames: one grab at a time, only the newest request waits (no pile of 
 print("[5] redrawing after a change reuses the paragraphs that did not change — exactly as drawn from scratch")
 import time as _t
 d5 = app.active_doc
-app._rerender()
+app.editor.rerender()
 
 def snapshot():
-    return ([list(map(tuple, ln)) for ln in (app._shown_lines or [])][:],
-            [(sp["line"], sp["c0"], sp["c1"], sp["start"], sp["word"], sp["speaker"], sp["seg"], sp["w"]) for sp in app.word_spans],
-            list(app.low_conf), dict(app.seg_ranges))
+    return ([list(map(tuple, ln)) for ln in (app.editor.shown_lines or [])][:],
+            [(sp["line"], sp["c0"], sp["c1"], sp["start"], sp["word"], sp["speaker"], sp["seg"], sp["w"]) for sp in app.editor.word_spans],
+            list(app.editor.low_conf), dict(app.editor.seg_ranges))
 k = len(d5.segments) // 2
 other = next(n for n in d5.roster() if n != d5.segments[k].get("speaker")) if len(d5.roster()) > 1 else "Robin"
 d5.set_segment_speaker(k, other)
 d5.edit_segment_text(k + 40, d5.segments[k + 40]["text"].strip() + " extra")
 d5.set_segment_note(k + 80, "a note")
-t0 = _t.perf_counter(); app._rerender(); t_cached = _t.perf_counter() - t0
+t0 = _t.perf_counter(); app.editor.rerender(); t_cached = _t.perf_counter() - t0
 cached = snapshot()
-app._render_cache = {}
-t0 = _t.perf_counter(); app._rerender(); t_full = _t.perf_counter() - t0
+app.editor.render_cache = {}
+t0 = _t.perf_counter(); app.editor.rerender(); t_full = _t.perf_counter() - t0
 assert snapshot() == cached, "a reused paragraph differs from one drawn anew"
 print(f"    redraw after a change: {t_cached * 1000:.0f} ms reusing paragraphs, {t_full * 1000:.0f} ms from scratch")
 ok("a speaker, a corrected text and a note: the redraw that reuses paragraphs equals one from scratch")
@@ -188,10 +188,10 @@ app._cd_para_cache = {}
 t0 = _t.perf_counter(); app._cd_render(d5); t_full = _t.perf_counter() - t0
 assert cd_snapshot() == cached, "a reused Code-mode paragraph differs from one drawn anew"
 print(f"    Code-mode redraw after a change: {t_cached * 1000:.0f} ms reusing paragraphs, {t_full * 1000:.0f} ms from scratch")
-app._rerender()  # (hidden while coding: only marked)
-assert app.__dict__.get("_tx_stale"), "Edit mode's text was redrawn while hidden"
+app.editor.rerender()  # (hidden while coding: only marked)
+assert app.editor.__dict__.get("tx_stale"), "Edit mode's text was redrawn while hidden"
 app._set_tx_mode("edit")
-assert not app.__dict__.get("_tx_stale")
-assert any(sp["seg"] == k2 + 30 and sp["word"].strip(" .,") == "more" for sp in app.word_spans), "Edit mode didn't catch up"
+assert not app.editor.__dict__.get("tx_stale")
+assert any(sp["seg"] == k2 + 30 and sp["word"].strip(" .,") == "more" for sp in app.editor.word_spans), "Edit mode didn't catch up"
 ok("a speaker and a corrected text: Code mode's reused paragraphs equal a fresh drawing; Edit mode is brought up to date when shown")
 print("\nALL TESTS PASSED")

@@ -134,7 +134,7 @@ class UpdatesMixin:
             return
         if self._update_busy:
             return
-        if not self._save_before("updating"):  # nothing typed is lost
+        if not self.editor.save_before("updating"):  # nothing typed is lost
             return
         self._update_busy = True
         self.notebook.select(self.tab_console)

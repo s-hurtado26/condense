@@ -31,7 +31,7 @@ class RenamingMixin:
     def _rename_before(self) -> bool:
         """The open transcript saved first (renaming rewrites the files). False: it couldn't be, and you chose to stop."""
         if self.active_doc is not None:
-            if not self._save_before("renaming", doc_too=True):
+            if not self.editor.save_before("renaming", doc_too=True):
                 return False
             self._rename_open = rn.real(self.active_doc.path)
         else:
@@ -47,7 +47,7 @@ class RenamingMixin:
                 with logged(f"Opening {new.name} again after renaming"):
                     doc = TranscriptDocument.load(new)
                     self.active_doc = None  # (not another document to save first: it was saved, then renamed)
-                    self._render_doc(doc)
+                    self.editor.render_doc(doc)
         with logged("Showing the new names in the project panel"):
             self.project_panel.refresh()
 

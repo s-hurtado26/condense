@@ -37,27 +37,27 @@ old.save(); old.export_all()
 assert (old.out_dir / "demo_interview.srt").read_text().count("-->") == 3  # writers already skip blanks
 holder = {}; stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app.var_view_mode.set("Paragraphs")
-app._render_doc(TD.load(old.path))
-txt = app.preview_text.content
+app.editor.var_view_mode.set("Paragraphs")
+app.editor.render_doc(TD.load(old.path))
+txt = app.editor.preview_text.content
 print("    ---\n    " + txt.strip().replace("\n", "\n    ") + "\n    ---")
 assert "…" not in txt and txt.count("Kim") == 1
 re_d = TD.load(old.path)
 assert len(re_d.segments) == 3 and re_d.data["edit_history"][-1] == {**re_d.data["edit_history"][-1], "action": "remove_empty_segments", "count": 9}
 ok("9 empty 'Kim' segments removed on open, saved + logged; view shows clean paragraphs")
-app.var_view_mode.set("Segments"); app._rerender()
-assert app.preview_text.content.count("Kim") == 1
+app.editor.var_view_mode.set("Segments"); app.editor.rerender()
+assert app.editor.preview_text.content.count("Kim") == 1
 
 print("[3] deleting a junk segment by hand")
-app._select_span(app.span_lookup[(1, 0)])
-app.edit_text.delete("1.0", "end")
-app._select_span(app.span_lookup[(2, 1)])   # click elsewhere with an emptied segment → asks, deletes, keeps the clicked word
+app.editor.select_span(app.editor.span_lookup[(1, 0)])
+app.editor.edit_text.delete("1.0", "end")
+app.editor.select_span(app.editor.span_lookup[(2, 1)])   # click elsewhere with an emptied segment → asks, deletes, keeps the clicked word
 d2 = TD.load(old.path)
 assert [s["text"].strip() for s in d2.segments] == ["Fine. Okay. So, let's start", "Next one."]
-assert app.word_spans[app.current_span]["word"] == "one."
+assert app.editor.word_spans[app.editor.current_span]["word"] == "one."
 assert d2.data["edit_history"][-1]["action"] == "delete_segment"
 ok("emptying a segment and moving on deletes it (with a question), and the clicked word is still the one selected")
-app._load_segment_into_editor(0); app._delete_segment(ask=False)
+app.editor.load_segment_into_editor(0); app.editor.delete_segment(ask=False)
 assert len(TD.load(old.path).segments) == 1
 ok("Delete button removes the current segment; logged")
 print("\nALL TESTS PASSED")

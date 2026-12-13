@@ -22,23 +22,23 @@ class GapsMixin:
     def _selection_time_range(self) -> Optional[Tuple[float, float]]:
         """The time of what is highlighted: the selected words (from the first to the last), else the selected segments;
         None if nothing is (the right-click menu then takes the segment under the mouse)."""
-        pt = self.preview_text
+        pt = self.editor.preview_text
         try:
             a, b = pt.index("sel.first"), pt.index("sel.last")
         except tk.TclError:
             a = b = None
         if a and b and a != b:
-            (l0, c0), (l1, c1) = self._ix(a), self._ix(b)
+            (l0, c0), (l1, c1) = self.editor.ix(a), self.editor.ix(b)
             hit = []
             for line in range(l0, l1 + 1):
-                for i in self.line_spans.get(line, []):
-                    sp = self.word_spans[i]
+                for i in self.editor.line_spans.get(line, []):
+                    sp = self.editor.word_spans[i]
                     if (line, sp["c1"]) > (l0, c0) and (line, sp["c0"]) < (l1, c1):
                         hit.append(sp)
             if hit:
                 return min(sp["start"] for sp in hit), max(sp["end"] for sp in hit)
         doc = self.active_doc
-        segs = [i for i in (self.__dict__.get("sel_segs") or []) if doc is not None and 0 <= i < len(doc.segments)]
+        segs = [i for i in (self.editor.__dict__.get("sel_segs") or []) if doc is not None and 0 <= i < len(doc.segments)]
         if segs:  # segments selected with ⇧↓ / drag
             return (min(float(doc.segments[i]["start"]) for i in segs), max(float(doc.segments[i]["end"]) for i in segs))
         return None
@@ -49,9 +49,9 @@ class GapsMixin:
             return None
         rng = self._selection_time_range()
         if rng is None:
-            idx = self._span_at(event)
+            idx = self.editor.span_at(event)
             if idx is not None:
-                seg = self.active_doc.segments[self.word_spans[idx]["seg"]]
+                seg = self.active_doc.segments[self.editor.word_spans[idx]["seg"]]
                 rng = (float(seg["start"]), float(seg["end"]))
         m = PopupMenu(self)
         if rng is not None:
@@ -63,14 +63,14 @@ class GapsMixin:
                 m.add_command(label=f"Detect speakers in this passage…  ({segs[1] - segs[0] + 1} segments)",
                               command=lambda: self._rediarize_dialog(segs))
             m.add_command(label="Play this passage", command=lambda: self._player_start(a, duration=max(0.5, b - a)))
-            segs_now = self._selected_segments()
+            segs_now = self.editor.selected_segments()
             if len(segs_now) <= 1:  # the segment under the mouse
                 try:
-                    under = self._span_at(event)
+                    under = self.editor.span_at(event)
                 except Exception:
                     under = None
                 if under is not None:
-                    segs_now = [self.word_spans[under]["seg"]]
+                    segs_now = [self.editor.word_spans[under]["seg"]]
             if segs_now:
                 tgt = self._comment_span_of_segments(self.active_doc, min(segs_now), max(segs_now))
                 m.add_command(label="✎ Comment on this…", command=lambda: self._comment_dialog(target=tgt))

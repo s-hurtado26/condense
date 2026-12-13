@@ -9,7 +9,7 @@ res = {"segments": [{"start": 0.0, "end": 3.0, "text": " Hallo Welt.", "speaker"
                      "words": [{"word": " Hallo", "start": 0.0, "end": 1.0, "probability": 0.97}, {"word": " Welt.", "start": 1.0, "end": 3.0, "probability": 0.3}]}]}
 d = pipe.TranscriptDocument.create(Path(tempfile.mkdtemp()), "P02", res, "m", {}, {}, {"playback": str(media / "P02.mp4"), "video": None}, {"inputs": []}); d.save()
 holder = {}; stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
-pipe.launch_gui(); app = holder["app"]; app._render_doc(pipe.TranscriptDocument.load(d.path))
+pipe.launch_gui(); app = holder["app"]; app.editor.render_doc(pipe.TranscriptDocument.load(d.path))
 launched = []
 class P:
     def __init__(self, cmd, **k): self.cmd = cmd; self.alive = True; launched.append(cmd)

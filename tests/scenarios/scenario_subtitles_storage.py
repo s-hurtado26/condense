@@ -61,7 +61,7 @@ print("[2] Transcript ▾ ▸ Video with subtitles…")
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 win, dlg = app._subtitles_dialog()
 assert len(dlg["jobs"]) == 1 and dlg["jobs"][0]["checked"] < 100
 
@@ -140,7 +140,7 @@ assert not bdir.exists() and not other.exists()
 ok("leftovers of interrupted exports (not one being written now), the audio cache, and all backups can be cleared")
 
 print("[4] popup menus (themed)")
-m = app._speaker_chip_menu(type("E", (), {"x_root": 10, "y_root": 10})(), "Robin")
+m = app.editor.speaker_chip_menu(type("E", (), {"x_root": 10, "y_root": 10})(), "Robin")
 assert isinstance(m, pipe.PopupMenu) and m.is_open and any("Who is who" in lb for lb in m.labels())
 m.unpost()
 assert not m.is_open

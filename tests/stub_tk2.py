@@ -55,6 +55,9 @@ class W:
     def bind(self, seq, fn=None, add=None):
         self._binds[seq] = fn
 
+    def bind_all(self, seq, fn=None, add=None):
+        self._binds[seq] = fn
+
     def after(self, ms, fn=None, *a):
         return None
 

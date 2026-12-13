@@ -175,7 +175,7 @@ class QueuePanel:
         if not paths:
             self.app.lbl_status.config(text="Select finished tasks (with a transcript) first.")
             return 0
-        return self.app._mark_transcripts_checked(paths, checked)
+        return self.app.editor.mark_transcripts_checked(paths, checked)
 
     def show_menu(self, event):
         row = self.queue_tree.identify_row(event.y)
@@ -752,7 +752,7 @@ class QueuePanel:
             self.app.lbl_status.config(text="This task has no transcript yet.")
             return
         try:
-            self.app._render_doc(TranscriptDocument.load(Path(task["doc_path"])))
+            self.app.editor.render_doc(TranscriptDocument.load(Path(task["doc_path"])))
             self.app.notebook.select(self.app.tab_preview)
         except Exception as exc:
             self.app._append_log(f"Could not load transcript: {exc}", "ERROR")
@@ -770,7 +770,7 @@ class QueuePanel:
         doc_path = task.get("doc_path")
         if doc_path and Path(doc_path).exists() and (self.app.active_doc is None or str(self.app.active_doc.path) != doc_path):
             try:
-                self.app._render_doc(TranscriptDocument.load(Path(doc_path)))
+                self.app.editor.render_doc(TranscriptDocument.load(Path(doc_path)))
             except Exception as exc:
                 self.app._append_log(f"Could not load transcript: {exc}", "ERROR")
 

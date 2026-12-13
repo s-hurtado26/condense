@@ -35,7 +35,7 @@ holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 pipe.messagebox.askyesno = lambda *a, **k: True
-app._render_doc(TD.load(doc.path))
+app.editor.render_doc(TD.load(doc.path))
 app.notebook.select(app.tab_preview)
 
 print("[1] one tab, two modes")
@@ -46,8 +46,8 @@ assert set(app._video_screens) <= {"tx", "pop"}               # one video screen
 ok("Edit mode first; no Coding tab, one video screen")
 
 print("[2] Edit → Code: the same place")
-app._goto_segment(7)
-assert app.edit_seg_idx == 7
+app.editor.goto_segment(7)
+assert app.editor.edit_seg_idx == 7
 assert app._set_tx_mode("code") == "code" and app._cd_visible() and app.settings["tx_mode"] == "code"
 assert app.btn_mode_code.cget("style") == "SegOn.TButton"
 cb = app._cd_codebook()
@@ -66,14 +66,14 @@ a, b = words[first], words[last]
 app.cd_text.tags["sel"] = (f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
 target = roster.index("Facilitator") + 1
 before7 = TD.load(doc.path).segments[7]["speaker"]
-app._assign_speaker_number(target)
+app.editor.assign_speaker_number(target)
 d = TD.load(doc.path)
 assert d.segments[3]["speaker"] == d.segments[4]["speaker"] == "Facilitator", [s["speaker"] for s in d.segments[:6]]
 assert d.segments[7]["speaker"] == before7                  # not the segment the (hidden) editor had open
 assert app._cd.get("doc") is app.active_doc                 # Code mode shows the new speakers
 app.cd_text.tags.pop("sel", None)
 app._cd["word"] = next(k for k, x in enumerate(app._cd["words"]) if x[3] == 10)
-app._assign_speaker_number(roster.index("Robin") + 1)
+app.editor.assign_speaker_number(roster.index("Robin") + 1)
 assert TD.load(doc.path).segments[10]["speaker"] == "Robin"
 app._undo()
 assert TD.load(doc.path).segments[10]["speaker"] != "Robin"  # one undo step
@@ -89,9 +89,9 @@ kid = app._cd_apply(making)
 assert kid and cod.get_coding(TD.load(doc.path), kid)["code"] == making
 app._cd["word"] = k0 + 1
 assert app._set_tx_mode() == "edit" and not app._cd_visible()   # ⌘E: back to Edit
-sp = app.word_spans[app.current_span]
+sp = app.editor.word_spans[app.editor.current_span]
 assert (sp["seg"], sp["w"]) == (12, 1), sp
-assert app.edit_seg_idx == 12 and app.settings["tx_mode"] == "edit"
+assert app.editor.edit_seg_idx == 12 and app.settings["tx_mode"] == "edit"
 ok("coding in Code mode; ⌘E back to Edit mode opens the segment where you were")
 
 print("[5] Find, ⌘3 / ⌘4, the timeline in both modes")
@@ -116,9 +116,9 @@ app._cd_render = lambda d: (renders.append(1), real_render(d))[-1]
 app._set_tx_mode("edit"); app._set_tx_mode("code")
 assert renders == [], "redrawn though nothing changed"
 app._set_tx_mode("edit")
-app._select_span(0)
+app.editor.select_span(0)
 spk_before = app.active_doc.segments[0].get("speaker")
-app._assign_speaker_number(2)                                # a change in Edit mode (saved, Edit mode redrawn)
+app.editor.assign_speaker_number(2)                                # a change in Edit mode (saved, Edit mode redrawn)
 spk_after = app.active_doc.segments[0].get("speaker")
 assert spk_after and spk_after != spk_before, (spk_before, spk_after)
 app._set_tx_mode("code")

@@ -129,7 +129,7 @@ assert "ROCm ✓" in app.hw_details and "AMF ✓" in app.hw_details, app.hw_deta
 opened = []
 real_popen = subprocess.Popen
 pipe.subprocess.Popen = lambda cmd, *a, **k: opened.append(cmd) or real_popen([sys.executable, "-c", "pass"])
-app._render_doc(doc); app._open_in_quicktime(); app._show_backups()
+app.editor.render_doc(doc); app._open_in_quicktime(); app._show_backups()
 pipe.subprocess.Popen = real_popen
 opened = [c for c in opened if c[0] in ("explorer", "xdg-open", "open", "osascript")]
 assert [c[0] for c in opened] == ["explorer", "explorer"], opened

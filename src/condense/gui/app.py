@@ -17,12 +17,9 @@ from condense.pipeline.worker import PipelineWorker
 from condense.platform import IS_MAC_PLATFORM, PLATFORM, AppInstaller, MacAppInstaller, SecretStore, log_file
 from condense.settings import SettingsStore
 from condense.gui import rounded
-from condense.gui.editor import EditorMixin
+from condense.gui.editor import TranscriptEditor
 from condense.gui.history import HistoryMixin
-from condense.gui.navigation import NavigationMixin
-from condense.gui.review_marks import ReviewMarksMixin
 from condense.gui.player import PlayerMixin
-from condense.gui.segments import SegmentsMixin
 from condense.gui.transcript_tab import TranscriptTabMixin
 from condense.gui.background import BackgroundMixin
 from condense.gui.dialogs import DialogMixin
@@ -61,7 +58,7 @@ from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, EditorMixin, SegmentsMixin, NavigationMixin, HistoryMixin, ReviewMarksMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, VideoMixin, VideoStageMixin, VideoSourcesMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CodingMixin, CodingTimelineMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -84,15 +81,12 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self.msg_queue: queue.Queue = queue.Queue()
         self.queue = QueuePanel(self)  # the task queue: its tasks, details and running (gui/queue_panel.py)
         self.project_panel = ProjectPanel(self)  # the study's recordings and transcripts (gui/project_panel.py)
+        self.editor = TranscriptEditor(self)  # Edit mode: the transcript, the segment editor (gui/editor.py and its parts)
         self._persist: Dict[str, object] = {}
         self._combo_values: Dict[str, List[str]] = {}
 
         self.active_doc: Optional[TranscriptDocument] = None
         self._undo_stacks: Dict[str, Tuple[List, List]] = {}  # per transcript path: (undo, redo) of (label, zlib-packed file text)
-        self.word_spans: List[Dict] = []
-        self.line_spans: Dict[int, List[int]] = {}
-        self.low_conf: List[int] = []
-        self.current_span: Optional[int] = None
         self._play_proc: Optional[subprocess.Popen] = None
 
         self.gpu_info: Dict = {"gpu_name": "Detecting hardware…"}
@@ -486,7 +480,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
 
     def _typing_in(self, widget) -> bool:
         """Is widget a box being typed in (not the transcript, which only takes keys as commands)?"""
-        if widget is None or widget in (self.__dict__.get("preview_text"), self.__dict__.get("cd_text")):
+        if widget is None or widget in (self.editor.__dict__.get("preview_text"), self.__dict__.get("cd_text")):
             return False
         try:
             return widget.winfo_class() in self.TYPING_CLASSES
@@ -549,7 +543,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
 
     def _back_to_transcript(self, _event=None):
         """After a choice in a list (Paragraphs, Show) or a typed speed: the keys go to the transcript again."""
-        pt = self.__dict__.get("preview_text")
+        pt = self.editor.__dict__.get("preview_text")
         if pt is not None and self.tx_mode == "edit":
             self.after_idle(pt.focus_set)
         else:
@@ -620,30 +614,30 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         em.add_command(label="Undo Transcript Change", accelerator=f"{acc}Z", command=self._undo)
         em.add_command(label="Redo Transcript Change", accelerator=f"{acc}Shift-Z" if IS_MAC else "Ctrl+Shift+Z", command=self._redo)
         em.add_separator()
-        em.add_command(label="Mark Segment Checked & Next", accelerator=f"{acc}Return" if IS_MAC else "Ctrl+Enter", command=self._check_and_next)
+        em.add_command(label="Mark Segment Checked & Next", accelerator=f"{acc}Return" if IS_MAC else "Ctrl+Enter", command=self.editor.check_and_next)
         em.add_command(label="Mark Whole Transcript Checked (100 %)",
-                       command=lambda: self.active_doc is not None and self._mark_transcripts_checked([self.active_doc.path], True))
+                       command=lambda: self.active_doc is not None and self.editor.mark_transcripts_checked([self.active_doc.path], True))
         em.add_command(label="Mark Whole Transcript Not Checked",
-                       command=lambda: self.active_doc is not None and self._mark_transcripts_checked([self.active_doc.path], False))
-        em.add_command(label="Toggle Segment Checked  (C)", command=self._toggle_checked)
+                       command=lambda: self.active_doc is not None and self.editor.mark_transcripts_checked([self.active_doc.path], False))
+        em.add_command(label="Toggle Segment Checked  (C)", command=self.editor.toggle_checked)
         em.add_command(label="Find & Replace…", accelerator=f"{acc}F", command=self._toggle_find)
         em.add_command(label="Search All Transcripts…", command=self._search_all_dialog)
         em.add_separator()
         em.add_command(label="Cut / Restore Selected Segments  (X)", command=self._toggle_cut)
         em.add_command(label="Restore All Cuts…", command=self._restore_all_cuts)
-        em.add_command(label="Split Segment Before Word  (S)", command=self._split_at_current_word)
-        em.add_command(label="Merge Segment with Next  (M)", command=self._merge_with_next)
-        em.add_command(label="Delete Segment  (Del)", command=self._delete_segment)
+        em.add_command(label="Split Segment Before Word  (S)", command=self.editor.split_at_current_word)
+        em.add_command(label="Merge Segment with Next  (M)", command=self.editor.merge_with_next)
+        em.add_command(label="Delete Segment  (Del)", command=self.editor.delete_segment)
         em.add_separator()
         em.add_command(label="Episodes (Interviews, Phases)…", command=self._episodes_dialog)
         em.add_command(label="Mark Selection as Episode  (E)", command=self._mark_episode)
         em.add_command(label="Find Interview Clips in This Recording…", command=self._link_clips_dialog)
-        em.add_command(label="Select All Segments  (⌘A in transcript)" if IS_MAC else "Select All Segments  (Ctrl+A in transcript)", command=self._select_all_segments)
+        em.add_command(label="Select All Segments  (⌘A in transcript)" if IS_MAC else "Select All Segments  (Ctrl+A in transcript)", command=self.editor.select_all_segments)
         em.add_separator()
         mm = tk.Menu(em, tearoff=0)
         for label, text, key in MARKERS:
             mm.add_command(label=f"{label}   {text.replace('{t}', 't')}", accelerator=f"Control-Shift-{key}" if IS_MAC else f"Ctrl+Shift+{key}",
-                           command=lambda t=text: self._insert_marker(t))
+                           command=lambda t=text: self.editor.insert_marker(t))
         em.add_cascade(label="Insert Marker", menu=mm)
         self.marker_menu = mm
         em.add_separator()
@@ -687,7 +681,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         v.add_cascade(label="Transcript Text Size", menu=tv)
         v.add_separator()
         self.var_show_pct = tk.BooleanVar(value=False)
-        v.add_checkbutton(label="Show % on Uncertain Words", variable=self.var_show_pct, command=self._rerender)
+        v.add_checkbutton(label="Show % on Uncertain Words", variable=self.var_show_pct, command=self.editor.rerender)
         self.var_show_video = tk.BooleanVar(value=True)
         self.var_side_panel = tk.BooleanVar(value=not self.settings.get("side_collapsed"))
         v.add_checkbutton(label="Show Video Preview", variable=self.var_show_video, command=self._toggle_video_panel)
@@ -700,7 +694,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         v.add_command(label="Transcript: Code", accelerator=f"{acc}4", command=lambda: self._set_tx_mode("code"))
         v.add_command(label="Switch Code / Edit", accelerator=f"{acc}E", command=lambda: self._set_tx_mode())
         v.add_separator()
-        v.add_command(label="Keyboard Shortcuts", accelerator=f"{acc}/", command=self._show_shortcuts)
+        v.add_command(label="Keyboard Shortcuts", accelerator=f"{acc}/", command=self.editor.show_shortcuts)
         mb.add_cascade(label="View", menu=v)
 
     def _build_playback_menu(self, mb):
@@ -722,13 +716,13 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         pm.add_command(label="Slower", accelerator=f"{acc}Shift-," if IS_MAC else "Ctrl+Shift+,", command=lambda: self._speed_step(-1))
         pm.add_command(label="Normal Speed", command=lambda: (self.var_speed.set("1×"), self._on_speed_change()))
         pm.add_separator()
-        pm.add_command(label="Save Segment Edit", accelerator=f"{acc}S", command=self._save_segment_edit)
-        pm.add_command(label="Insert Missing Segment…", accelerator=f"{acc}I", command=self._insert_segment_dialog)
-        pm.add_command(label="Replay Segment  (R)", command=self._replay_segment)
-        pm.add_command(label="Next Segment  (↓)", command=lambda: self._move_segment(+1))
-        pm.add_command(label="Previous Segment  (↑)", command=lambda: self._move_segment(-1))
-        pm.add_command(label="Next Uncertain Word  (→)", command=lambda: self._jump_low_conf(+1))
-        pm.add_command(label="Previous Uncertain Word  (←)", command=lambda: self._jump_low_conf(-1))
+        pm.add_command(label="Save Segment Edit", accelerator=f"{acc}S", command=self.editor.save_segment_edit)
+        pm.add_command(label="Insert Missing Segment…", accelerator=f"{acc}I", command=self.editor.insert_segment_dialog)
+        pm.add_command(label="Replay Segment  (R)", command=self.editor.replay_segment)
+        pm.add_command(label="Next Segment  (↓)", command=lambda: self.editor.move_segment(+1))
+        pm.add_command(label="Previous Segment  (↑)", command=lambda: self.editor.move_segment(-1))
+        pm.add_command(label="Next Uncertain Word  (→)", command=lambda: self.editor.jump_low_conf(+1))
+        pm.add_command(label="Previous Uncertain Word  (←)", command=lambda: self.editor.jump_low_conf(-1))
         mb.add_cascade(label="Playback", menu=pm)
 
     def _build_help_menu(self, mb):
@@ -764,9 +758,9 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             "bracketleft": lambda: self._skip(-1), "bracketright": lambda: self._skip(+1),
             "braceleft": lambda: self._skip(-1, big=True), "braceright": lambda: self._skip(+1, big=True),
             "j": self._goto_time_dialog,
-            "s": self._save_segment_edit,
-            "i": self._insert_segment_dialog,
-            "slash": self._show_shortcuts,
+            "s": self.editor.save_segment_edit,
+            "i": self.editor.insert_segment_dialog,
+            "slash": self.editor.show_shortcuts,
             "f": self._toggle_find,
             "b": self._toggle_side_panel,
         }
@@ -785,7 +779,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             # Windows menu accelerators are only labels, so Ctrl+Enter is bound for the whole window here — also
             # while the transcript (not the text box) has the focus.
             for seq in ("<Control-Key-Return>", "<Control-Key-KP_Enter>"):
-                self.bind_all(seq, self._check_and_next_key)
+                self.bind_all(seq, self.editor.check_and_next_key)
         self.bind_all(f"<{MOD}-Key-z>", self._undo_key)
         self.bind_all(f"<{MOD}-Key-R>", lambda e: (self._retranscribe_dialog(), "break")[-1])
         self.bind_all(f"<{MOD}-Shift-Key-r>", lambda e: (self._retranscribe_dialog(), "break")[-1])
@@ -795,7 +789,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             # With Shift, Tk reports the capital letter. Plain Ctrl+letter only on the Mac (where ⌃ is not ⌘): on Linux and
             # Windows Ctrl+C is copy and Ctrl+I inserts a segment, so markers are Ctrl+Shift+letter there.
             for seq in ((f"<Control-Shift-Key-{key}>", f"<Control-Key-{key}>") if IS_MAC else (f"<Control-Shift-Key-{key}>",)):
-                self.bind_all(seq, lambda e, t=text: (self._insert_marker(t), "break")[-1])
+                self.bind_all(seq, lambda e, t=text: (self.editor.insert_marker(t), "break")[-1])
         # Shift turns . and , into > and < — bind both spellings so the shortcut works on every keyboard layout
         for seq, d in ((f"<{MOD}-Key-greater>", +1), (f"<{MOD}-Shift-Key-period>", +1), (f"<{MOD}-Key-less>", -1), (f"<{MOD}-Shift-Key-comma>", -1)):
             self.bind_all(seq, lambda e, d=d: (self._speed_step(d), "break")[-1])
@@ -1133,7 +1127,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
                 pass
         self.settings["vars"] = values
         self.settings["ui_scale"] = self.ui_scale
-        self._remember_position()
+        self.editor.remember_position()
         try:
             try:
                 full = bool(int(self.attributes("-fullscreen")))
@@ -1155,7 +1149,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             proc = self.queue.worker.current_proc
             if proc is not None and proc.poll() is None:
                 proc.terminate()
-        if not self._save_before("quitting"):
+        if not self.editor.save_before("quitting"):
             return
         self._sync_token()
         self._save_settings()
@@ -1202,7 +1196,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         bar = tk.Frame(win, bg=THEME["bg_panel"])
         bar.pack(fill=tk.X, padx=14, pady=(12, 0))
         self._tool(bar, self._install_label(), lambda: (win.destroy(), self._install_desktop_shortcut())).pack(side=tk.LEFT)
-        self._tool(bar, "Keyboard Shortcuts", self._show_shortcuts).pack(side=tk.LEFT, padx=(6, 0))
+        self._tool(bar, "Keyboard Shortcuts", self.editor.show_shortcuts).pack(side=tk.LEFT, padx=(6, 0))
         self._tool(bar, "Test GPU", lambda: (win.destroy(), self._test_gpu())).pack(side=tk.LEFT, padx=(6, 0))
         txt = tk.Text(win, bg="#0b0c10", fg="#a7f3d0", font=self.f["mono_small"], padx=12, pady=12, wrap=tk.WORD, highlightthickness=0)
         txt.pack(fill=tk.BOTH, expand=True, padx=14, pady=12)

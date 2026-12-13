@@ -83,14 +83,14 @@ def main():
     app = CondenseApp()
     app.geometry("1500x950+20+20")
     pump(app, 1.0)
-    app._open_at(doc.path)
+    app.editor.open_at(doc.path)
     pump(app, 1.0)
     app.notebook.select(app.tab_preview)
     app._set_tx_mode("code")
     pump(app, 1.0)
     app._set_tx_mode("edit")
     pump(app, 0.5)
-    ct, pt = app.cd_text, app.preview_text
+    ct, pt = app.cd_text, app.editor.preview_text
     show = app.var_cd_show
 
     def set_show(**kw):
@@ -131,7 +131,7 @@ def main():
     pump(app, 0.3)
     pt.yview_moveto(0.5)
     pump(app, 0.3)
-    app._select_span(len(app.word_spans) // 2)
+    app.editor.select_span(len(app.editor.word_spans) // 2)
     pump(app, 0.3)
     import cProfile
     import io
@@ -233,7 +233,7 @@ def main():
     if vf is not None:
         hides.append(("the video column", lambda: app.tx_paned.paneconfigure(vf, hide=True),
                       lambda: app.tx_paned.paneconfigure(vf, hide=False)))
-    hides.append(("the segment editor", lambda: app.tx_edit_panel.grid_remove(), lambda: app.tx_edit_panel.grid()))
+    hides.append(("the segment editor", lambda: app.editor.tx_edit_panel.grid_remove(), lambda: app.editor.tx_edit_panel.grid()))
     if app.tl_frame.winfo_manager() == "panedwindow":
         hides.append(("the timeline", lambda: app.right_area.paneconfigure(app.tl_frame, hide=True),
                       lambda: app.right_area.paneconfigure(app.tl_frame, hide=False)))

@@ -165,7 +165,7 @@ def main():
     app.geometry("1500x950+20+20")
     pump(app, 1.0)
     step_note("opening the session")
-    app._render_doc(TD.load(doc.path))
+    app.editor.render_doc(TD.load(doc.path))
     pump(app, 1.0)
     step_note("opening the project")
     app._set_project(study, announce=False)
@@ -185,7 +185,7 @@ def main():
         timed(app, "project: fold / unfold a day", lambda k: app.project_panel.toggle_fold(heads[0]), repeat=8)
     timed(app, "project: switch by group / by day", lambda k: app.project_panel.set_arrange((k + 1) % 2), repeat=4)
     if str(app.tk.call("tk", "windowingsystem")) != "aqua":
-        btn = next((w for w in app.tx_bar._items if getattr(w, "menu", None) is not None), None)
+        btn = next((w for w in app.editor.tx_bar._items if getattr(w, "menu", None) is not None), None)
         if btn is not None:
             def menu(k):
                 btn.menu.tk_popup(400, 300)

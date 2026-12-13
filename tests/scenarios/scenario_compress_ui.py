@@ -40,7 +40,7 @@ shutil.copy(media / "P02.mp4", src)
 res = {"segments": [{"start": 0.5, "end": 1.5, "text": " hello", "speaker": "A",
                      "words": [{"word": " hello", "start": 0.5, "end": 1.0, "probability": 0.9}]}]}
 d = TD.create(folder, "S1", res, "m", {}, {}, {"playback": str(src)}, {"inputs": []}); d.save()
-app._render_doc(TD.load(d.path))
+app.editor.render_doc(TD.load(d.path))
 win, st = app._maxqda_copy_dialog()
 assert st["height"].get() == 720 and [j["name"] for j in st["jobs"]] == ["S1"]
 st["go"](wait=True)

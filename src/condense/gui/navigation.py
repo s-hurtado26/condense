@@ -8,9 +8,10 @@ from condense.gui.theme import THEME
 from condense.gui.widgets import IS_MAC
 
 
-class NavigationMixin:
+class NavigationPart:
+    """Part of the TranscriptEditor (app.editor): moving between segments, selecting several, the transcript's keys, and reopening where you left off."""
     # ----- selecting several segments -----
-    def _ix(self, index) -> Tuple[int, int]:
+    def ix(self, index) -> Tuple[int, int]:
         line, col = str(self.preview_text.index(str(index))).split(".")
         return int(line), int(col)
 
@@ -22,28 +23,28 @@ class NavigationMixin:
             return []
         if not rng or len(rng) < 2:
             return []
-        a, b = self._ix(rng[0]), self._ix(rng[-1])
-        return sorted(si for si, (s, e) in self.seg_ranges.items() if self._ix(s) < b and self._ix(e) > a)
+        a, b = self.ix(rng[0]), self.ix(rng[-1])
+        return sorted(si for si, (s, e) in self.seg_ranges.items() if self.ix(s) < b and self.ix(e) > a)
 
     def _visible_segments(self) -> List[int]:
         return sorted(self.seg_ranges)
 
-    def _extend_selection(self, anchor: int, to: int):
+    def extend_selection(self, anchor: int, to: int):
         lo, hi = min(anchor, to), max(anchor, to)
         segs = [s for s in self._visible_segments() if lo <= s <= hi]
         if len(segs) > 1:
-            self._set_multi_selection(segs, anchor)
+            self.set_multi_selection(segs, anchor)
         else:
-            self._clear_multi_selection()
+            self.clear_multi_selection()
 
-    def _set_multi_selection(self, segs: List[int], anchor: Optional[int] = None):
+    def set_multi_selection(self, segs: List[int], anchor: Optional[int] = None):
         self.sel_segs = sorted(set(segs))
         self.sel_anchor = anchor if anchor is not None else self.sel_segs[0]
-        self._sel_nseg = len(self.active_doc.segments) if self.active_doc is not None else 0
+        self._sel_nseg = len(self.app.active_doc.segments) if self.app.active_doc is not None else 0
         self._paint_multi_selection()
         self._refresh_speaker_chips()
 
-    def _clear_multi_selection(self):
+    def clear_multi_selection(self):
         had = bool(self.__dict__.get("sel_segs"))
         self.sel_segs, self.sel_anchor = [], None
         self.preview_text.tag_remove("MULTISEL", "1.0", tk.END)
@@ -55,7 +56,7 @@ class NavigationMixin:
         segs = self.__dict__.get("sel_segs") or []
         if not segs:
             return
-        doc = self.active_doc
+        doc = self.app.active_doc
         # split / merge / insert / delete renumber segments: then the old selection would point at the wrong ones
         if doc is None or len(doc.segments) != self._sel_nseg or any(s not in self.seg_ranges for s in segs):
             self.sel_segs, self.sel_anchor = [], None
@@ -63,46 +64,46 @@ class NavigationMixin:
         for s in segs:
             self.preview_text.tag_add("MULTISEL", *self.seg_ranges[s])
 
-    def _selected_segments(self) -> List[int]:
+    def selected_segments(self) -> List[int]:
         """What an action applies to: the selected segments, or the one open in the editor."""
         segs = self.__dict__.get("sel_segs") or []
         if len(segs) > 1:
             return list(segs)
         return [self.edit_seg_idx] if self.edit_seg_idx is not None else []
 
-    def _select_all_segments(self):
+    def select_all_segments(self):
         segs = self._visible_segments()
         if len(segs) > 1:
-            self._set_multi_selection(segs, segs[0])
-            self.lbl_status.config(text=f"Selected all {len(segs)} segments — press 1–9 to assign them all, click a word to cancel.")
+            self.set_multi_selection(segs, segs[0])
+            self.app.lbl_status.config(text=f"Selected all {len(segs)} segments — press 1–9 to assign them all, click a word to cancel.")
 
-    def _open_at(self, path, seg: Optional[int] = None):
+    def open_at(self, path, seg: Optional[int] = None):
         """Open a transcript in the Transcript tab (kept as it is when it is the one already open: no reload, undo and
         view stay) and, if seg is given, go there. A chosen place wins over "resume where you left off", which
         otherwise jumps back to the last position a moment after opening."""
-        self._autosave_edit(rerender=False)
-        doc = self.active_doc
+        self.autosave_edit(rerender=False)
+        doc = self.app.active_doc
         if doc is None or Path(doc.path).resolve() != Path(path).resolve():
-            self._render_doc(TranscriptDocument.load(Path(path)))
-        self.notebook.select(self.tab_preview)
-        if seg is not None and self.active_doc is not None and 0 <= seg < len(self.active_doc.segments):
+            self.render_doc(TranscriptDocument.load(Path(path)))
+        self.app.notebook.select(self.app.tab_preview)
+        if seg is not None and self.app.active_doc is not None and 0 <= seg < len(self.app.active_doc.segments):
             self._pending_resume = None
-            self._goto_segment(seg)
+            self.goto_segment(seg)
 
-    def _goto_segment(self, si: int):
+    def goto_segment(self, si: int):
         first = self.span_lookup.get((si, 0))
         if first is not None:
-            self._select_span(first)
+            self.select_span(first)
         else:
-            self._load_segment_into_editor(si)
+            self.load_segment_into_editor(si)
         rng = self.seg_ranges.get(si)
         if rng:
             self.preview_text.see(rng[0])
 
-    def _move_segment(self, direction: int, extend: bool = False):
+    def move_segment(self, direction: int, extend: bool = False):
         """↑/↓ open the previous/next segment; with ⇧ they grow or shrink the selection."""
         segs = self._visible_segments()
-        if self.active_doc is None or not segs:
+        if self.app.active_doc is None or not segs:
             return
         cur = self.edit_seg_idx
         if cur is None:
@@ -113,34 +114,34 @@ class NavigationMixin:
                 return
             target = later[0] if direction > 0 else later[-1]
         anchor = (self.sel_anchor if self.sel_anchor is not None else cur) if extend else None
-        self._goto_segment(target)
+        self.goto_segment(target)
         if extend and anchor is not None and self.edit_seg_idx is not None:
-            self._extend_selection(anchor, self.edit_seg_idx)
+            self.extend_selection(anchor, self.edit_seg_idx)
         else:
-            self._clear_multi_selection()
+            self.clear_multi_selection()
 
-    def _focus_editor(self):
+    def focus_editor(self):
         if self.edit_seg_idx is None:
-            self._move_segment(+1)
+            self.move_segment(+1)
         if self.edit_seg_idx is not None:
             self.edit_text.focus_set()
             self.edit_text.mark_set("insert", "end-1c")
 
-    def _focus_transcript(self):
-        self._autosave_edit()
+    def focus_transcript(self):
+        self.autosave_edit()
         self.preview_text.focus_set()
 
-    def _replay_segment(self):
+    def replay_segment(self):
         """R: play the open segment from its start (a little lead-in, stops just after it ends)."""
-        doc, idx = self.active_doc, self.edit_seg_idx
+        doc, idx = self.app.active_doc, self.edit_seg_idx
         if doc is None or idx is None or idx >= len(doc.segments):
-            self.lbl_status.config(text="Click a word to pick a segment first.")
+            self.app.lbl_status.config(text="Click a word to pick a segment first.")
             return
         seg = doc.segments[idx]
         start, end = float(seg.get("start", 0.0)), float(seg.get("end", 0.0))
-        self._player_start(max(0.0, start - 0.3), duration=max(1.0, end - start + 0.6))
+        self.app._player_start(max(0.0, start - 0.3), duration=max(1.0, end - start + 0.6))
 
-    def _show_shortcuts(self):
+    def show_shortcuts(self):
         c = "⌘" if IS_MAC else "Ctrl+"
         text = (
             f"Transcript tab: {c}E switches Code / Edit ({c}3 Edit, {c}4 Code)\n\n"
@@ -201,53 +202,53 @@ class NavigationMixin:
         if not IS_MAC:
             text = text.replace("⌃", "Ctrl+").replace("⇧", "Shift+")
         T = THEME
-        win = self._dialog("Keyboard shortcuts", pad=(0, 0))
-        tk.Label(win, text=text, font=self.f["mono_small"], justify=tk.LEFT, anchor="w", bg=T["bg_panel"], fg=T["fg_primary"],
+        win = self.app._dialog("Keyboard shortcuts", pad=(0, 0))
+        tk.Label(win, text=text, font=self.app.f["mono_small"], justify=tk.LEFT, anchor="w", bg=T["bg_panel"], fg=T["fg_primary"],
                  padx=18, pady=14).pack(fill=tk.BOTH, expand=True)
         return win
 
-    def _jump_low_conf(self, direction: int):
+    def jump_low_conf(self, direction: int):
         if not self.low_conf:
-            self.lbl_status.config(text="No uncertain words in this transcript.")
+            self.app.lbl_status.config(text="No uncertain words in this transcript.")
             return
         cur = self.current_span if self.current_span is not None else (-1 if direction > 0 else len(self.word_spans))
         if direction > 0:
             nxt = next((i for i in self.low_conf if i > cur), self.low_conf[0])
         else:
             nxt = next((i for i in reversed(self.low_conf) if i < cur), self.low_conf[-1])
-        self._select_span(nxt, autoplay=bool(self.var_autoplay.get()))
+        self.select_span(nxt, autoplay=bool(self.var_autoplay.get()))
 
-    def _remember_position(self):
-        doc = self.active_doc
+    def remember_position(self):
+        doc = self.app.active_doc
         if doc is None:
             return
-        positions = self.settings.setdefault("positions", {})
-        positions[str(doc.path)] = {"pos": round(self._current_pos(), 2), "seg": self.edit_seg_idx}
+        positions = self.app.settings.setdefault("positions", {})
+        positions[str(doc.path)] = {"pos": round(self.app._current_pos(), 2), "seg": self.edit_seg_idx}
         if len(positions) > 300:
             for k in list(positions)[: len(positions) - 300]:
                 positions.pop(k, None)
 
     def _resume_position(self, doc: TranscriptDocument):
-        saved = (self.settings.get("positions") or {}).get(str(doc.path)) or {}
+        saved = (self.app.settings.get("positions") or {}).get(str(doc.path)) or {}
         pos = float(saved.get("pos", 0.0) or 0.0)
         seg = saved.get("seg")
         self._pending_resume = (pos, seg) if (pos or seg is not None) else None
-        self.after_idle(self._apply_resume)
+        self.app.after_idle(self._apply_resume)
 
     def _apply_resume(self):
         pending = self.__dict__.get("_pending_resume")
         self._pending_resume = None
-        doc = self.active_doc
+        doc = self.app.active_doc
         if not pending or doc is None:
             return
         pos, seg = pending
         if seg is not None and 0 <= seg < len(doc.segments):
             idx = self.span_lookup.get((seg, 0))
             if idx is not None:
-                self._select_span(idx)
+                self.select_span(idx)
             else:
-                self._load_segment_into_editor(seg)
-        self.play_pos = pos
-        self._update_time_label()
-        if self._media() is not None:
-            self.lbl_status.config(text=f"Resumed where you left off: {short_ts(pos)[:-2]} (segment {seg + 1 if seg is not None else '–'}).")
+                self.load_segment_into_editor(seg)
+        self.app.play_pos = pos
+        self.app._update_time_label()
+        if self.app._media() is not None:
+            self.app.lbl_status.config(text=f"Resumed where you left off: {short_ts(pos)[:-2]} (segment {seg + 1 if seg is not None else '–'}).")

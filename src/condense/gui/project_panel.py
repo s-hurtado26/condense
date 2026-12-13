@@ -721,11 +721,11 @@ class ProjectPanel:
             return None
         it = sel[0]
         if it.get("row") and "error" not in it["row"]:
-            self.app._open_at(it["transcript"])
+            self.app.editor.open_at(it["transcript"])
             ep = it.get("episode")
             idx = self.app.active_doc.episode_segments(ep) if ep is not None and self.app.active_doc is not None else []
             if idx:
-                self.app._open_at(it["transcript"], idx[0])
+                self.app.editor.open_at(it["transcript"], idx[0])
             return "opened"
         media = [s["media"] for s in sel if s.get("media") and not s.get("row")]
         if media:
@@ -798,8 +798,8 @@ class ProjectPanel:
         done = [s["transcript"] for s in sel if s.get("row") and "error" not in s["row"] and not s.get("episode")]
         if done:
             m.add_command(label=f"Mark All Checked (100 %){'' if len(done) == 1 else f' — {len(done)} transcripts'}",
-                          command=lambda: self.app._mark_transcripts_checked(done, True))
-            m.add_command(label="Mark All Not Checked", command=lambda: self.app._mark_transcripts_checked(done, False))
+                          command=lambda: self.app.editor.mark_transcripts_checked(done, True))
+            m.add_command(label="Mark All Not Checked", command=lambda: self.app.editor.mark_transcripts_checked(done, False))
             # mirrors Export ▾ ▸ Video… with its names (the kinds that work on several transcripts)
             from condense.gui.video_export_ui import SHORT
             vid = PopupMenu(self.app)

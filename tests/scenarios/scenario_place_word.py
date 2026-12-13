@@ -1,10 +1,10 @@
-"""_place_word scrolls by display lines. A word cut off at the window's bottom edge has a box only a pixel or two
+"""The editor's place_word scrolls by display lines. A word cut off at the window's bottom edge has a box only a pixel or two
 high; stepping by that height once sent the view to the end of the transcript."""
 import os
 import sys
 sys.path.insert(0, os.environ["CONDENSE_TESTS"])
 import stub_tk2  # noqa: F401,E402
-from condense.gui.editor import EditorMixin  # noqa: E402
+from condense.gui.editor import TranscriptEditor  # noqa: E402
 
 
 class FakeText:
@@ -38,21 +38,25 @@ class FakeFont:
         return 20
 
 
-class App(EditorMixin):
+class FakeApp:
+    f = {"transcript": FakeFont()}
+
+
+class Editor(TranscriptEditor):
     def __init__(self, pt):
+        super().__init__(FakeApp())
         self.preview_text = pt
-        self.f = {"transcript": FakeFont()}
         self.word_spans = [{"line": i, "c0": 0, "start": float(i)} for i in range(len(pt.heights))]
 
-    def _span_near(self, t):
+    def span_near(self, t):
         return int(t)
 
 
 def test_a_cut_off_word_does_not_send_the_view_to_the_end():
     heights = [20, 20, 40] * 20  # every third line a taller paragraph break: one step lands the word at the edge
     pt = FakeText(heights, 270)
-    app = App(pt)
-    got = app._place_word(30.0, 190)
+    editor = Editor(pt)
+    got = editor.place_word(30.0, 190)
     assert got is not None, "the word left the screen"
     assert abs(got - 190) <= 30, got
     assert pt.top < 30  # scrolled up to place it lower, not down to the end
@@ -60,15 +64,15 @@ def test_a_cut_off_word_does_not_send_the_view_to_the_end():
 
 def test_a_step_past_the_screen_is_taken_back():
     pt = FakeText([20, 30, 50] * 20, 270)  # ten lines up are taller than the window
-    app = App(pt)
-    got = app._place_word(30.0, 190)
+    editor = Editor(pt)
+    got = editor.place_word(30.0, 190)
     assert got is not None and abs(got - 190) <= 50, got
 
 
 def test_place_word_lands_where_asked_on_even_lines():
     pt = FakeText([20] * 60, 270)
-    app = App(pt)
-    assert app._place_word(30.0, 100) == 100
+    editor = Editor(pt)
+    assert editor.place_word(30.0, 100) == 100
 
 
 if __name__ == "__main__":

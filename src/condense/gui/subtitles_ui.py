@@ -30,7 +30,7 @@ class SubtitlesMixin:
                 return None
             paths = [self.active_doc.path]
         if self.active_doc is not None:
-            self._autosave_edit(rerender=False)  # the subtitles show the text as it is now
+            self.editor.autosave_edit(rerender=False)  # the subtitles show the text as it is now
         jobs = self._subtitle_jobs(paths)
         ready = [j for j in jobs if j.get("video")]
         if not ready:
