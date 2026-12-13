@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.51.0 — 2026-12-12
+
+The five longest windows, each in parts. (The interface, step five.) They look and work the same.
+
+- **Coded passages, Episodes, Find interview clips and Project ▸ Overview** are each a class of their own
+  (`RetrievalWindow`, `EpisodesWindow`, `ClipsWindow`, `OverviewWindow`). Each was a single function of 218–270
+  lines, its parts sharing one dict. Now each part is its own method.
+- **Report…** is built in parts (what goes in, the screenshots, the preset from Coded passages), and writing a report
+  is split the same way: the checks, the workbook, the overview.
+- The overview's filter and sort are plain functions now, with tests ("group 3" finds Group 3, not Group 1 of a
+  13-minute session; Group 2 before Group 10).
+- Find interview clips and the Overview no longer carry an Escape binding of their own: Escape closes them as their
+  close button does, like every window.
+
 ## 0.50.0 — 2026-12-12
 
 The other areas, tidied the same way. (The interface, step four.)
