@@ -1,8 +1,9 @@
-"""Transcript editor: moving between segments, selecting several, keyboard shortcuts."""
+"""Transcript editor: moving between segments, selecting several, keyboard shortcuts, and reopening a transcript where you left off."""
 from pathlib import Path
 from typing import List, Optional, Tuple
 import tkinter as tk
 from condense.core.transcript import TranscriptDocument
+from condense.core.util import short_ts
 from condense.gui.theme import THEME
 from condense.gui.widgets import IS_MAC
 
@@ -215,3 +216,38 @@ class NavigationMixin:
         else:
             nxt = next((i for i in reversed(self.low_conf) if i < cur), self.low_conf[-1])
         self._select_span(nxt, autoplay=bool(self.var_autoplay.get()))
+
+    def _remember_position(self):
+        doc = self.active_doc
+        if doc is None:
+            return
+        positions = self.settings.setdefault("positions", {})
+        positions[str(doc.path)] = {"pos": round(self._current_pos(), 2), "seg": self.edit_seg_idx}
+        if len(positions) > 300:
+            for k in list(positions)[: len(positions) - 300]:
+                positions.pop(k, None)
+
+    def _resume_position(self, doc: TranscriptDocument):
+        saved = (self.settings.get("positions") or {}).get(str(doc.path)) or {}
+        pos = float(saved.get("pos", 0.0) or 0.0)
+        seg = saved.get("seg")
+        self._pending_resume = (pos, seg) if (pos or seg is not None) else None
+        self.after_idle(self._apply_resume)
+
+    def _apply_resume(self):
+        pending = self.__dict__.get("_pending_resume")
+        self._pending_resume = None
+        doc = self.active_doc
+        if not pending or doc is None:
+            return
+        pos, seg = pending
+        if seg is not None and 0 <= seg < len(doc.segments):
+            idx = self.span_lookup.get((seg, 0))
+            if idx is not None:
+                self._select_span(idx)
+            else:
+                self._load_segment_into_editor(seg)
+        self.play_pos = pos
+        self._update_time_label()
+        if self._media() is not None:
+            self.lbl_status.config(text=f"Resumed where you left off: {short_ts(pos)[:-2]} (segment {seg + 1 if seg is not None else '–'}).")

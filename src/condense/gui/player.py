@@ -6,13 +6,25 @@ import time
 from pathlib import Path
 from typing import Optional
 import tkinter as tk
-from tkinter import simpledialog
+from tkinter import simpledialog, ttk
 from condense.core.util import last_error_line, parse_time, short_ts
+from condense.gui import rounded
+from condense.gui.theme import THEME
 from condense.gui.widgets import IS_MAC
 from condense.media import ff
 
 
 class PlayerMixin:
+    def _init_player_state(self):
+        """Stopped, at the start, at normal speed (with the Transcript tab, before a transcript is open)."""
+        self.playing = False
+        self.play_pos = 0.0
+        self._play_from = 0.0
+        self._play_t0 = 0.0
+        self._play_until: Optional[float] = None
+        self._play_speed = 1.0
+        self._tick_job = None
+
     # ----- going to a time -----
     def _goto_time_dialog(self, text: Optional[str] = None):
         """⌘J / Ctrl+J: jump to a time typed as 2:15:30, 135:30 or 8130 (seconds)."""
@@ -305,3 +317,74 @@ class PlayerMixin:
         self.lbl_time.configure(text=f"{short_ts(self._current_pos())[:-2]} / {short_ts(self._duration())[:-2]}")
         self._timeline_playhead()
         self._cdt_tick(self._current_pos())
+
+    PLAYER_LATENCY_S = 0.25  # ffplay start-up delay; keeps the follow-along highlight in sync
+
+    def _build_player_row(self, tab):
+        T = THEME
+        # ---- player: the controls; its options in one menu ----
+        player = self._flow(tab, padx=5, pady=5, bg=T["bg_card"])
+        player.pack(fill=tk.X, pady=(4, 0), ipady=3)
+        # back · play · forward, by a step chosen once (5–30 s); ⌘[ ⌘] jump one step, with ⇧ three
+        step = self._skip_step()
+        transport = tk.Frame(player, bg=T["bg_card"])
+        self.btn_back = self._tool(transport, f"⟲ {step} s", lambda: self._skip(-1), tip="Back one step  ⌘[   (three: ⇧⌘[)")
+        self.btn_play = ttk.Button(transport, text="▶", style=rounded.style_for(transport, "Play"), command=self._toggle_play)
+        self._tip(self.btn_play, "Play / pause  Space")
+        self._no_focus(self.btn_play)
+        self.btn_fwd = self._tool(transport, f"{step} s ⟳", lambda: self._skip(+1), tip="Forward one step  ⌘]   (three: ⇧⌘])")
+        for b in (self.btn_back, self.btn_play, self.btn_fwd):
+            b.pack(side=tk.LEFT, padx=(0, 2))
+        player.add(transport)
+        self.btn_step = self._dropdown(player, f"Step {step} s ▾", [(f"{s} seconds", lambda s=s: self._set_skip_step(s))
+                                                                   for s in self.SKIP_STEPS])
+        player.add(self.btn_step)
+        # speed: a slider, and the value can be typed (1.3, 1.3×, 130%)
+        self.var_speed = tk.StringVar(value="1×")
+        self._persist["speed"] = self.var_speed
+        self.var_speed_num = tk.DoubleVar(value=1.0)
+        speed = tk.Frame(player, bg=T["bg_card"])
+        self.speed_scale = ttk.Scale(speed, from_=self.SPEED_MIN, to=self.SPEED_SLIDER_MAX, orient=tk.HORIZONTAL, length=110,
+                                     variable=self.var_speed_num, command=self._on_speed_slide)
+        self.speed_scale.pack(side=tk.LEFT, padx=(2, 4))
+        self._no_focus(self.speed_scale)
+        self.speed_scale.bind("<ButtonRelease-1>", lambda e: self._speed_apply_now())
+        self.speed_entry = self._entry(speed, self.var_speed, width=6, font="small")
+        self.speed_entry.configure(justify=tk.CENTER)
+        self.speed_entry.pack(side=tk.LEFT)
+        for seq in ("<Return>", "<KP_Enter>", "<FocusOut>"):
+            self.speed_entry.bind(seq, lambda e: self._speed_typed())
+        for seq in ("<Return>", "<KP_Enter>"):  # done typing: back to the transcript (Esc does that for every box)
+            self.speed_entry.bind(seq, self._back_to_transcript, add="+")
+        self.var_speed.trace_add("write", lambda *a: self._speed_sync_slider())
+        player.add(speed)
+        self.lbl_time = self._label(player, "0:00:00 / 0:00:00", font="mono_small", fg=T["fg_secondary"])
+        player.add(self.lbl_time)
+        self.var_follow = tk.BooleanVar(value=True)
+        self._persist["follow"] = self.var_follow
+        self.var_skip_cuts = tk.BooleanVar(value=True)
+        self._persist["skip_cuts"] = self.var_skip_cuts
+        self._persist["show_video"] = self.var_show_video
+        self.var_preview_original = tk.BooleanVar(value=False)  # the preview decodes the original recording (sharper)
+        self._persist["preview_original"] = self.var_preview_original
+        self.var_preview_original.trace_add("write", lambda *a: self.after_idle(self._video_refresh))
+        self.var_show_video.trace_add("write", lambda *a: self.after_idle(self._toggle_video_panel))
+        self.var_subtitles = tk.BooleanVar(value=bool(self.settings.get("video_subtitles")))
+        self.var_subtitles.trace_add("write", lambda *a: self._set_subtitles(bool(self.var_subtitles.get())))
+        # playing only: the video's own things (add, link, pictures, the reference …) are in the video's ⋯
+        player.add(self._dropdown(player, "Playback ▾", [
+            ("check", "Follow the text while playing", self.var_follow),
+            ("check", "Play a snippet when jumping to a segment", self.var_autoplay),
+            ("check", "Skip cut parts", self.var_skip_cuts),
+            ("Go to time…", self._goto_time_dialog),
+            ("-",),
+            ("check", "Show the video", self.var_show_video),
+            ("Video in its own window (⤢)", self._video_pop_out),
+            ("Sound from…  (the transcript's audio, or a video's)", self._sound_menu_popup),
+            ("check", "Subtitles on the video", self.var_subtitles),
+            ("-",),
+            ("Keyboard shortcuts…", self._show_shortcuts),
+        ]))
+        # the clicked word — “word”  time · p 92 % — at the end of the player's row, where there is room for it
+        self.lbl_word = self._label(player, "", font="small", fg=T["fg_dim"], anchor="w")
+        player.add(self.lbl_word)

@@ -28,52 +28,13 @@ def _key(fn):
 
 class EditorMixin:
     # ------------------------------------------------------------------ transcript editor
-    PLAYER_LATENCY_S = 0.25  # ffplay start-up delay; keeps the follow-along highlight in sync
     SHOW_FILTERS = ["All segments", "Uncertain", "Not checked", "With notes", "Cut"]
     EDIT_HINT = "Unchanged words keep their timing; corrected words are timed within the ones they replace. Every change is logged."
 
-    def _build_preview_tab(self):
-        """The Transcript tab, top to bottom: the mode switch and Edit's toolbar, the player, the info line, then the
-        transcript (Edit mode's text with the segment editor under it; Code mode lies under it) beside the video."""
-        tab = self.tab_preview
-        self._build_tx_toolbar(tab)
-        self._build_player_row(tab)
-        self._build_info_row(tab)
-        frame = self._build_tx_area(tab)
-        self._build_segment_editor(frame)
-        self._build_video_panel()
-        self._build_transcript_text(frame)
-        self._bind_transcript_keys(self.preview_text)
-        # player state
-        self.playing = False
-        self.play_pos = 0.0
-        self._play_from = 0.0
-        self._play_t0 = 0.0
-        self._play_until: Optional[float] = None
-        self._play_speed = 1.0
-        self._tick_job = None
-        self.span_starts: List[float] = []
-        self.span_lookup: Dict[Tuple[int, int], int] = {}
-        self.seg_ranges: Dict[int, Tuple[str, str]] = {}
-
-    def _build_tx_toolbar(self, tab):
+    def _build_tx_toolbar(self, holder):
+        """Edit mode's toolbar: what you use while reviewing stays visible; the rest is one click away in a menu."""
         T = THEME
-        # ---- the mode (Code / Edit, ⌘E), then the toolbar of that mode ----
-        toprow = tk.Frame(tab, bg=T["bg_panel"])
-        toprow.pack(fill=tk.X)
-        switch = tk.Frame(toprow, bg=T["bg_panel"])
-        switch.pack(side=tk.LEFT, anchor="n", padx=(5, 2), pady=5)
-        self.btn_mode_code = self._tool(switch, "Code", lambda: self._set_tx_mode("code"))
-        self.btn_mode_edit = self._tool(switch, "Edit", lambda: self._set_tx_mode("edit"))
-        for b in (self.btn_mode_code, self.btn_mode_edit):
-            b.configure(width=6)  # the same width: a switch, whichever is on
-        self.btn_mode_code.pack(side=tk.LEFT)
-        self.btn_mode_edit.pack(side=tk.LEFT)  # side by side: one switch
-        self.mode_holder = tk.Frame(toprow, bg=T["bg_panel"])
-        self.mode_holder.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        self.tx_mode = "edit"
-        # ---- the Edit toolbar: what you use while reviewing stays visible; the rest is one click away in a menu ----
-        bar = self._flow(self.mode_holder, padx=4, pady=5, bg=T["bg_panel"], one_line=True)  # one row; the rest in ⋯
+        bar = self._flow(holder, padx=4, pady=5, bg=T["bg_panel"], one_line=True)  # one row; the rest in ⋯
         bar.pack(fill=tk.X, pady=5)
         self.tx_bar = bar
         bar.add(self._dropdown(bar, "Transcript ▾", [
@@ -118,133 +79,6 @@ class EditorMixin:
         self.var_autoplay = tk.BooleanVar(value=True)
         self._persist["autoplay"] = self.var_autoplay
         self._persist["show_pct"] = self.var_show_pct
-
-    def _build_player_row(self, tab):
-        T = THEME
-        # ---- player: the controls; its options in one menu ----
-        player = self._flow(tab, padx=5, pady=5, bg=T["bg_card"])
-        player.pack(fill=tk.X, pady=(4, 0), ipady=3)
-        # back · play · forward, by a step chosen once (5–30 s); ⌘[ ⌘] jump one step, with ⇧ three
-        step = self._skip_step()
-        transport = tk.Frame(player, bg=T["bg_card"])
-        self.btn_back = self._tool(transport, f"⟲ {step} s", lambda: self._skip(-1), tip="Back one step  ⌘[   (three: ⇧⌘[)")
-        self.btn_play = ttk.Button(transport, text="▶", style=rounded.style_for(transport, "Play"), command=self._toggle_play)
-        self._tip(self.btn_play, "Play / pause  Space")
-        self._no_focus(self.btn_play)
-        self.btn_fwd = self._tool(transport, f"{step} s ⟳", lambda: self._skip(+1), tip="Forward one step  ⌘]   (three: ⇧⌘])")
-        for b in (self.btn_back, self.btn_play, self.btn_fwd):
-            b.pack(side=tk.LEFT, padx=(0, 2))
-        player.add(transport)
-        self.btn_step = self._dropdown(player, f"Step {step} s ▾", [(f"{s} seconds", lambda s=s: self._set_skip_step(s))
-                                                                   for s in self.SKIP_STEPS])
-        player.add(self.btn_step)
-        # speed: a slider, and the value can be typed (1.3, 1.3×, 130%)
-        self.var_speed = tk.StringVar(value="1×")
-        self._persist["speed"] = self.var_speed
-        self.var_speed_num = tk.DoubleVar(value=1.0)
-        speed = tk.Frame(player, bg=T["bg_card"])
-        self.speed_scale = ttk.Scale(speed, from_=self.SPEED_MIN, to=self.SPEED_SLIDER_MAX, orient=tk.HORIZONTAL, length=110,
-                                     variable=self.var_speed_num, command=self._on_speed_slide)
-        self.speed_scale.pack(side=tk.LEFT, padx=(2, 4))
-        self._no_focus(self.speed_scale)
-        self.speed_scale.bind("<ButtonRelease-1>", lambda e: self._speed_apply_now())
-        self.speed_entry = self._entry(speed, self.var_speed, width=6, font="small")
-        self.speed_entry.configure(justify=tk.CENTER)
-        self.speed_entry.pack(side=tk.LEFT)
-        for seq in ("<Return>", "<KP_Enter>", "<FocusOut>"):
-            self.speed_entry.bind(seq, lambda e: self._speed_typed())
-        for seq in ("<Return>", "<KP_Enter>"):  # done typing: back to the transcript (Esc does that for every box)
-            self.speed_entry.bind(seq, self._back_to_transcript, add="+")
-        self.var_speed.trace_add("write", lambda *a: self._speed_sync_slider())
-        player.add(speed)
-        self.lbl_time = self._label(player, "0:00:00 / 0:00:00", font="mono_small", fg=T["fg_secondary"])
-        player.add(self.lbl_time)
-        self.var_follow = tk.BooleanVar(value=True)
-        self._persist["follow"] = self.var_follow
-        self.var_skip_cuts = tk.BooleanVar(value=True)
-        self._persist["skip_cuts"] = self.var_skip_cuts
-        self._persist["show_video"] = self.var_show_video
-        self.var_preview_original = tk.BooleanVar(value=False)  # the preview decodes the original recording (sharper)
-        self._persist["preview_original"] = self.var_preview_original
-        self.var_preview_original.trace_add("write", lambda *a: self.after_idle(self._video_refresh))
-        self.var_show_video.trace_add("write", lambda *a: self.after_idle(self._toggle_video_panel))
-        self.var_subtitles = tk.BooleanVar(value=bool(self.settings.get("video_subtitles")))
-        self.var_subtitles.trace_add("write", lambda *a: self._set_subtitles(bool(self.var_subtitles.get())))
-        # playing only: the video's own things (add, link, pictures, the reference …) are in the video's ⋯
-        player.add(self._dropdown(player, "Playback ▾", [
-            ("check", "Follow the text while playing", self.var_follow),
-            ("check", "Play a snippet when jumping to a segment", self.var_autoplay),
-            ("check", "Skip cut parts", self.var_skip_cuts),
-            ("Go to time…", self._goto_time_dialog),
-            ("-",),
-            ("check", "Show the video", self.var_show_video),
-            ("Video in its own window (⤢)", self._video_pop_out),
-            ("Sound from…  (the transcript's audio, or a video's)", self._sound_menu_popup),
-            ("check", "Subtitles on the video", self.var_subtitles),
-            ("-",),
-            ("Keyboard shortcuts…", self._show_shortcuts),
-        ]))
-        # the clicked word — “word”  time · p 92 % — at the end of the player's row, where there is room for it
-        self.lbl_word = self._label(player, "", font="small", fg=T["fg_dim"], anchor="w")
-        player.add(self.lbl_word)
-
-    def _build_info_row(self, tab):
-        """The open transcript's summary line, and the transcript's text size on its right."""
-        T = THEME
-        info = tk.Frame(tab, bg=T["bg_panel"])
-        info.pack(fill=tk.X, pady=(6, 4))
-        # Fixed heights for the lines that change on every ↑/↓: if they grew or shrank, the transcript would jump.
-        top = tk.Frame(info, bg=T["bg_panel"])
-        top.pack(fill=tk.X)
-        # the transcript's text size: "Aa", a thin slider like the speed's (60–250 %), the size; double-click the size
-        # for 100 %, right-click for the steps (also View ▸, ⌘⌥+ / ⌘⌥−)
-        size = tk.Frame(top, bg=T["bg_panel"])
-        size.pack(side=tk.RIGHT)
-        aa = self._label(size, "Aa", font="small_bold", fg=T["fg_dim"], bg=T["bg_panel"])
-        aa.pack(side=tk.LEFT, padx=(8, 4))
-        self.var_text_size = tk.DoubleVar(value=self.transcript_scale * 100)
-        self.text_size_scale = ttk.Scale(size, from_=self.TRANSCRIPT_SIZES[0] * 100, to=self.TRANSCRIPT_SIZES[-1] * 100,
-                                         orient=tk.HORIZONTAL, length=90, variable=self.var_text_size,
-                                         style=rounded.surface_style(size, "Horizontal.TScale"),
-                                         command=lambda v: self._set_transcript_size(float(v) / 100, save=False))
-        self.text_size_scale.pack(side=tk.LEFT)
-        self.text_size_scale.bind("<ButtonRelease-1>", lambda e: self._set_transcript_size(self.var_text_size.get() / 100))
-        self._no_focus(self.text_size_scale)
-        self._tip(self.text_size_scale, "Text size of the transcript  ⌘⌥+ / ⌘⌥−")
-        self.lbl_text_size = self._label(size, f"{self.transcript_scale * 100:.0f}%", font="small", fg=T["fg_dim"], bg=T["bg_panel"], width=5,
-                                         cursor="hand2")
-        self.lbl_text_size.pack(side=tk.LEFT)
-        self.lbl_text_size.bind("<Double-Button-1>", lambda e: self._set_transcript_size(1.0))
-        size_menu = PopupMenu(self)
-        size_menu.add_command(label="Larger transcript text", command=lambda: self._transcript_size_step(+1),
-                              accelerator="⌘⌥+" if IS_MAC else "Ctrl+Alt++")
-        size_menu.add_command(label="Smaller transcript text", command=lambda: self._transcript_size_step(-1),
-                              accelerator="⌘⌥−" if IS_MAC else "Ctrl+Alt+−")
-        size_menu.add_command(label="Default size", command=lambda: self._set_transcript_size(1.0))
-        for w in (aa, self.lbl_text_size):
-            for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
-                w.bind(seq, lambda e: size_menu.tk_popup(e.x_root, e.y_root))
-        self.lbl_ci_summary = self._label(top, kbd("No transcript open. Select a finished job or use Open… (⇧⌘O)."), font="small",
-                                          fg=T["fg_secondary"], bg=T["bg_panel"], height=1, anchor="w", justify=tk.LEFT)
-        self.lbl_ci_summary.pack(side=tk.LEFT, fill=tk.X, expand=True)
-
-    def _build_tx_area(self, tab):
-        """The pane beside the video where Edit and Code mode lie one above the other; returns Edit mode's frame."""
-        T = THEME
-        self.tx_paned = tk.PanedWindow(tab, orient=tk.HORIZONTAL, sashwidth=6, sashrelief=tk.FLAT, bd=0, bg=T["bg_panel"], showhandle=False)
-        self.tx_paned.pack(fill=tk.BOTH, expand=True)
-        self._build_find_bar(tab, before=self.tx_paned)
-        # Edit mode and Code mode fill the same place, one above the other: a switch only raises the other one. (Taking
-        # one out of the pane and putting the other in made both texts lay out every line again: on the Mac, with a
-        # 5-hour transcript, a switch took 2 s.)
-        self.tx_modes = tk.Frame(self.tx_paned, bg=T["bg_panel"], width=600, height=400)
-        self.tx_paned.add(self.tx_modes, minsize=300, stretch="always")
-        frame = tk.Frame(self.tx_modes, bg=T["bg_panel"])
-        frame.place(x=0, y=0, relwidth=1, relheight=1)
-        self.tx_text_frame = frame  # Edit mode; Code mode (cd_split: the codebook and the coding view) lies under it
-        frame.rowconfigure(0, weight=1)
-        frame.columnconfigure(0, weight=1)
-        return frame
 
     def _build_segment_editor(self, frame):
         T = THEME
@@ -326,6 +160,9 @@ class EditorMixin:
     def _build_transcript_text(self, frame):
         """Edit mode's transcript: read-only text with the checked bar in its margin, and its tags."""
         T = THEME
+        self.span_starts: List[float] = []  # the drawn words: where each starts, by (segment, word), each line's tags
+        self.span_lookup: Dict[Tuple[int, int], int] = {}
+        self.seg_ranges: Dict[int, Tuple[str, str]] = {}
         # checked segments: a thin green bar in the margin beside their lines (instead of a ✓ in the text)
         self.check_bar = tk.Canvas(frame, width=self.CHECK_BAR_W, bg="#0b0d13", highlightthickness=0, bd=0)
         self.preview_text = tk.Text(frame, bg="#0b0d13", fg=T["fg_primary"], font=self.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
@@ -468,54 +305,6 @@ class EditorMixin:
 
     CHECK_BAR_W = 8
     TX_RESIZE_REST_MS = 160
-
-    def _tx_frame_resized(self, event):
-        """While the window (or a divider) is dragged, the transcript keeps its width: Tk would wrap a long session
-        anew for every pixel of the drag. It wraps once, at the new width, when the drag rests."""
-        size = (int(event.width), int(event.height))
-        last = self.__dict__.get("_txf_size")
-        self._txf_size = size
-        pt = self.preview_text
-        if not last or last[0] < 50 or size[0] == last[0]:
-            if self.__dict__.get("_tx_frozen"):
-                self._tx_freeze_height(size)
-            return  # the first time, or only taller / shorter: nothing to wrap again
-        if not self.__dict__.get("_tx_frozen"):
-            try:
-                self._tx_frozen = (pt.winfo_x(), pt.winfo_y(), pt.winfo_width(), last[1] - pt.winfo_height())
-                pt.grid_remove()
-            except tk.TclError:
-                self._tx_frozen = None
-                return
-        self._tx_freeze_height(size)
-        job = self.__dict__.get("_tx_unfreeze_job")
-        if job is not None:
-            try:
-                self.after_cancel(job)
-            except tk.TclError:
-                pass
-        self._tx_unfreeze_job = self.after(self.TX_RESIZE_REST_MS, self._tx_unfreeze)
-
-    def _tx_freeze_height(self, size):
-        x, y, w, margin = self._tx_frozen
-        try:
-            self.preview_text.place(in_=self.tx_text_frame, x=x, y=y, width=w, height=max(40, size[1] - margin))
-        except tk.TclError:
-            pass
-
-    def _tx_unfreeze(self):
-        self._tx_unfreeze_job = None
-        if not self.__dict__.get("_tx_frozen"):
-            return
-        self._tx_frozen = None
-        anchor = self._view_anchor() if self.__dict__.get("word_spans") else None
-        try:
-            self.preview_text.place_forget()
-            self.preview_text.grid()
-        except tk.TclError:
-            return
-        if anchor:  # the same words at the top after wrapping anew
-            self.after_idle(lambda: self._restore_view_anchor(anchor))
 
     def _show_note_row(self, show: bool):
         row = self.__dict__.get("note_row")

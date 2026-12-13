@@ -329,7 +329,7 @@ for want in ("Add a video from another device…", "Videos & clips of this trans
              "Subtitles", "Reference picture", "Picture of this moment (P)", "Add photos to place on the timeline…",
              "Sharper preview: from the original recording"):
     assert want in labels, (want, labels)
-import condense.gui.editor as ed_mod
+import condense.gui.player as ed_mod  # (the player row, with its Playback ▾)
 text = Path(ed_mod.__file__).read_text()
 playback = text[text.index('"Playback ▾"'):text.index("]))", text.index('"Playback ▾"'))]
 assert "Link a video" not in playback and "Picture of this moment" not in playback and "Subtitles on the video" in playback
