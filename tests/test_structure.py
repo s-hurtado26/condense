@@ -50,3 +50,28 @@ def test_version_and_cli():
 
     assert condense.__version__
     assert main(["--version"]) == 0
+
+
+def test_one_file_chooser():
+    """Every file and folder chooser goes through gui/file_dialogs.py, so all of them look and act the same (on Linux
+    the desktop's own; elsewhere the system's) — no module opens Tk's dialogs by itself."""
+    direct = []
+    for path, mod in _modules():
+        if mod == "condense.gui.file_dialogs":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "filedialog":
+                direct.append(f"{mod}:{node.lineno} filedialog.{node.attr}")
+    assert not direct, direct
+
+
+def test_retired_settings_dropped(tmp_path, monkeypatch):
+    import json
+
+    from condense.settings import SettingsStore
+
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"commentary_include": ["memo"], "commentary_minutes": 2}), encoding="utf-8")
+    monkeypatch.setattr(SettingsStore, "PATH", path)
+    monkeypatch.setattr(SettingsStore, "_migrate", classmethod(lambda cls: None))
+    assert SettingsStore.load() == {"commentary_minutes": 2}

@@ -218,9 +218,6 @@ class VideoMixin:
             w, h = 480, 270
         return max(160, min(3840, w)) // 2 * 2, max(90, min(2160, h)) // 2 * 2
 
-    def _video_width(self) -> int:
-        return self._video_size()[0]
-
     def _video_ffmpeg(self, media: Path, pos: float, single: bool, duration: Optional[float] = None) -> List[str]:
         """pos: position in the video file (already mapped from transcript time). duration: stop after that long."""
         cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin"]
@@ -648,17 +645,3 @@ class VideoMixin:
             self._video_start(self._current_pos())
         else:
             self._video_still(self.__dict__.get("play_pos", 0.0))
-
-    def _apply_speaker_mapping(self, mapping: Dict[str, str]):
-        doc = self.active_doc
-        if doc is None:
-            return
-        count = doc.rename_speakers(mapping)
-        if not count:
-            return
-        pairs = ", ".join(f"{o} → {n}" for o, n in mapping.items())
-        if self._commit(f"Renamed {pairs}.") is not None:
-            self._rerender()
-            if self.edit_seg_idx is not None:
-                self._load_segment_into_editor(self.edit_seg_idx)
-            self._append_log(f"Renamed {pairs} ({count} segments); transcript and exports updated.", "SUCCESS")

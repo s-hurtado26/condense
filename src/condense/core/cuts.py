@@ -6,7 +6,7 @@ the exported transcript's timestamps match the exported video exactly (what MAXQ
 """
 import bisect
 import copy
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Sequence, Tuple
 
 Range = Tuple[float, float]
 JOIN_GAP = 0.05  # cuts closer than this are merged into one
@@ -123,11 +123,3 @@ def llc_text(media_name: str, kept: Sequence[Range]) -> str:
 def describe(cuts: Sequence[Range]) -> str:
     total = sum(e - s for s, e in cuts)
     return f"{len(cuts)} cut(s), {int(total // 60)} min {int(total % 60)} s"
-
-
-def next_cut_end(cuts: Sequence[Range], t: float) -> Optional[float]:
-    """If t lies inside a cut, where that cut ends (the player jumps there)."""
-    for s, e in cuts:
-        if s <= t < e - 0.05:
-            return e
-    return None

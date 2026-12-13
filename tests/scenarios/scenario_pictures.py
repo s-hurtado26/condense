@@ -142,16 +142,23 @@ assert h2[1] - h2[0] < h[1] - h[0]
 app._cdt_toggle_fold("pictures")
 ok(f"{h[1] - h[0]} → {h2[1] - h2[0]} px, and open again")
 
-print("[6] export: a Word document with the pictures in time order, and the images full size")
+print("[6] export (Report…, pictures only): a Word document with the pictures in time order, and the images full size")
 target = W / "G2_pictures.docx"
-r = app._pictures_export_dialog(str(target), wait=True)
-assert r and r["pictures"] == 5 and r["missing"] == 0, r
+rp = app._report_dialog()
+rp["layout"].set("entries"); rp["scope"].set("doc"); rp["picture_files"].set(True)
+for k, v in rp["include"].items():
+    v.set(k == "picture")
+rp["context"].set(False); rp["photos"].set(False); rp["filmstrip"].set(0); rp["sheet"].set(False); rp["passage"].set("none")
+r = rp["go"](target=target, wait=True, open_after=False)
+assert r and r["entries"] == 5 and len(r["images"]) == 5, r
 with zipfile.ZipFile(target) as z:
     media_files = [n for n in z.namelist() if n.startswith("word/media/")]
     body = z.read("word/document.xml").decode()
-assert len(media_files) == 5, media_files
+assert len([n for n in media_files if n.endswith((".jpeg", ".jpg"))]) == 5, media_files  # (the PNGs: timelines)
 order = [body.index(t) for t in ("0:00:02", "0:00:20", "0:00:30", "0:00:40", "0:00:50")]
-assert order == sorted(order) and "Prototype, first version" in body and "cardboard model" in body
+assert order == sorted(order), order
+assert "Prototype, first version" in body and "cardboard model" in body
+assert "5 picture(s) full size in G2_pictures_images" in app.lbl_status.cget("text"), app.lbl_status.cget("text")
 imgs = sorted(p.name for p in (W / "G2_pictures_images").iterdir())
 assert len(imgs) == 5 and pl.image_size((W / "G2_pictures_images" / imgs[3]).read_bytes()) == (640, 360), imgs
 ok(f"{target.name}: 5 pictures in time order with titles and notes; images: {imgs[:2]}…")
@@ -195,11 +202,15 @@ ok("a code removed; removing the picture removes its codes, undo brings both bac
 app._render_doc(TD.load(d.path))
 bars = [it for it in app._cdt_items() if it[0] == "bar"]
 assert len(bars) >= 1 or not app.cdt.get("lanes"), bars
-r = app._pictures_export_dialog(str(W / "G2_codes.docx"), wait=True)
+rp = app._report_dialog()
+rp["layout"].set("code"); rp["include"]["coding"].set(True)
+for cid, v in rp["codes"].items():
+    v.set(True)
+rp["go"](target=W / "G2_codes.docx", wait=True, open_after=False)
 with zipfile.ZipFile(W / "G2_codes.docx") as z:
     body = z.read("word/document.xml").decode()
-assert "Codes: " in body and "Building" in body and "Tools in use" in body
-ok("the Word export lists each picture's codes")
+assert "Building" in body and "Tools in use" in body
+ok("the code report (Report…) has the pictures under their codes")
 
 print("[8] + Add ▾ on the timeline; episodes coded like pictures (their codes follow them)")
 app._render_doc(TD.load(d.path))
@@ -237,6 +248,8 @@ app.cdt["in"] = app.cdt["out"] = None
 rp = app._report_dialog()
 assert rp["chosen"]() and set(rp["include"]) == {"comment", "memo", "coding", "picture", "episode"}
 rp["layout"].set("code")
+for v in rp["codes"].values():
+    v.set(False)                                               # (the codes ticked in [7] are remembered)
 rp["codes"][k_tool].set(True)
 assert rp["chosen_codes"]() == [k_tool, sub], rp["chosen_codes"]()   # with its subcode
 rp["filmstrip"].set(4); rp["photos"].set(True); rp["context"].set(True); rp["frames"].set(1)

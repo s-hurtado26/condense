@@ -125,9 +125,6 @@ class ReviewMarksMixin:
         self.edit_text.focus_set()
 
     # ----- markers -----
-    def _show_marker_menu(self):
-        self.marker_menu.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
-
     def _insert_marker(self, template: str):
         if self.active_doc is None or self.edit_seg_idx is None:
             self.lbl_status.config(text="Click a word to open its segment, then insert the marker where it belongs.")

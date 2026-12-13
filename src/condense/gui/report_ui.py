@@ -2,17 +2,22 @@
 
 - which transcripts: this one, or the project's ticked by Day, Group, Type (the shared picker);
 - what goes in: comments, coding memos, the codings of chosen codes, pictures, episodes;
-- how it is laid out: one entry each (Word), by code — a code report (Word), in blocks of a few minutes (spreadsheet),
-  or the overview of days, sections and episodes (spreadsheet);
+- how it is laid out: one entry each (Word), by code — a code report (Word), the codes workbook (spreadsheet), in
+  blocks of a few minutes (spreadsheet), or the overview of days, sections and episodes (spreadsheet) — each with its
+  own few options under it;
 - the screenshots of each entry: 1–3 frames, from every video of the session side by side, the photos placed in its
   stretch, a filmstrip across a long one, and the timeline around it (sections, episodes, codes, pictures).
 
-The Word layouts are written by core/comment_report.py, the blocks by core/commentary.py, the overview by
-core/timeline_export.py (its own dialog, which has the overview's options).
+The Word layouts are written by core/comment_report.py, the blocks by core/commentary.py, the workbook by
+core/retrieval.py, the overview by core/timeline_export.py. Every file is chosen with the one save dialog
+(file_dialogs.py).
 """
 from condense.core import commentary as cm
+from condense.core import project as proj
+from condense.core import sections as seclib
+from condense.core import timeline_export as tx
 from condense.gui._common import *  # noqa: F401,F403
-from condense.gui.widgets import ScrollFrame
+from condense.gui.widgets import FlowFrame, ScrollFrame
 
 LAYOUTS = (("entries", "One entry each (Word)"), ("code", "By code — a code report (Word)"),
            ("workbook", "Codes workbook — every coded passage, counts per transcript, Group, Day …, co-occurrence (spreadsheet)"),
@@ -20,6 +25,7 @@ LAYOUTS = (("entries", "One entry each (Word)"), ("code", "By code — a code re
 KINDS = (("comment", "comments"), ("memo", "coding memos"), ("coding", "codings of the codes ticked below"),
          ("picture", "pictures"), ("episode", "episodes"))
 FILMSTRIP = ((0, "no filmstrip"), (4, "4"), (6, "6"), (8, "8 small frames across a long entry"))
+SLOT_NAMES = {60: "1 min", 120: "2 min", 300: "5 min", 600: "10 min", 900: "15 min"}
 
 
 class ReportMixin:
@@ -56,6 +62,9 @@ class ReportMixin:
             v = tk.BooleanVar(value=key in inc)
             st["include"][key] = v
             self._check(line, label, v, bg=bg, font="small").pack(side=tk.LEFT, padx=(0, 10))
+        st["picture_files"] = tk.BooleanVar(value=bool(s.get("report_picture_files", False)))
+        self._check(box, "Word: the pictures also full size, in a folder beside the report", st["picture_files"], bg=bg,
+                    font="small").pack(anchor="w", padx=(22, 0))
         # codes (for "codings of the codes ticked")
         cb = self._cd_codebook()
         st["codes"] = {}
@@ -74,7 +83,7 @@ class ReportMixin:
         self._label(box, "Laid out", font="small", bg=bg).pack(anchor="w", pady=(10, 0))
         for key, label in LAYOUTS:
             self._radio(box, label, st["layout"], key).pack(anchor="w")
-        st["minutes"] = tk.IntVar(value=int(s.get("commentary_minutes", 5)))
+        self._report_layout_options(box, bg, st, project)
         # screenshots
         self._label(box, "Screenshots (Word)", font="small", bg=bg).pack(anchor="w", pady=(10, 0))
         st["frames"] = tk.IntVar(value=int(s.get("comment_report_frames", 2)))
@@ -160,7 +169,10 @@ class ReportMixin:
                      report_photos=st["photos"].get(), report_context=st["context"].get(),
                      report_filmstrip=st["filmstrip"].get(), comment_report_frames=st["frames"].get(),
                      comment_report_passage=st["passage"].get(), comment_report_sheet=st["sheet"].get(),
-                     comment_report_pseudonyms=st["pseudo"].get(), report_order=st["order"].get())
+                     comment_report_pseudonyms=st["pseudo"].get(), report_order=st["order"].get(),
+                     report_picture_files=bool(st["picture_files"].get()), commentary_minutes=int(st["minutes"].get() or 5),
+                     commentary_per_sheet=bool(st["per_sheet"].get()), timeline_slot=int(st["slot"].get()),
+                     timeline_comments=bool(st["comment_rows"].get()))
 
         def go(target: Optional[Path] = None, wait: bool = False, open_after: bool = True):
             layout = st["layout"].get()
@@ -170,8 +182,7 @@ class ReportMixin:
                 include.append("coding")
             if layout == "overview":
                 remember(include, layout)
-                win.destroy()
-                return self._timeline_export_dialog()
+                return write_overview(target, open_after)
             if not include:
                 st["progress"].config(text="Tick at least one of comments, memos, codings, pictures, episodes.")
                 return None
@@ -190,25 +201,34 @@ class ReportMixin:
             if layout == "workbook":
                 return write_workbook(sessions, codes, base, folder, pseudo, target)
             if layout == "blocks":
+                kinds = [k for k in include if k in ("comment", "memo")]
+                if not kinds:
+                    st["progress"].config(text="The blocks have comments and coding memos: tick one of them.")
+                    return None
+                minutes = int(st["minutes"].get() or 5)
                 if target is None:
-                    target = filedialog.asksaveasfilename(parent=win, title="Report in blocks (spreadsheet)", initialdir=str(folder),
-                                                          initialfile=f"{base}_commentary.xlsx", defaultextension=".xlsx",
-                                                          filetypes=[("Excel", "*.xlsx"), ("CSV", "*.csv")])
+                    xlsx = cm.can_write_xlsx()
+                    target = self._ask_save_file("Report in blocks (spreadsheet)", str(folder),
+                                                 f"{base}_commentary_{minutes}min.{'xlsx' if xlsx else 'csv'}",
+                                                 ".xlsx" if xlsx else ".csv",
+                                                 ([("Excel", "*.xlsx")] if xlsx else []) + [("CSV", "*.csv")], parent=win)
                     if not target:
                         return None
-                res = cm.export(sessions, Path(target), st["minutes"].get(), cb,
-                                tuple(k for k in include if k in ("comment", "memo")), bool(st["frames"].get()),
-                                False, st.get("attributes") or [])
-                st["progress"].config(text=f"Wrote {Path(target).name}: {res.get('rows', 0)} rows.")
-                return res
+                target = Path(target)
+                return self._commentary_export(sessions, target, minutes, kinds,
+                                               bool(st["frames"].get()) and target.suffix.lower() == ".xlsx",
+                                               bool(st["per_sheet"].get()) and len(sessions) > 1,
+                                               st.get("attributes") or [], label=st["progress"], wait=wait,
+                                               open_after=open_after)
             if target is None:
                 suffix = "_codes" if layout == "code" else "_report"
-                target = filedialog.asksaveasfilename(parent=win, title="Report (Word)", initialdir=str(folder),
-                                                      initialfile=f"{base}{suffix}.docx", defaultextension=".docx",
-                                                      filetypes=[("Word", "*.docx")])
+                target = self._ask_save_file("Report (Word)", str(folder), f"{base}{suffix}.docx", ".docx",
+                                             [("Word", "*.docx")], parent=win)
                 if not target:
                     return None
             target = Path(target)
+            images_dir = (target.with_name(target.stem + "_images")
+                          if st["picture_files"].get() and "picture" in include else None)
             sheet = target.with_suffix(".xlsx" if cm.can_write_xlsx() else ".csv") if st["sheet"].get() else None
             shots = {"frames": st["frames"].get(), "all_videos": st["all_videos"].get(), "photos": st["photos"].get(),
                      "filmstrip": st["filmstrip"].get(), "context": st["context"].get()}
@@ -217,7 +237,8 @@ class ReportMixin:
                                                repl if pseudo else {}, st["levels"] if st["order"].get() == "project"
                                                else list(reversed(st["levels"])), sheet, st.get("attributes") or [], title,
                                                label=st["progress"], wait=wait, open_after=open_after, shots=shots,
-                                               codes=codes, group_by="code" if layout == "code" else "transcript")
+                                               codes=codes, group_by="code" if layout == "code" else "transcript",
+                                               images_dir=images_dir)
 
         def write_workbook(sessions, codes, base, folder, pseudo, target):
             from condense.core import retrieval as rt
@@ -225,9 +246,8 @@ class ReportMixin:
                 st["progress"].config(text="The codes workbook needs openpyxl (pip install openpyxl).")
                 return None
             if target is None:
-                target = filedialog.asksaveasfilename(parent=win, title="Codes workbook (spreadsheet)", initialdir=str(folder),
-                                                      initialfile=f"{base}_codes.xlsx", defaultextension=".xlsx",
-                                                      filetypes=[("Excel", "*.xlsx")])
+                target = self._ask_save_file("Codes workbook (spreadsheet)", str(folder), f"{base}_codes.xlsx", ".xlsx",
+                                             [("Excel", "*.xlsx")], parent=win)
                 if not target:
                     return None
             st["progress"].config(text="Reading the transcripts…")
@@ -240,8 +260,122 @@ class ReportMixin:
                                        f"transcript(s), their counts, co-occurrence and the codebook.")
             return {"path": path, "rows": len(rows)}
 
+        def write_overview(target, open_after: bool):
+            if project is None:
+                st["progress"].config(text="The overview is of a project: open or start one first.")
+                return None
+            ov = self._report_overview_choices(st, project)
+            if not ov["days"]:
+                st["progress"].config(text="Tick at least one day.")
+                return None
+            if target is None:
+                target = self._ask_save_file("Overview: days, sections, episodes (spreadsheet)", str(project),
+                                             f"{project.name}_timeline.xlsx", ".xlsx",
+                                             [("Excel", "*.xlsx"), ("CSV", "*.csv")], parent=win)
+                if not target:
+                    return None
+            target = Path(target)
+            slot = int(st["slot"].get())
+            st["progress"].config(text="Writing…")
+            try:
+                grid = tx.build(project, ov["rows"], slot_s=slot, episode_types=ov["types"],
+                                comments=bool(st["comment_rows"].get()), days=ov["days"], groups=ov["groups"])
+                if target.suffix.lower() != ".csv" and not cm.can_write_xlsx():
+                    target = target.with_suffix(".csv")
+                tx.write(grid, target, title=f"{project.name} — timeline")
+            except Exception as exc:  # noqa: BLE001  (e.g. the file is open in Excel)
+                st["progress"].config(text=f"Could not write it: {exc}")
+                return None
+            text = (f"Overview: {len(ov['days'])} day(s), {grid['slots']} columns of {SLOT_NAMES.get(slot, slot)} "
+                    f"→ {target.name}")
+            st["progress"].config(text=text)
+            self.lbl_status.config(text=text)
+            if open_after:
+                self._open_externally(target)
+            return grid
+
         self._tool(brow, "Write the report…", lambda: go(), primary=True).pack(side=tk.RIGHT)
         self._tool(brow, "Close", win.destroy).pack(side=tk.RIGHT, padx=6)
         st["go"], st["chosen_codes"] = go, chosen_codes
         self._report_win = st
         return st
+
+    def _report_layout_options(self, box, bg: str, st: Dict, project) -> None:
+        """The few options of the spreadsheet layouts, shown under the layouts while one of them is chosen: the blocks'
+        length and a sheet per transcript; the overview's column length, comment rows and kinds of episode (its days and
+        groups are the project's ticked above)."""
+        T = THEME
+        s = self.settings
+        st["minutes"] = tk.StringVar(value=str(int(s.get("commentary_minutes", 5))))
+        st["per_sheet"] = tk.BooleanVar(value=bool(s.get("commentary_per_sheet", False)))
+        st["slot"] = tk.IntVar(value=int(s.get("timeline_slot", 300)))
+        st["comment_rows"] = tk.BooleanVar(value=bool(s.get("timeline_comments", False)))
+        st["types"] = {}
+        holder = tk.Frame(box, bg=bg)
+        holder.pack(fill=tk.X, padx=(22, 0))
+        blocks = tk.Frame(holder, bg=bg)
+        row = tk.Frame(blocks, bg=bg)
+        row.pack(fill=tk.X, pady=(2, 0))
+        self._label(row, "Blocks of", font="small", bg=bg).pack(side=tk.LEFT)
+        ttk.Combobox(row, textvariable=st["minutes"], values=[str(m) for m in cm.BLOCK_MINUTES], width=4, state="readonly",
+                     font=self.f["small"]).pack(side=tk.LEFT, padx=6)
+        self._label(row, "minutes", font="small", bg=bg).pack(side=tk.LEFT)
+        self._check(blocks, "Several transcripts: also a sheet for each", st["per_sheet"], bg=bg,
+                    font="small").pack(anchor="w")
+        overview = tk.Frame(holder, bg=bg)
+        self._label(overview, "The project's days ticked above: a row for each with its workshop sections, then a row per "
+                              "group with its episodes. Excel keeps the colours; CSV has the same text without them.",
+                    font="small", fg=T["fg_secondary"], bg=bg, wraplength=540, justify=tk.LEFT,
+                    anchor="w").pack(fill=tk.X, pady=(2, 0))
+        srow = tk.Frame(overview, bg=bg)
+        srow.pack(fill=tk.X, pady=(2, 0))
+        self._label(srow, "A column", font="small", fg=T["fg_secondary"], bg=bg).pack(side=tk.LEFT, padx=(0, 6))
+        for sec, name in SLOT_NAMES.items():
+            self._radio(srow, name, st["slot"], sec).pack(side=tk.LEFT, padx=(0, 8))
+        types = list(proj.project_settings(project).get("episode_types") or []) if project is not None else []
+        if types:
+            trow = tk.Frame(overview, bg=bg)
+            trow.pack(fill=tk.X, pady=(2, 0))
+            self._label(trow, "Episodes", font="small", fg=T["fg_secondary"], bg=bg).pack(side=tk.LEFT, anchor="n",
+                                                                                         padx=(0, 6))
+            flow = FlowFrame(trow, padx=6, pady=2, bg=bg)
+            flow.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            for t in types:
+                st["types"][t] = tk.BooleanVar(value=True)
+                flow.add(self._check(flow, t, st["types"][t], bg=bg, font="small"))
+        self._check(overview, "A row under each group with how many comments each column has", st["comment_rows"],
+                    bg=bg, font="small").pack(anchor="w")
+
+        def show(*_a):
+            layout = st["layout"].get()
+            for key, frame in (("blocks", blocks), ("overview", overview)):
+                if layout == key:
+                    frame.pack(fill=tk.X, pady=(2, 4))
+                else:
+                    frame.pack_forget()
+        st["layout_options"] = {"blocks": blocks, "overview": overview}
+        st["layout"].trace_add("write", show)
+        show()
+
+    def _report_overview_choices(self, st: Dict, project) -> Dict:
+        """The overview's rows, days, groups and kinds of episode: the project's days and groups as ticked in the
+        transcript boxes (a day with sections but no transcript yet is in, unless a box says otherwise)."""
+        project = Path(project)
+        rows = [r for r in proj.overview(project, cache=self._overview_cache(project)) if "error" not in r]
+        levels = proj.project_settings(project)["levels"]
+        data = seclib.load(project)
+        day_level = data.get("level") or seclib.agenda_level(levels)
+        group_level = next((n for n in reversed(levels) if n != day_level), "")
+        filters = st.get("filters") or {}
+
+        def ticked(level: str, value: str) -> bool:
+            var = filters.get(level, {}).get(value)
+            return True if var is None else bool(var.get())
+
+        days = sorted({str(dict(r.get("levels") or []).get(day_level, "")) for r in rows} | set(data.get("days") or {}),
+                      key=proj.natural_key)
+        groups = (sorted({str(dict(r.get("levels") or []).get(group_level, "")) for r in rows} | set(proj.groups_in(project)),
+                         key=proj.natural_key) if group_level else [])
+        return {"rows": rows, "days": [d for d in days if d and ticked(day_level, d)],
+                "groups": [g for g in groups if g and ticked(group_level, g)] if groups else None,
+                "types": [t for t, v in st["types"].items() if v.get()] if st["types"] else None}

@@ -295,8 +295,8 @@ class PicturesMixin:
             if not data:
                 return None
             name = f"{piclib.when(q).replace(':', '-').replace(' ', '')} {q.get('title') or doc.base_name}".strip()
-            path = filedialog.asksaveasfilename(parent=win, title="Save the picture", initialfile=f"{name}.jpg",
-                                                defaultextension=".jpg", filetypes=[("JPEG", "*.jpg")])
+            path = self._ask_save_file("Save the picture", str(doc.out_dir), f"{name}.jpg", ".jpg", [("JPEG", "*.jpg")],
+                                       parent=win)
             if path:
                 Path(path).write_bytes(data)
                 self.lbl_status.config(text=f"Saved {Path(path).name} (full size).")
@@ -399,61 +399,3 @@ class PicturesMixin:
                 self._pic_thumb_work()
         else:
             self.after(120, self._pic_thumb_poll)
-
-    # ----- export -----
-    def _pictures_export_dialog(self, target: Optional[str] = None, wait: bool = False):
-        doc = self.active_doc
-        if doc is None:
-            self.lbl_status.config(text="Open a transcript first.")
-            return None
-        n = len(piclib.placed(doc))
-        if not n:
-            messagebox.showinfo("Pictures", "This transcript has no pictures on its timeline yet.\n\nAdd one with Picture "
-                                "(under the video) or Playback ▾ ▸ Add photos…", parent=self)
-            return None
-        if target is None:
-            target = filedialog.asksaveasfilename(parent=self, title="Pictures of the session (Word)",
-                                                  initialdir=str(doc.out_dir), initialfile=f"{doc.base_name}_pictures.docx",
-                                                  defaultextension=".docx", filetypes=[("Word", "*.docx")])
-            if not target:
-                return None
-        target = Path(target)
-        images = target.with_name(target.stem + "_images")
-        out: Dict = {}
-        stop = threading.Event()
-        cb = self._cd_codebook()
-        names = {c["id"]: c["name"] for _d, c in cb.ordered()} if cb else {}
-
-        def work():
-            try:
-                out["res"] = piclib.export(doc, target, images, section_at=self._section_name_at,
-                                           progress=lambda f: out.__setitem__("progress", f), stop=stop, code_names=names)
-            except Exception as exc:  # noqa: BLE001
-                out["error"] = str(exc) or type(exc).__name__
-
-        def finish():
-            if "error" in out:
-                messagebox.showerror("Pictures", f"Could not write {target.name}:\n\n{out['error']}", parent=self)
-                return
-            r = out["res"]
-            self.lbl_status.config(text=f"Wrote {target.name} with {r['pictures']} picture(s), and the images in "
-                                        f"{images.name}" + (f" ({r['missing']} not found)" if r["missing"] else "") + ".")
-            self._append_log(f"Pictures of {doc.base_name}: {target} and {images}", "SUCCESS")
-
-        self.lbl_status.config(text=f"Writing {n} picture(s) to {target.name}…")
-        if wait:
-            work()
-            finish()
-            return out.get("res")
-
-        def poll():
-            if "res" in out or "error" in out:
-                finish()
-                return
-            f = out.get("progress")
-            if f:
-                self.lbl_status.config(text=f"Writing the pictures to {target.name}… {f:.0%}")
-            self.after(200, poll)
-        threading.Thread(target=work, daemon=True).start()
-        self.after(200, poll)
-        return None

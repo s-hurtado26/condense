@@ -1,21 +1,8 @@
 """Persisted GUI settings."""
 import json
-import math
 import os
-import platform
-import plistlib
-import queue
-import re
 import shutil
-import statistics
-import subprocess
-import sys
-import tempfile
-import threading
-import time
-from datetime import datetime
-from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Dict
 
 from condense.platform import APP_SUPPORT_DIR, LEGACY_APP_SUPPORT_DIR
 
@@ -24,6 +11,8 @@ class SettingsStore:
     """GUI settings persisted between launches (never the Hugging Face token)."""
 
     PATH = APP_SUPPORT_DIR / "settings.json"
+    # Keys of dialogs that are gone (0.42: the old comment report and commentary dialogs): dropped when read.
+    RETIRED = ("comment_report_include", "commentary_include", "commentary_frames")
 
     @classmethod
     def _migrate(cls) -> None:
@@ -39,9 +28,14 @@ class SettingsStore:
     def load(cls) -> Dict:
         cls._migrate()
         try:
-            return json.loads(cls.PATH.read_text(encoding="utf-8"))
+            data = json.loads(cls.PATH.read_text(encoding="utf-8"))
         except Exception:
             return {}
+        if not isinstance(data, dict):
+            return {}
+        for key in cls.RETIRED:
+            data.pop(key, None)
+        return data
 
     @classmethod
     def save(cls, data: Dict) -> None:

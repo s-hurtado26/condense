@@ -184,7 +184,26 @@ os.environ["FAKE_DIALOG_OUT"] = f"{media / 'P02.mp4'}\n"
 assert app._ask_open_files("Add", str(drive), pipe.MEDIA_FILETYPES) == (str(media / "P02.mp4"),)
 k = last()
 assert k[0].endswith("kdialog") and k[3:5] == ["--getopenfilename", str(drive)] and "--separate-output" in k and "|Video Files" in k[5]
+os.environ["FAKE_DIALOG_OUT"] = f"{drive}/report\n"                       # saving: every export
+assert app._ask_save_file("Report (Word)", str(drive), "G2_report.docx", ".docx", [("Word", "*.docx")]) == f"{drive}/report.docx"
+k = last()
+assert k[3:5] == ["--getsavefilename", f"{drive}/G2_report.docx"] and k[5] == "*.docx *.DOCX|Word", k
 os.environ.pop("XDG_CURRENT_DESKTOP")
+os.environ["FAKE_DIALOG_OUT"] = f"{drive}/timeline.csv\n"
+assert app._ask_save_file("Overview", str(drive), "p_timeline.xlsx", ".xlsx", [("Excel", "*.xlsx"), ("CSV", "*.csv")]) == f"{drive}/timeline.csv"
+a = last()
+assert a[1:3] == ["--file-selection", "--save"] and f"--filename={drive}/p_timeline.xlsx" in a and "--confirm-overwrite" in a, a
+assert "--file-filter=Excel | *.xlsx *.XLSX" in a and "--file-filter=CSV | *.csv *.CSV" in a, a
+fd._ZENITY_MAJOR.clear()
+os.environ["FAKE_ZENITY_VERSION"] = "4.0.1"                                  # zenity 4 asks by itself, without the option
+app._ask_save_file("Overview", str(drive), "p_timeline.xlsx", ".xlsx", [("Excel", "*.xlsx")])
+assert "--confirm-overwrite" not in last() and "--save" in last()
+os.environ["FAKE_DIALOG_CODE"] = "1"
+assert app._ask_save_file("Overview", str(drive), "p_timeline.xlsx", ".xlsx") == ""   # cancelled
+os.environ["FAKE_DIALOG_CODE"] = "5"                                                   # broken -> Tk's dialog
+pipe.filedialog.asksaveasfilename = lambda **k: "/from/tk.xlsx"
+assert app._ask_save_file("Overview", str(drive), "p_timeline.xlsx", ".xlsx") == "/from/tk.xlsx"
+os.environ["FAKE_DIALOG_CODE"] = "0"
 os.environ["CONDENSE_FILE_DIALOG"] = "tk"
 assert fd.native_backend() == "tk"
 os.environ.pop("CONDENSE_FILE_DIALOG")
@@ -194,7 +213,7 @@ os.environ["FAKE_DIALOG_OUT"] = f"{media / 'P02.mp4'}\n"
 app._add_videos()
 assert len(app.jobs) == before + 1 and app.settings["last_add_dir"] == str(media)
 ok("zenity (GNOME) or kdialog (KDE): multi-select, .MP4 matched too, starts in the last folder (or home if the drive is gone), "
-   "cancel = nothing, failure → Tk's dialog; Add Videos uses it")
+   "cancel = nothing, failure → Tk's dialog; Add Videos uses it; saving (every export) too, the extension added")
 
 
 print("[10] Ctrl+Enter (save, check, next) works from the transcript too, but only on the Transcript tab")

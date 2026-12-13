@@ -136,10 +136,6 @@ class TaskCards(tk.Frame):
         ids = iids[0] if len(iids) == 1 and isinstance(iids[0], (list, tuple)) else iids
         self._select(list(self._sel) + [str(i) for i in ids if str(i) not in self._sel])
 
-    def selection_remove(self, *iids):
-        ids = {str(i) for i in (iids[0] if len(iids) == 1 and isinstance(iids[0], (list, tuple)) else iids)}
-        self._select([i for i in self._sel if i not in ids])
-
     def see(self, iid):
         for y0, y1, i in self._spans:
             if i == str(iid):
