@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.62.1 — 2026-12-13
+
+A faster test suite. (Speed, step one.) The app is unchanged.
+
+- **The end-to-end scenarios run side by side,** as many at a time as there are processors. They share nothing (each
+  has its own copy of the media and its own home folder); one after another they took about 70 s.
+- **The test of the quality search no longer encodes for real:** it checks how the search chooses, and each sample
+  is now a file of the right size written at once (51 s → under 1 s). The real encoder is still tested by the others.
+- The test camera clip is 10 s instead of 14 (still long enough that the size sample comes from the middle).
+- Locally (2 processors) the suite went from 4 min 6 s to 2 min 30 s.
+
 ## 0.62.0 — 2026-12-13
 
 The video, a part of its own. (Components, step six: the last of the main window's areas.) Everything looks and works
