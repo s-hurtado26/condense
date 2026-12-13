@@ -1,5 +1,6 @@
 """Transcript editor: the transcript view and the segment editor. Navigation, history and review marks are in
 navigation.py, history.py and review_marks.py."""
+from condense.core import coding as cod
 from condense.core import cuts as cutlib
 from condense.core import episodes as eplib
 from condense.gui import textrender
@@ -11,7 +12,7 @@ from condense.core.util import is_blank_text, short_ts
 from condense.gui import rounded
 from condense.gui.popup import PopupMenu
 from condense.gui.theme import MARKERS, SPEAKER_COLORS, THEME
-from condense.gui.widgets import EDIT_MOD, IS_MAC, MOD, is_shortcut, kbd
+from condense.gui.widgets import EDIT_MOD, IS_MAC, MOD, ModeText, is_shortcut, kbd
 from condense.gui.segments import SegmentsPart
 from condense.gui.navigation import NavigationPart
 from condense.gui.review_marks import ReviewMarksPart
@@ -28,6 +29,11 @@ def _key(fn):
         fn()
         return "break"
     return handler
+
+def moments_key(moments) -> tuple:
+    """What a transcript's ◆ lines show (codings by time): when it changes, the text is drawn again."""
+    return tuple((c.get("id"), c.get("start"), c.get("end"), c.get("code"), c.get("memo"), c.get("picture")) for c in moments)
+
 
 class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
     """Edit mode: the open transcript's text, the segment editor under it, its toolbar, keys, selection, checked bar and notes. A part of the main window of its own: the app holds it as app.editor, and it reaches the rest of the app through self.app. Made of four parts, each in its own module: this one (drawing and the segment editor), SegmentsPart (changing segments), NavigationPart (moving and selecting) and ReviewMarksPart (checked marks, markers, speakers)."""
@@ -95,7 +101,7 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         T = THEME
         # --- segment editor: under the transcript, as wide as it (the video beside them runs down to the timeline) ---
         ep = tk.Frame(frame, bg=T["bg_card"], padx=10, pady=8)
-        ep.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        ep.grid(row=1, column=1, columnspan=3, sticky="ew", pady=(8, 0))
         self.tx_edit_panel = ep  # Edit mode only (Code mode takes the whole column away)
         # one calm row: the segment on the left; ✓, the segmentation tools, ⋯ and Save & next on the right. The
         # speaker is chosen with the chips below (they show it too), Save and the rest are in ⋯ (⌘S still saves).
@@ -174,19 +180,37 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         self.span_starts: List[float] = []  # the drawn words: where each starts, by (segment, word), each line's tags
         self.span_lookup: Dict[Tuple[int, int], int] = {}
         self.seg_ranges: Dict[int, Tuple[str, str]] = {}
-        # checked segments: a thin green bar in the margin beside their lines (instead of a ✓ in the text)
-        self.check_bar = tk.Canvas(frame, width=self.CHECK_BAR_W, bg="#0b0d13", highlightthickness=0, bd=0)
-        self.preview_text = tk.Text(frame, bg="#0b0d13", fg=T["fg_primary"], font=self.app.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
-                                    wrap=tk.WORD, highlightthickness=0, cursor="arrow", spacing1=2, spacing3=2, state=tk.DISABLED,
-                                    insertwidth=0)
+        # The margin beside the lines: Edit mode's checked bar (a thin green bar beside checked segments, instead of a ✓
+        # in the text) or Code mode's stripes, in one column of one width, so the text keeps its width in both modes.
+        self.margin = tk.Frame(frame, width=self.MARGIN_W, bg="#0b0d13")
+        self.margin.pack_propagate(False)
+        self.check_bar = tk.Canvas(self.margin, width=self.CHECK_BAR_W, bg="#0b0d13", highlightthickness=0, bd=0)
+        self.check_bar.pack(side=tk.RIGHT, fill=tk.Y)
+        # one transcript for Edit and Code mode: each mode's handlers run in its mode (widgets.ModeText). Its options
+        # are set once, for both (changing one lays out all of it again): Code mode's selection colour, the arrow.
+        self.preview_text = ModeText(frame, mode_of=lambda: self.app.__dict__.get("tx_mode", "edit"),
+                                     bg="#0b0d13", fg=T["fg_primary"], font=self.app.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
+                                     wrap=tk.WORD, highlightthickness=0, cursor="arrow", spacing1=2, spacing3=2, state=tk.DISABLED,
+                                     insertwidth=0, exportselection=False, selectbackground="#3b4a63",
+                                     inactiveselectbackground="#3b4a63")
         textrender.make_readonly(self.preview_text)  # read-only without state=disabled (switching that lays it all out again)
         sb = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self.preview_text.yview)
-        self.preview_text.configure(yscrollcommand=lambda a, b: (sb.set(a, b), self._schedule_check_bar()))
+        self.scroll_hooks: List = []  # what else follows the view (Code mode's stripes)
+
+        def scrolled(a, b):
+            sb.set(a, b)
+            self._schedule_check_bar()
+            for hook in self.scroll_hooks:
+                hook()
+        self.preview_text.configure(yscrollcommand=scrolled)
+        # columns: Code mode's codebook (0), the margin (1), the text (2), its scrollbar (3); under them (row 1) the
+        # segment editor in Edit mode, the codings in Code mode
         frame.columnconfigure(0, weight=0)
-        frame.columnconfigure(1, weight=1)
-        self.check_bar.grid(row=0, column=0, sticky="ns")
-        self.preview_text.grid(row=0, column=1, sticky="nsew")
-        sb.grid(row=0, column=2, sticky="ns")
+        frame.columnconfigure(1, weight=0)
+        frame.columnconfigure(2, weight=1)
+        self.margin.grid(row=0, column=1, sticky="ns")
+        self.preview_text.grid(row=0, column=2, sticky="nsew")
+        sb.grid(row=0, column=3, sticky="ns")
         self.preview_text.bind("<Configure>", lambda e: self._schedule_check_bar(), add="+")
         frame.bind("<Configure>", self.app._tx_frame_resized, add="+")
         pt = self.preview_text
@@ -276,11 +300,14 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
     def rerender(self, keep_view: bool = True):
         if self.app.active_doc is None:
             return
-        if self.app.__dict__.get("tx_mode") == "code" and self.app.code_mode.visible():
-            self.tx_stale = True  # hidden while you code: drawn when you go back to Edit mode (it took ~0.5 s each time)
+        coding = self.app.__dict__.get("tx_mode") == "code"
+        self.app.code_mode.stale = True  # (its marks are painted again when it shows: below, or at the switch)
+        if coding:  # one transcript for both modes: while you code, the first word on screen stays put
+            top = (self.view_anchor() or {}).get("top") if keep_view else None
+            self.render_doc(self.app.active_doc, reset_editor=False)
+            if top is not None:
+                self.place_word(*top)
             return
-        self.tx_stale = False
-        self.app.code_mode.stale = True  # (and the other way round: Code mode is drawn again when you switch to it)
         keep = None
         if self.current_span is not None and self.current_span < len(self.word_spans):
             sp = self.word_spans[self.current_span]
@@ -315,6 +342,7 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         return min(cands, key=lambda j: abs(self.span_starts[j] - t)) if cands else None
 
     CHECK_BAR_W = 8
+    MARGIN_W = 30  # Edit's checked bar or Code's stripes (three code lanes and an episode's); wider if Code needs it
     TX_RESIZE_REST_MS = 160
 
     def _show_note_row(self, show: bool):
@@ -687,6 +715,19 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
             old_cache = {}
         new_cache: Dict = {}
         doc._notes_now = doc.segment_notes()  # (once per drawing: the notes are comments on the segments' words)
+        # Code mode's codings by time (◆ lines) are in the one transcript too, hidden in Edit mode (the MOMENT tag)
+        moments = sorted((c for c in cod.codings(doc) if c.get("kind") == "time"),
+                         key=lambda c: (float(c.get("start", 0.0)), float(c.get("end", 0.0))))
+        self.moments_drawn = moments_key(moments)
+        mi, cb = 0, (self.app.code_mode.codebook() if moments else None)
+        ep_heads: List[Tuple[Dict, int]] = []  # each episode and the line of its ▶ heading (Code mode tints them)
+
+        def put_moment(r):
+            tag = self.app.code_mode.moment_tag(r, cb)
+            name = (cb.get(r["code"]) or {}).get("name", "?") if cb else "?"
+            put(f"◆ {name}  {short_ts(float(r['start']))[:-2]} – {short_ts(float(r['end']))[:-2]}"
+                + (f"   {r['memo']}" if r.get("memo") else "   (by time)") + "\n", "MOMENT", tag)
+
         for group in groups:
             first, last = rsegs[group[0]], rsegs[group[-1]]
             gstart = float(doc.segments[group[0]].get("start", 0.0))
@@ -700,9 +741,13 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
                 if ep["end"] <= gstart:
                     continue
                 approx = "≈ " if ep.get("approx") else ""
+                ep_heads.append((ep, out.line))
                 put(f"▶ {ep['type']} {ep.get('label') or ''}   {approx}{short_ts(ep['start'])[:-2]} – {short_ts(ep['end'])[:-2]}\n",
                     self.app._episode_tag(ep["type"]))
                 open_eps.append(ep)
+            while mi < len(moments) and float(moments[mi].get("start", 0.0)) <= gstart:
+                put_moment(moments[mi])
+                mi += 1
             # the paragraph as it was drawn last time, if nothing in it changed (a 5-hour transcript has 40 000 words:
             # building them all again after every change took ~0.4 s; a speaker changes one paragraph)
             gkey = self._render_group_key(doc, group, rsegs, cut_set, spk_tag, first, last, render_opts)
@@ -721,6 +766,11 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
             low.extend(base + k for k in lows)
             for si, (dl0, col0, dl1, col1) in ranges.items():
                 seg_ranges[si] = (f"{line0 + dl0}.{col0}", f"{line0 + dl1}.{col1}")
+        if moments[mi:]:
+            put("" if out.col == 0 else "\n")
+            for r in moments[mi:]:
+                put_moment(r)
+        self.ep_heads = ep_heads
         return out, spans, line_spans, low, seg_ranges, new_cache
 
     def _render_summary(self, doc: TranscriptDocument, report, spans, low, roster, groups, show: str):

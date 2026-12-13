@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.63.0 — 2026-12-13
+
+One transcript for Edit and Code mode. (Speed, step three.)
+
+- **Edit and Code mode show the same transcript,** in one text, instead of each drawing all of it in a text of its own.
+  Switching changes only what is around it: the segment editor or the codings under it, the checked bar or the codes'
+  stripes beside it, and each mode's marks. A 5-hour session is laid out once instead of twice: opening it and the
+  first switch to Code mode are faster (on Windows 1.2 → 0.6 s and 0.75 → 0.35 s).
+- **The codebook column folds away:** ◂ at its top folds it to a thin strip, ▸ brings it back, and the app remembers.
+  It takes its room from the video beside the transcript (the video keeps at least 360 px), so the transcript keeps its
+  width. When the video can't give all of it, the transcript is a little narrower in Code mode and is wrapped again at
+  each switch (on the Mac with Tk 9 and a 5-hour session about half a second); folding the codebook avoids that.
+- In Code mode **cut segments are shown struck through,** as in Edit mode (they were left out).
+- The codings list takes the segment editor's height, and gives way on small screens.
+- The codebook's width is no longer dragged with a divider; it keeps the width it had.
+
 ## 0.62.2 — 2026-12-13
 
 Start-up, measured part by part. (Speed, step two.) Everything looks and works the same.

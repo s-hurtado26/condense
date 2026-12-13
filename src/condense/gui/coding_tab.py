@@ -11,15 +11,15 @@ import bisect
 from condense.core import coding as cod
 from condense.core import episodes as eplib
 from condense.core import project as proj
-from condense.gui import textrender
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import tkinter as tk
 from tkinter import simpledialog, ttk
 from condense.core.transcript import TranscriptDocument
-from condense.core.util import is_blank_text, short_ts
+from condense.core.util import short_ts
+from condense.gui.editor import moments_key
 from condense.gui.popup import PopupMenu
-from condense.gui.theme import SPEAKER_COLORS, THEME
+from condense.gui.theme import THEME
 from condense.gui.widgets import EDIT_MOD, IS_MAC, MOD, is_shortcut
 
 STRIPE_W, STRIPE_GAP, MAX_COLS = 3, 4, 8  # code lines in the margin: thin and rounded, like the check line in Edit mode
@@ -47,34 +47,33 @@ class CodeMode:
         T = THEME
         self.state = {"doc": None, "words": [], "line_words": {}, "resolved": [], "sel": None, "tl_drag": None,
                     "recent": [], "rendered_for": None}
-        self._build_codebook()
+        frame = self.app.tx_text_frame  # one transcript for both modes: Code mode's parts are put around it
+        self._build_codebook(frame)
         self._build_toolbar()
-        # the transcript with stripes, the codings under it (in the tab's text column)
-        body = self.body = tk.PanedWindow(self.split, orient=tk.VERTICAL, sashwidth=6, bd=0, bg=T["bg_panel"],
-                                             showhandle=False)
-        self._build_text(body)
-        self._build_list(body)
+        self._build_text(frame)
+        self._build_list(frame)
         self.app.notebook.bind("<<NotebookTabChanged>>", lambda e: self._on_tab(), add="+")
         self.show_state()
         for seq in (f"<{MOD}-Key-e>", f"<{MOD}-Key-E>"):
             self.app.bind_all(seq, lambda e: (self.app._set_tx_mode(), "break")[-1])
         self.app._bind_comment_keys()
         self.app._mode_buttons()
-        self.split.add(self.left, minsize=200, width=int(self.app.settings.get("codebook_width")), stretch="never")
-        self.split.add(self.body, minsize=320, stretch="always")
-        self.split.place(x=0, y=0, relwidth=1, relheight=1)
-        self.app.tx_text_frame.tkraise()  # Edit mode on top
         mode = self.app.settings.get("tx_mode")
         if mode == "code":
             self.app.after_idle(lambda: self.app._set_tx_mode("code", select_tab=False))
 
-    def _build_codebook(self):
-        """Code mode's half of the tab: the codebook (or: open a project first) and, beside it, the coding view, in the
-        same place as Edit mode (tx_modes), under it until you switch (see _set_tx_mode)."""
+    def _build_codebook(self, frame):
+        """Code mode's column left of the transcript: the codebook (or: open a project first). It folds away to a thin
+        strip (◂ / ▸, remembered), and it takes its room from the video, not from the transcript: the text keeps its
+        width, so it isn't wrapped again (see show_codebook)."""
         T = THEME
-        self.split = tk.PanedWindow(self.app.tx_modes, orient=tk.HORIZONTAL, sashwidth=6, sashrelief=tk.FLAT, bd=0,
-                                       bg=T["bg_panel"], showhandle=False)
-        self.left = tk.Frame(self.split, bg=T["bg_panel"], padx=4)
+        self.left = tk.Frame(frame, bg=T["bg_panel"], padx=4, width=int(self.app.settings.get("codebook_width")))
+        self.left.grid_propagate(False)
+        self.left.pack_propagate(False)
+        self.folded_strip = tk.Frame(frame, bg=T["bg_panel"])
+        self.app._tool(self.folded_strip, "▸", lambda: self.fold_codebook(False), tip="Show the codebook").pack(side=tk.TOP, pady=(2, 0))
+        self.app._label(self.folded_strip, "C\no\nd\ne\ns", font="small", fg=T["fg_dim"], bg=T["bg_panel"]).pack(side=tk.TOP, pady=6)
+        self.folded_strip.bind("<Button-1>", lambda e: self.fold_codebook(False))
         self._none = tk.Frame(self.left, bg=T["bg_panel"])
         self._none_lbl = self.app._wrapping_label(self._none, "", font="small", fg=T["fg_secondary"], bg=T["bg_panel"])
         self._none_lbl.pack(fill=tk.X, pady=(0, 8))
@@ -87,6 +86,7 @@ class CodeMode:
         hdr = tk.Frame(left, bg=T["bg_panel"])
         hdr.pack(fill=tk.X)
         self.app._heading(hdr, "Codebook", bg=T["bg_panel"]).pack(side=tk.LEFT)
+        self.app._tool(hdr, "◂", lambda: self.fold_codebook(True), tip="Fold the codebook away (more room for the video)").pack(side=tk.RIGHT)
         self._var_search = tk.StringVar(value="")
         ent = self.app._entry(left, self._var_search, font="small", width=20)
         ent.pack(fill=tk.X, pady=(6, 4))
@@ -153,35 +153,18 @@ class CodeMode:
         top.add(show)
         self._recent_items: List = []  # the recent codes: chips at the end of the same row (what doesn't fit: in ⋯)
 
-    def _build_text(self, body):
-        """The transcript with the codes' stripes in its margin: read-only, selectable, its tags and keys."""
+    def _build_text(self, frame):
+        """Code mode on the one transcript text (the editor's): its tags and keys, and the codes' stripes in the margin
+        beside it, where Edit mode has its checked bar."""
         T = THEME
-        right = tk.Frame(body, bg=T["bg_panel"])
-        body.add(right, minsize=160, stretch="always")
-        self._lbl_doc = self.app._label(right, "", font="small_bold", bg=T["bg_panel"], anchor="w")
-        self._lbl_doc.pack(fill=tk.X, pady=(0, 2))
-        txt_frame = tk.Frame(right, bg="#0b0d13")
-        txt_frame.pack(fill=tk.BOTH, expand=True)
-        self.stripes = tk.Canvas(txt_frame, width=STRIPE_W * 3, bg="#0b0d13", highlightthickness=0, bd=0)
-        self.stripes.pack(side=tk.LEFT, fill=tk.Y)
-        self.text = tk.Text(txt_frame, bg="#0b0d13", fg=T["fg_primary"], font=self.app.f["transcript"], relief=tk.FLAT, padx=2, pady=10,
-                               wrap=tk.WORD, highlightthickness=0, cursor="xterm", spacing1=2, spacing3=2, exportselection=False,
-                               selectbackground="#3b4a63", inactiveselectbackground="#3b4a63")
-        csb = ttk.Scrollbar(txt_frame, orient=tk.VERTICAL, command=self.text.yview)
-        self.text.configure(yscrollcommand=lambda a, b: (csb.set(a, b), self._draw_stripes_soon()))
-        csb.pack(side=tk.RIGHT, fill=tk.Y)
-        self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        t = self.text
-        t.tag_config("SPK", font=self.app.f["small_bold"], spacing1=10)  # small and quiet, as in Edit mode
+        self.stripes = tk.Canvas(self.app.editor.margin, width=STRIPE_W * 3, bg="#0b0d13", highlightthickness=0, bd=0)
+        self.text = t = self.app.editor.preview_text
+        self.app.editor.scroll_hooks.append(lambda: self.visible() and self._draw_stripes_soon())
         t.tag_config("TS", foreground=T["fg_dim"], font=self.app.f["small"])
         t.tag_config("EP", font=self.app.f["small_bold"], spacing1=8)
         t.tag_config("CODED", underline=True)
-        t.tag_config("PLAYING", background="#1d3a2e")
         t.tag_config("KSEL", background="#47395c")
-        t.tag_config("MOMENT", font=self.app.f["small_bold"], spacing1=6, spacing3=4)
-        # the 12 px around the text are margins of every line (BODY), not the widget's padding: so an episode's tint
-        # reaches its line in the margin and the right edge
-        t.tag_config("BODY", lmargin1=10, lmargin2=10, rmargin=10)
+        t.tag_config("MOMENT", font=self.app.f["small_bold"], spacing1=6, spacing3=4, elide=True)  # (shown in Code mode)
         self.ep_tints = [_mix(c, TEXT_BG, 0.09) for c in eplib.PALETTE]
         for k, tint in enumerate(self.ep_tints):
             t.tag_config(f"EPB{k}", background=tint)
@@ -191,22 +174,30 @@ class CodeMode:
                 pass
             t.tag_lower(f"EPB{k}")  # under codings, selections and what plays
         t.tag_raise("sel")
-        # read-only, but selectable: block typing, keep selection keys
-        t.bind("<Key>", self.key)
-        for d in range(1, 10):  # speakers (more specific than <Key>, so it doesn't depend on which state bit Alt is)
-            t.bind(f"<{EDIT_MOD}-Key-{d}>", lambda e, d=d: (self.app.editor.assign_speaker_number(d), "break")[-1])
-        t.bind("<Double-Button-1>", self._play_word)
-        t.bind("<ButtonRelease-1>", lambda e: self._click(e))
-        for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
-            t.bind(seq, self._text_menu)
+        # Code mode's handlers on the shared text (ModeText runs them only in Code mode): read-only, but selectable
+        t.binding_mode = "code"
+        try:
+            t.bind("<Key>", self.key)
+            for d in range(1, 10):  # speakers (more specific than <Key>, so it doesn't depend on which state bit Alt is)
+                t.bind(f"<{EDIT_MOD}-Key-{d}>", lambda e, d=d: (self.app.editor.assign_speaker_number(d), "break")[-1])
+            t.bind("<Double-Button-1>", self._play_word)
+            t.bind("<ButtonRelease-1>", lambda e: self._click(e))
+            for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
+                t.bind(seq, self._text_menu)
+            t.bind("<Configure>", lambda e: self.visible() and self._draw_stripes_soon())
+        finally:
+            t.binding_mode = "edit"
         self.stripes.bind("<Button-1>", self._stripe_click)
-        self.text.bind("<Configure>", lambda e: self._draw_stripes_soon())
 
-    def _build_list(self, body):
-        """The codings of this transcript: only the selected code's, if ticked; Memo…, Change code…, Delete."""
+    def _build_list(self, frame):
+        """Under the transcript in Code mode (where Edit mode has the segment editor): the transcript's codings — only
+        the selected code's, if ticked; Memo…, Change code…, Delete."""
         T = THEME
-        lst = tk.Frame(body, bg=T["bg_panel"])
-        body.add(lst, minsize=110, height=190)
+        lst = self.list_panel = tk.Frame(frame, bg=T["bg_panel"], height=200)
+        lst.pack_propagate(False)
+        frame.bind("<Configure>", self.fit_list, add="+")
+        self._lbl_doc = self.app._label(lst, "", font="small_bold", bg=T["bg_panel"], anchor="w")
+        self._lbl_doc.pack(fill=tk.X, pady=(6, 0))
         lbar = tk.Frame(lst, bg=T["bg_panel"])
         lbar.pack(fill=tk.X, pady=(4, 2))
         self._lbl_list = self.app._heading(lbar, "Codings", bg=T["bg_panel"])
@@ -299,7 +290,7 @@ class CodeMode:
             return None
         return None
 
-    def _place_word(self, when: float, y: int) -> Optional[int]:
+    def place_word(self, when: float, y: int) -> Optional[int]:
         """Scroll Code mode's text so that the word at time `when` is (to within a line) y pixels from the top. By
         whole display lines, not pixels: on Linux, pixel scrolling made Tk lay out a long transcript again and again."""
         doc, words, t = self.state.get("doc"), self.state.get("words") or [], self.text
@@ -359,6 +350,7 @@ class CodeMode:
         return [words[n][3]] if n is not None and n < len(words) else []
 
     def assign_speaker(self, name: str) -> int:
+        top = (self.app.editor.view_anchor() or {}).get("top")  # the first word on screen stays put (saving and redrawing move it)
         segs = self.speaker_segments()  # first: bringing the view up to date (below) would clear the selection
         doc = self.current()
         segs = segs if doc is not None else []
@@ -376,6 +368,8 @@ class CodeMode:
             self.render(self.app.active_doc)
             if sel:
                 self.text.tag_add("sel", sel[0], sel[-1])
+            if top is not None:
+                self.app.editor.place_word(*top)
             self.app.lbl_status.config(text=f"{name}: {len(changed)} segment(s).")
         return len(changed)
 
@@ -706,106 +700,43 @@ class CodeMode:
         self.app._append_log(message, "INFO")
 
     # ================================================================== the transcript with stripes
-    def _put_para(self, doc, out, group, roster, cache, new_cache, words, line_words):
-        """One speaker's paragraph (its header, then its words on one line): drawn once, then reused from the last
-        drawing while its segments, speaker and words stay the same — a change in a 5-hour session builds one paragraph
-        again instead of 40,000 words."""
-        segs = doc.segments
-        first = segs[group[0]]
-        spk = first.get("speaker") or ""
-        spk_tag = f"SPKC{roster.index(spk)}" if spk in roster else "TS"
-        key = (spk, spk_tag, first.get("start"),
-               tuple((i, hash(tuple((w.get("word"), w.get("wid")) for w in (segs[i].get("words") or ())))) for i in group))
-        hit = cache.get(key) or new_cache.get(key)
-        if hit is None:
-            g = textrender.Lines()
-            g.put(f"{spk or '—'}", "SPK", spk_tag)
-            g.put(f"  {short_ts(float(first.get('start', 0.0)))[:-2]}\n", "TS")
-            rel: List[Tuple] = []
-            for i in group:
-                for k, w in enumerate(segs[i].get("words") or []):
-                    token = str(w.get("word", "")).strip()
-                    if not token:
-                        continue
-                    rel.append((g.line - 1, g.col, g.col + len(token), i, k, w.get("wid")))
-                    g.put(token)
-                    g.put(" ")
-            hit = (g.lines, rel)
-        new_cache[key] = hit
-        glines, rel = hit
-        out.put("" if out.empty else "\n")
-        base = out.line
-        out.lines[-1:] = list(glines[:-1]) + [list(glines[-1])]  # (the last line goes on: a copy of it)
-        out.line += len(glines) - 1
-        out.col = sum(len(c) for c, _ in glines[-1])
-        for dl, c0, c1, i, k, wid in rel:
-            line = base + dl
-            words.append((line, c0, c1, i, k, wid))
-            line_words.setdefault(line, []).append(len(words) - 1)
-
     def render(self, doc):
+        """Code mode's view of the one transcript: the editor has drawn the text (with the ◆ codings by time, hidden in
+        Edit mode); here its words are mapped (line, columns → segment, word, word id) and Code mode's marks painted:
+        the codings, the episodes' tints, the stripes, the list and the timeline. The view stays where it is."""
+        if self.__dict__.get("_rendering"):  # (the editor's redraw below asks for this again)
+            return
+        self._rendering = True
+        try:
+            self._render(doc)
+        finally:
+            self._rendering = False
+
+    def _render(self, doc):
         t = self.text
         self.state["doc"] = doc
-        same = self.state.get("rendered_for") == str(doc.path)
-        y = t.yview()[0] if same else 0.0
-        top_word = self.top_word() if same else None  # (time, y): stays where it is, as in Edit mode
+        ed = self.app.editor
+        moments = sorted((c for c in cod.codings(doc) if c.get("kind") == "time"),
+                         key=lambda c: (float(c.get("start", 0.0)), float(c.get("end", 0.0))))
+        if ed.__dict__.get("_render_cache_doc") is not doc or ed.__dict__.get("moments_drawn") != moments_key(moments):
+            top = (ed.view_anchor() or {}).get("top") if self.state.get("rendered_for") == str(doc.path) else None
+            ed.render_doc(doc, reset_editor=False)  # (the editor draws the text, ◆ lines included; the view stays)
+            if top is not None:
+                ed.place_word(*top)
+        res = cod.resolve(doc)
+        segs = doc.segments
         words: List[Tuple] = []  # (line, c0, c1, seg, wi, wid)
         line_words: Dict[int, List[int]] = {}
-        roster = self.app._roster()
-        colors = {n: SPEAKER_COLORS[i % len(SPEAKER_COLORS)] for i, n in enumerate(roster)}
-        known = self.__dict__.setdefault("_moment_tags", {})
-        for n, col in colors.items():
-            tag = f"SPKC{roster.index(n)}"
-            if known.get(tag) != col:  # (a tag_config lays out every line carrying the tag: only when it changes)
-                t.tag_config(tag, foreground=col)
-                known[tag] = col
-        cb = self.codebook()
-        res = cod.resolve(doc)
-        moments = [r for r in res if r.get("kind") == "time"]
-        eps = doc.episodes
-        next_ep, mi = 0, 0
-        last_spk = None
-        ep_heads: List[Tuple[Dict, int]] = []  # each episode and the line of its ▶ heading
-        cache = self.para_cache if self.__dict__.get("_para_cache_doc") is doc else {}
-        new_cache: Dict = {}
-        para: List[int] = []  # the segments of the paragraph being collected (one speaker, nothing in between)
-
-        out = textrender.Lines()  # built in Python, then only what changed goes to Tk
-        put = out.put
-
-        def flush():
-            if para:
-                self._put_para(doc, out, para, roster, cache, new_cache, words, line_words)
-                para.clear()
-
-        for i, seg in enumerate(doc.segments):
-            if doc.is_segment_cut(i) or is_blank_text(seg.get("text")):
-                continue
-            s0 = float(seg.get("start", 0.0))
-            while next_ep < len(eps) and eps[next_ep]["start"] <= s0 + 0.05:
-                flush()
-                ep = eps[next_ep]
-                next_ep += 1
-                ep_heads.append((ep, out.line + 1))
-                put(f"\n▶ {ep['type']} {ep.get('label') or ''}   {'≈ ' if ep.get('approx') else ''}{short_ts(ep['start'])[:-2]} – "
-                    f"{short_ts(ep['end'])[:-2]}\n", "EP", self.app._episode_tag(ep["type"]))
-                last_spk = None
-            while mi < len(moments) and moments[mi]["start"] <= s0:
-                flush()
-                self._put_moment(put, moments[mi], cb)
-                mi += 1
-                last_spk = None
-            spk = seg.get("speaker") or ""
-            if spk != last_spk:
-                flush()
-                last_spk = spk
-            para.append(i)
-        flush()
-        for r in moments[mi:]:
-            self._put_moment(put, r, cb)
-        self.para_cache, self._para_cache_doc = new_cache, doc
-        self.state["shown_lines"] = textrender.show_lines(t, self.state.get("shown_lines"), out.lines)
-        for tag in ("sel", "KSEL", "PLAYING", "CODED"):  # as after a full redraw; painted again below where needed
+        for sp in ed.word_spans:
+            si, wi = sp["seg"], sp["w"]
+            try:
+                wid = segs[si]["words"][wi].get("wid")
+            except (IndexError, KeyError, TypeError):
+                wid = None
+            words.append((sp["line"], sp["c0"], sp["c1"], si, wi, wid))
+            line_words.setdefault(sp["line"], []).append(len(words) - 1)
+        ep_heads = list(ed.__dict__.get("ep_heads") or [])
+        for tag in ("KSEL", "CODED"):  # painted again below where needed
             t.tag_remove(tag, "1.0", tk.END)
         self.state.update(words=words, line_words=line_words, resolved=res, rendered_for=str(doc.path), starts=None,
                         rendered_updated=doc.data.get("updated"))
@@ -815,9 +746,6 @@ class CodeMode:
         self.state["ep_heads"] = ep_heads
         self._paint_episodes()
         self._mark_coded()
-        t.yview_moveto(y)
-        if top_word is not None:
-            self._place_word(*top_word)
         self._header(doc, res)
         self.fill_list()
         self._fill_recent()
@@ -848,21 +776,136 @@ class CodeMode:
         self._draw_timeline()
         return res
 
-    def _put_moment(self, put, r, cb):
+    # ---- Code mode around the one transcript ----
+    EDIT_LOOK = ("HIGH", "MED", "LOW", "POOR", "EDITSEG", "CURRENT", "MULTISEL", "NOTE", "MARKER")  # Edit mode's marks
+    LOOK_OPTS = ("foreground", "background", "underline", "lmargincolor", "rmargincolor")
+
+    def show(self, on: bool):
+        """Code mode around the one transcript (on) or Edit mode's (off). Nothing about the text itself changes — its
+        options, its width: that would lay all of it out again — only what is beside and under it, how each mode's
+        marks look (plain in the other mode) and the ◆ lines (Code mode's codings by time)."""
+        ed, t = self.app.editor, self.text
+        if on:
+            try:
+                self._edit_panel_h = int(ed.tx_edit_panel.winfo_height())
+            except (tk.TclError, TypeError, ValueError):
+                pass
+            self.fit_list()
+            ed.tx_edit_panel.grid_remove()
+            self.list_panel.grid(row=1, column=1, columnspan=3, sticky="ew", pady=(8, 0))
+            ed.check_bar.pack_forget()
+            self.stripes.pack(fill=tk.BOTH, expand=True)
+        else:
+            self.list_panel.grid_remove()
+            ed.tx_edit_panel.grid()
+            self.stripes.pack_forget()
+            ed.check_bar.pack(side=tk.RIGHT, fill=tk.Y)
+            for pen in self.__dict__.get("pens") or ():
+                pen.place_forget()
+        self._column(on)
+        self._looks(on)
+        t.tag_config("MOMENT", elide=not on)  # (cut segments look the same in both: struck through)
+
+    def fit_list(self, event=None):
+        """The codings list as tall as the segment editor it replaces (the text keeps its height too) — but the text
+        keeps at least 45 % of the column: on a small screen the list gives way (down to 110 px), as it did when Code
+        mode had a text of its own."""
+        if self.app.__dict__.get("tx_mode") != "code" and event is not None:
+            return
+        try:
+            column = int(self.app.tx_text_frame.winfo_height())
+        except (tk.TclError, TypeError, ValueError):
+            return
+        want = self.__dict__.get("_edit_panel_h") or 190
+        if column > 1:
+            want = min(want, int(column * 0.55))
+        want = max(110, int(want))
+        try:
+            if int(self.list_panel.cget("height")) != want:
+                self.list_panel.configure(height=want)
+        except (tk.TclError, TypeError, ValueError):
+            pass
+
+    def _looks(self, code: bool):
+        """Each mode's marks keep their look in their mode and are plain in the other (colours only: no layout)."""
+        t = self.text
+        saved = self.__dict__.setdefault("_saved_looks", {})
+        mine = [f"EPB{k}" for k in range(len(self.ep_tints))] + ["CODED", "KSEL"]
+        hide, show = (self.EDIT_LOOK, mine) if code else (mine, self.EDIT_LOOK)
+        for tag in hide:
+            look = {}
+            for opt in self.LOOK_OPTS:
+                try:
+                    look[opt] = t.tag_cget(tag, opt)
+                except tk.TclError:
+                    pass
+            saved[tag] = look
+            plain = {opt: ("" if opt != "underline" else False) for opt in look}
+            try:
+                t.tag_config(tag, **plain)
+            except tk.TclError:
+                pass
+        for tag in show:
+            look = saved.get(tag)
+            if look:
+                try:
+                    t.tag_config(tag, **{k: (v if not (k == "underline" and v == "") else False) for k, v in look.items()})
+                except tk.TclError:
+                    pass
+
+    def fold_codebook(self, folded: bool):
+        """◂ folds the codebook away to a thin strip, ▸ brings it back (remembered). The room goes to the video."""
+        self.app.settings["codebook_folded"] = bool(folded)
+        if self.app.__dict__.get("tx_mode") == "code":
+            self._column(True)
+
+    def _column(self, on: bool):
+        """The codebook column left of the text (folded: a thin strip; Edit mode: none). It takes its width from the
+        video beside the transcript (the divider moves by as much), so the text keeps its width and isn't wrapped
+        again (a 5-hour transcript took up to 2 s on the Mac)."""
+        folded = bool(self.app.settings.get("codebook_folded"))
+        want = None if not on else (self.folded_strip if folded else self.left)
+        shown = self.__dict__.get("_column_shown")
+        if want is shown:
+            return
+        old_w = self.column_width(shown)
+        if shown is not None:
+            shown.grid_remove()
+        if want is not None:
+            want.grid(row=0, column=0, rowspan=2, sticky="ns", padx=(0, 4))
+        self._column_shown = want
+        borrowed = self.__dict__.get("_borrowed", 0)  # from the video, so far
+        if want is None:  # all of it back
+            self.app.keep_text_width(-borrowed)
+            self._borrowed = 0
+        else:
+            self._borrowed = borrowed + self.app.keep_text_width(self.column_width(want) - old_w)
+
+    def column_width(self, w) -> int:
+        if w is None:
+            return 0
+        if w is self.left:
+            return int(self.app.settings.get("codebook_width")) + 4
+        try:
+            return int(w.winfo_reqwidth()) + 4
+        except tk.TclError:
+            return 30
+
+    def moment_tag(self, r, cb) -> str:
+        """The tag of a coding by time's ◆ line (the editor writes the line): its code's colour, and a click selects it
+        (or opens its picture). Configured once, and when its colour changes: a tag_config on every redraw (200 of
+        them in a 5-hour session) took ~1.8 s."""
         c = cb.get(r["code"]) if cb else None
-        name = c["name"] if c else "?"
         tag = f"MC{r['id']}"
         col = c["color"] if c else THEME["fg_dim"]
         known = self.__dict__.setdefault("_moment_tags", {})
-        if known.get(tag) != col:  # once, and when its colour changes: a tag_config on every redraw (200 of them in a
-            self.text.tag_config(tag, foreground=col)  # 5-hour session) took ~1.8 s
+        if known.get(tag) != col:
+            self.text.tag_config(tag, foreground=col)
             if tag not in known:
                 self.text.tag_bind(tag, "<Button-1>", lambda e, k=r["id"], pid=r.get("picture"):
                                       self.app._open_picture(pid) if pid else self.select_coding(k))
             known[tag] = col
-        put(f"\n◆ {name}  {short_ts(r['start'])[:-2]} – {short_ts(r['end'])[:-2]}", "MOMENT", tag)
-        put(f"   {r['memo']}" if r.get("memo") else "   (by time)", "MOMENT", tag)
-        put("\n")
+        return tag
 
     def current(self):
         """The open transcript. If the Coding tab still shows an older copy of it (after undo or an edit in the
@@ -1012,6 +1055,8 @@ class CodeMode:
             self.state["stripes_view"], self.state["stripes_w"] = view, 0
         width = max(width, self.state.get("stripes_w") or 0)
         self.state["stripes_w"] = width
+        margin = self.app.editor.margin  # (shared with Edit's checked bar: one width for both modes)
+        width = max(width, int(margin.cget("width")))
         self.state["stripe_hits"] = []
         for col, (y0, y1, r) in code_cols:
             x = 3 + col * (STRIPE_W + STRIPE_GAP) + STRIPE_W // 2
@@ -1023,8 +1068,8 @@ class CodeMode:
         for col, (y0, y1, color) in ep_cols:  # the outermost next to the text, where its tint starts
             x = width - 2 - col * EP_LANE
             cv.create_line(x, y0 + 2, x, max(y0 + 3, y1 - 2), fill=color, width=3, capstyle="round")
-        if int(cv.cget("width")) != width:
-            cv.configure(width=width)
+        if int(margin.cget("width")) < width:  # more lanes than fit: wider (the text wraps again, as it did before)
+            margin.configure(width=width)
         self._place_pens(comments)
 
     def _place_pens(self, comments):
