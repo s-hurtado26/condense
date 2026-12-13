@@ -67,8 +67,7 @@ class SectionsMixin:
             self._radio(top, d or "(all)", st["day"], d).pack(side=tk.LEFT, padx=(0, 6))
         copy_items = lambda: [(f"Copy from {d}", (lambda d=d: copy_from(d))) for d in days if d != st["day"].get()
                               and data["days"].get(d)] or [("No other day has sections yet", lambda: None)]
-        btn_copy = self._tool(top, "Copy from… ▾", lambda: self._make_menu(copy_items()).tk_popup(
-            btn_copy.winfo_rootx(), btn_copy.winfo_rooty() + btn_copy.winfo_height()))
+        btn_copy = self._tool(top, "Copy from… ▾", lambda: self._make_menu(copy_items()).popup_below(btn_copy))
         btn_copy.pack(side=tk.RIGHT)
         table = tk.Frame(win, bg=bg)
         table.pack(fill=tk.X)

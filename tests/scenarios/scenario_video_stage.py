@@ -67,7 +67,8 @@ for s in (scr,):
 def pump_until(cond, timeout=20):
     t_end = time.time() + timeout
     while time.time() < t_end and not cond():
-        app._still_busy = False if app._still_q.empty() and not app.__dict__.get("_still_pending") else app._still_busy
+        big = app._big
+        big.still_busy = False if big.still_q.empty() and big.still_pending is None else big.still_busy
         app._video_pump()
         app._poll_queue()  # (background work comes back through the app's messages: the reference picture)
         time.sleep(0.05)
@@ -280,7 +281,7 @@ ok("a 520×900 column: under the big one; 900×420: beside it (smaller at 900×3
 
 print("[6] subtitles on the big video")
 app._video_img = None
-app._still_busy = False
+app._big.still_busy = False
 app._video_still(4.1)
 assert pump_until(lambda: app._video_img is not None)
 assert app._subtitles_update(4.1, force=True) is None and not scr.sub_shown  # off unless asked
@@ -343,7 +344,7 @@ starts = []
 app._video_start = lambda pos: starts.append(pos)
 try:
     app.playing = True
-    app._video_proc = object()
+    app._big.proc = object()
     app._pump_last = None
     assert app._video_fps() == 15
     for _ in range(30):  # 2.4 s of ticks 80 ms apart (asked for every 40 ms)
@@ -361,7 +362,7 @@ try:
 finally:
     video_mod.time.monotonic = real_monotonic
     del app._video_start
-    app._video_proc = None
+    app._big.proc = None
     app.playing = False
     app._fps_by_screen = {}
 ok("ticks 80 ms apart for 2 s: 15 → 10, then 7 frames a second; on time for 20 s: back to 10")

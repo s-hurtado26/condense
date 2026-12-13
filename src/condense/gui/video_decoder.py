@@ -1,7 +1,7 @@
-"""One video's frames for a tile of the video window (the small videos beside the big one, or the grid's): a stream
-while playing — paced by a small queue, at a lower rate and size than the big picture — and single frames while
-paused (one at a time; only the newest request waits). Frames are PPM (w, h, bytes), read on threads; poll() hands the
-one due on the Tk thread.
+"""One video's frames, for the big picture and for each small video beside it or in the grid: a stream while playing
+(paced by a small queue) and single frames while paused (one at a time; only the newest request waits). Frames are
+PPM (w, h, bytes), read on threads; poll() hands the one due on the Tk thread. The big picture's decoder is sharper
+(lanczos) and keeps a few more frames ahead; the small ones play at a lower rate and size.
 """
 import io
 import queue
@@ -32,28 +32,32 @@ def ffmpeg_cmd(media: Path, vpos: float, size: Tuple[int, int], fps: Optional[in
 
 
 class Decoder:
-    def __init__(self, fps: int = 8):
+    def __init__(self, fps: int = 8, qsize: int = 4, sharp: bool = False):
         self.fps = fps
+        self.qsize = qsize
+        self.sharp = sharp
         self.gen = 0
         self.proc: Optional[subprocess.Popen] = None
-        self.q: "queue.Queue" = queue.Queue(maxsize=4)
+        self.q: "queue.Queue" = queue.Queue(maxsize=qsize)
         self.next = None
         self.seg_end: Optional[float] = None  # transcript time where the video's piece ends: start again there
         self.still_q: "queue.Queue" = queue.Queue()
         self.still_req = 0
         self.still_busy = False
         self.still_pending = None
-        self.error = ""
+        self.error = ""        # the stream gave no picture at all: why
+        self.still_error = ""  # a single frame couldn't be had: why
 
     # ----- playing -----
     def start(self, media: Path, vpos: float, pos: float, size: Tuple[int, int], duration: Optional[float] = None):
         self.stop()
         self.gen += 1
         gen = self.gen
-        self.q = q = queue.Queue(maxsize=4)
+        self.q = q = queue.Queue(maxsize=self.qsize)
         errf = tempfile.TemporaryFile()
         try:
-            proc = subprocess.Popen(ffmpeg_cmd(media, vpos, size, self.fps, duration), stdout=subprocess.PIPE, stderr=errf)
+            proc = subprocess.Popen(ffmpeg_cmd(media, vpos, size, self.fps, duration, self.sharp), stdout=subprocess.PIPE,
+                                    stderr=errf)
         except Exception as exc:  # noqa: BLE001
             self.error = str(exc)
             errf.close()
@@ -98,7 +102,7 @@ class Decoder:
     # ----- paused: one frame -----
     def still(self, media: Path, vpos: float, pos: float, size: Tuple[int, int]):
         self.still_req += 1
-        cmd = ffmpeg_cmd(media, vpos, size, None)
+        cmd = ffmpeg_cmd(media, vpos, size, None, sharp=self.sharp)
         job = (self.still_req, pos, cmd)
         if self.still_busy:
             self.still_pending = job
@@ -156,7 +160,7 @@ class Decoder:
             if frame is not None and req == self.still_req and not (playing and self.proc is not None):
                 shown = (pos, frame)
             elif frame is None and err and req == self.still_req:
-                self.error = err
+                self.still_error = err
         if self.still_pending is not None and not self.still_busy:
             job, self.still_pending = self.still_pending, None
             if job[0] == self.still_req:

@@ -53,6 +53,23 @@ class PopupMenu:
             return
         self.post(x, y)
 
+    def popup_below(self, widget, right: bool = False):
+        """A ▾ menu, under its button: the menu starts where the button starts (right: ends where it ends)."""
+        try:
+            x = widget.winfo_rootx() + (widget.winfo_width() if right and not self.native() else 0)
+            y = widget.winfo_rooty() + widget.winfo_height()
+        except tk.TclError:
+            return  # (the button's window was closed meanwhile)
+        self.align_right = right
+        self.tk_popup(x, y)
+
+    def popup_at_pointer(self):
+        try:
+            x, y = self.master.winfo_pointerxy()
+        except tk.TclError:
+            return
+        self.tk_popup(x, y)
+
     def native(self) -> bool:
         try:
             return str(self.master.tk.call("tk", "windowingsystem")) == "aqua"

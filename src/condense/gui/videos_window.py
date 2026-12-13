@@ -21,7 +21,7 @@ class VideosWindowMixin:
         if old is not None:
             try:
                 old["win"].destroy()
-            except Exception:  # noqa: BLE001
+            except tk.TclError:  # noqa: BLE001
                 pass
         T = THEME
         bg = T["bg_panel"]

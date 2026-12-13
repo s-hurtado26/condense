@@ -118,3 +118,20 @@ def test_messages():
     assert got[1] == ("yesno", "Transcribe", {"parent": app})
     assert got[2][0] == "yesnocancel" and got[3][:2] == ("error", "Could not save transcript")
     assert ("ERROR", "Could not save transcript: disk full") in app.logged
+
+
+def test_callback_errors_reach_the_console():
+    """An error in a click or a timer goes to the Console tab as well as stderr (Tk's default only printed it)."""
+    app = type("A", (BackgroundMixin,), {})()
+    logged = []
+    app._append_log = lambda msg, level="INFO": logged.append((level, msg))
+    try:
+        raise ValueError("bad width")
+    except ValueError:
+        app.report_callback_exception(*sys.exc_info())
+    assert logged and logged[0][0] == "ERROR" and "bad width" in logged[0][1] and "Traceback" in logged[0][1]
+    app._append_log = None  # the Console gone: still no error of its own
+    try:
+        raise ValueError("again")
+    except ValueError:
+        app.report_callback_exception(*sys.exc_info())

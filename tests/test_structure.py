@@ -147,3 +147,31 @@ def test_one_way_to_ask_and_tell():
                     and node.attr.startswith(("ask", "show"))):
                 direct.append(f"{mod}:{node.lineno} messagebox.{node.attr}")
     assert not direct, direct
+
+
+def test_one_frame_reader():
+    """Video frames are read in one place, gui/video_decoder.py (the big picture, the small videos, Sync by hand): no
+    other module pipes ffmpeg's frames or decodes PPM itself."""
+    found = []
+    for path, mod in _modules():
+        if mod == "condense.gui.video_decoder" or not mod.startswith("condense.gui"):
+            continue
+        src = path.read_text(encoding="utf-8")
+        for needle in ("image2pipe", "read_ppm_frame("):
+            if needle in src:
+                found.append(f"{mod}: {needle}")
+    assert not found, found
+
+
+def test_menus_open_one_way():
+    """A ▾ menu opens under its button with PopupMenu.popup_below, a menu at the mouse with popup_at_pointer (or at a
+    right-click's own place): not each with its own sums and its own try/except."""
+    found = []
+    for path, mod in _modules():
+        if mod == "condense.gui.popup":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "tk_popup"
+                    and any("winfo_" in ast.dump(a) for a in node.args)):
+                found.append(f"{mod}:{node.lineno}")
+    assert not found, found

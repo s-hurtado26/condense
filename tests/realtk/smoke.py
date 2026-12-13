@@ -68,7 +68,7 @@ def check_video_picture(app, pos=20.0):
     got = None
     for _ in range(80):
         try:
-            got = app._video_q.get(timeout=0.1)
+            got = app._big.q.get(timeout=0.1)
             break
         except _queue.Empty:
             pump(app, 0.02)

@@ -5,6 +5,7 @@ _poll_queue empties every 100 ms. ``_attach_log()`` shows Condense's warnings (c
 
 wait=True runs it all at once, here (the tests, and callers that must have the answer now)."""
 import logging
+import sys
 import threading
 import traceback
 from typing import Callable, Optional
@@ -37,6 +38,15 @@ class BackgroundMixin:
 
         threading.Thread(target=run, daemon=True, name=what or getattr(work, "__name__", "background")).start()
         return None
+
+    def report_callback_exception(self, exc, val, tb):
+        """An error in a click, a key or a timer (Tk calls this): on the Console tab too, not only in the log file."""
+        text = "".join(traceback.format_exception(exc, val, tb))
+        sys.stderr.write("Exception in Tkinter callback\n" + text)
+        try:
+            self._append_log(f"Something went wrong: {val or exc.__name__}\n" + text.rstrip(), "ERROR")
+        except Exception:  # noqa: BLE001  (the Console isn't there yet, or is gone: stderr has it)
+            pass
 
     def _background_failed(self, exc: BaseException, tb: str, failed, what: str):
         if failed is not None:
