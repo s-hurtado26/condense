@@ -48,15 +48,48 @@ elif variant == "edit toolbar":
     clear(app.editor.tx_bar)
 elif variant == "menu bar":
     app.config(menu="")
+elif variant.startswith("settings: "):
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    what = variant[len("settings: "):]
+    inside = list(walk(app.tab_settings))
+    if what == "no rewrapping":
+        for w in inside:
+            if w.winfo_class() == "Label":
+                w.unbind("<Configure>")
+    elif what == "no scroll region updates":
+        app.settings_scroll.inner.unbind("<Configure>")
+        app.settings_scroll.canvas.unbind("<Configure>")
+    elif what == "no column switching":
+        app.cards_frame.unbind("<Configure>")
+    else:  # "no <class>": that kind of widget removed
+        kind = {"no comboboxes": "TCombobox", "no checkboxes": "TCheckbutton", "no buttons": "TButton",
+                "no labels": "Label", "no entries": "Entry"}[what]
+        for w in inside:
+            if w.winfo_exists() and w.winfo_class() == kind:
+                w.destroy()
+configures = []
+if variant == "as it is":  # how often the Settings tab's labels are told their size during the first layout and draw
+    def walk2(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk2(c)
+    for w in walk2(app.tab_settings):
+        if w.winfo_class() == "Label":
+            w.bind("<Configure>", lambda e: configures.append(1), add="+")
 removed = before - count(app)
 t = time.perf_counter(); app.update_idletasks(); idle = time.perf_counter() - t
 t = time.perf_counter(); app.update(); draw = time.perf_counter() - t
-print(json.dumps({"idle": idle, "draw": draw, "removed": removed, "widgets": before}))
+print(json.dumps({"idle": idle, "draw": draw, "removed": removed, "widgets": before, "configures": len(configures)}))
 app.destroy()
 """
 
 VARIANTS = ["as it is", "settings tab", "tasks tab", "project tab", "console tab", "code mode", "video", "timeline",
-            "edit toolbar", "menu bar"]
+            "edit toolbar", "menu bar", "settings: no rewrapping", "settings: no scroll region updates",
+            "settings: no column switching", "settings: no comboboxes", "settings: no checkboxes", "settings: no buttons",
+            "settings: no labels", "settings: no entries"]
 
 
 def run(variant: str) -> dict:
@@ -86,7 +119,7 @@ def main():
         if base is None:
             base = r
             print(f"    {v:14} layout {r['idle'] * 1000:6.0f} ms   draw {r['draw'] * 1000:6.0f} ms   "
-                  f"({r['widgets']} widgets)", flush=True)
+                  f"({r['widgets']} widgets; the Settings tab's labels told their size {r.get('configures', 0)} times)", flush=True)
             continue
         saved = (base["idle"] + base["draw"]) - (r["idle"] + r["draw"])
         print(f"    {'without ' + v:24} layout {r['idle'] * 1000:6.0f} ms   draw {r['draw'] * 1000:6.0f} ms   "
