@@ -43,9 +43,18 @@ jobs:
 
       - name: Run tests (Linux, with a virtual display for the real-Tk test)
         if: runner.os == 'Linux'
+        env:
+          CONDENSE_SCREENSHOTS: ${{ github.workspace }}/smoke-shots
         run: |
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb imagemagick fonts-dejavu
           xvfb-run -a -s "-screen 0 1600x1000x24" python -m pytest -q -rs --durations=15
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && always()
+        with:
+          name: smoke-shots
+          path: smoke-shots
+          if-no-files-found: ignore
 
       - name: Measure a 5-hour session in the real app (timings, informational)
         if: runner.os != 'Linux'
