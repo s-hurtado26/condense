@@ -128,7 +128,7 @@ class CodingTimelineMixin:
         cv.bind("<Double-Button-1>", self._cdt_double)
         cv.bind("<Motion>", self._cdt_hover)
         cv.bind("<Leave>", lambda e: self._cdt_hover(None))
-        cv.bind("<Key>", self._cd_key)
+        cv.bind("<Key>", self.code_mode.key)
         Tooltip(cv, lambda: "Drag (or press I and O) to mark a range: ↩ or 1–9 codes it, M comments on it. Drag the playhead "
                             "to scroll. Right-click a code ▸ Show on timeline to choose the lanes.", font=self.f["small"])
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if IS_MAC else ()):
@@ -216,7 +216,7 @@ class CodingTimelineMixin:
         """This recording's workshop sections (its day's agenda, shifted or its own), read again only when the project
         file changed."""
         doc = self.active_doc
-        project = self._cd_project() if doc is not None else None
+        project = self.code_mode.project() if doc is not None else None
         if doc is None or project is None:
             return []
         try:
@@ -382,14 +382,14 @@ class CodingTimelineMixin:
 
     def _cdt_shown_codes(self) -> List[str]:
         """The codes chosen for the timeline in this project (right-click a code ▸ Show on timeline)."""
-        project, cb = self._cd_project(), self._cd_codebook()
+        project, cb = self.code_mode.project(), self.code_mode.codebook()
         if project is None or cb is None:
             return []
         ids = (self.settings.get("timeline_codes") or {}).get(str(project)) or []
         return [c["id"] for _d, c in cb.ordered() if c["id"] in ids]
 
     def _cdt_set_shown(self, code_id: str, shown: bool):
-        project = self._cd_project()
+        project = self.code_mode.project()
         if project is None or not code_id:
             return None
         allv = self.settings.setdefault("timeline_codes", {})
@@ -398,13 +398,13 @@ class CodingTimelineMixin:
             ids.append(code_id)
         allv[str(project)] = ids
         self._save_settings()
-        self._cd_fill_codebook()
+        self.code_mode.fill_codebook()
         self._cdt_draw()
         return ids
 
     def _cdt_lane_codes(self, resolved: List[Dict]) -> List[str]:
         """One lane per code shown on the timeline; while none are chosen, the codes used in view (codebook order)."""
-        cb = self._cd_codebook()
+        cb = self.code_mode.codebook()
         if cb is None:
             return []
         comments = [cod.COMMENT] if any(r["code"] == cod.COMMENT for r in resolved) else []  # always, while there are any
@@ -422,9 +422,9 @@ class CodingTimelineMixin:
         """What + Add ▾ offers, for what is selected (words), the marked range, or the playhead."""
         mark = self._cdt_mark()
         where = (f"{short_ts(mark[0])[:-2]}–{short_ts(mark[1])[:-2]}" if mark else
-                 "the selection" if (self._cd_visible() and self._cd_selection_words()) or self.editor.selected_segments() else
+                 "the selection" if (self.code_mode.visible() and self.code_mode.selection_words()) or self.editor.selected_segments() else
                  f"the playhead ({short_ts(self._current_pos())[:-2]})")
-        codes = [(name, lambda k=cid: self._add_code_here(k)) for cid, name in self._cd_code_choices()]
+        codes = [(name, lambda k=cid: self._add_code_here(k)) for cid, name in self.code_mode.code_choices()]
         items: List[Tuple] = [(f"Comment on {where}…", lambda: self._comment_dialog(target=self._comment_target()))]
         if codes:
             items.append(("cascade", f"Code {where} with", codes))
@@ -435,16 +435,16 @@ class CodingTimelineMixin:
         return items
 
     def _code_picture_here(self, pid: str, code_id: str) -> Optional[str]:
-        doc, cb = self.active_doc, self._cd_codebook()
+        doc, cb = self.active_doc, self.code_mode.codebook()
         if doc is None or cb is None or cb.get(code_id) is None:
             return None
         before = len(piclib.codes_of(doc, pid))
         kid = piclib.code_picture(doc, pid, code_id)
         if kid and len(piclib.codes_of(doc, pid)) > before:
             p = piclib.get(doc, pid)
-            self._cd_commit(f"Coded the picture {p.get('title') or piclib.when(p)}: “{cb.get(code_id)['name']}”")
-            self._cd_count(code_id, +1)
-            self._cd_use_recent(code_id)
+            self.code_mode.commit(f"Coded the picture {p.get('title') or piclib.when(p)}: “{cb.get(code_id)['name']}”")
+            self.code_mode.count(code_id, +1)
+            self.code_mode.use_recent(code_id)
             self._after_picture_codes()
         return kid
 
@@ -452,8 +452,8 @@ class CodingTimelineMixin:
         doc = self.active_doc
         if doc is None or not piclib.uncode_picture(doc, pid, code_id):
             return False
-        self._cd_commit("Removed a code from the picture")
-        self._cd_count(code_id, -1)
+        self.code_mode.commit("Removed a code from the picture")
+        self.code_mode.count(code_id, -1)
         self._after_picture_codes()
         return True
 
@@ -463,28 +463,28 @@ class CodingTimelineMixin:
         length = float(p.get("end") or p["start"]) - float(p["start"])
         t = self._current_pos()
         piclib.update(doc, pid, start=t, end=t + length)
-        self._cd_commit(f"Moved the picture to {piclib.when(piclib.get(doc, pid))}.")
+        self.code_mode.commit(f"Moved the picture to {piclib.when(piclib.get(doc, pid))}.")
         self._after_picture_codes()
 
     def _remove_picture_here(self, pid: str):
         doc = self.active_doc
         p = piclib.get(doc, pid)
         piclib.remove(doc, pid)
-        self._cd_commit(f"Removed the picture at {piclib.when(p)} (the photo file is not deleted).")
+        self.code_mode.commit(f"Removed the picture at {piclib.when(p)} (the photo file is not deleted).")
         self._after_picture_codes()
 
     def _code_episode(self, ep_id: str, code_id: str) -> Optional[str]:
         doc = self.active_doc
-        cb = self._cd_codebook()
+        cb = self.code_mode.codebook()
         if doc is None or cb is None or cb.get(code_id) is None:
             return None
         before = len(doc.episode_codes(ep_id))
         kid = doc.code_episode(ep_id, code_id)
         if kid and len(doc.episode_codes(ep_id)) > before:
             e = doc.get_episode(ep_id)
-            self._cd_commit(f"Coded the episode {e['type']} {e.get('label') or ''}: “{cb.get(code_id)['name']}”".replace("  ", " "))
-            self._cd_count(code_id, +1)
-            self._cd_use_recent(code_id)
+            self.code_mode.commit(f"Coded the episode {e['type']} {e.get('label') or ''}: “{cb.get(code_id)['name']}”".replace("  ", " "))
+            self.code_mode.count(code_id, +1)
+            self.code_mode.use_recent(code_id)
             self._after_picture_codes()
         return kid
 
@@ -492,9 +492,9 @@ class CodingTimelineMixin:
         doc = self.active_doc
         if doc is None or not doc.uncode_episode(ep_id, code_id):
             return False
-        cb = self._cd_codebook()
-        self._cd_commit(f"Removed the code “{(cb.get(code_id) or {}).get('name', code_id) if cb else code_id}” from the episode")
-        self._cd_count(code_id, -1)
+        cb = self.code_mode.codebook()
+        self.code_mode.commit(f"Removed the code “{(cb.get(code_id) or {}).get('name', code_id) if cb else code_id}” from the episode")
+        self.code_mode.count(code_id, -1)
         self._after_picture_codes()
         return True
 
@@ -506,8 +506,8 @@ class CodingTimelineMixin:
 
     def _add_code_here(self, code_id: str):
         """Code the selected words (Code mode), else the marked range, by this code."""
-        if self._cd_visible() and self._cd_selection_words():
-            return self._cd_apply(code_id)
+        if self.code_mode.visible() and self.code_mode.selection_words():
+            return self.code_mode.apply(code_id)
         if self._cdt_mark() is not None:
             return self._cdt_code_mark(code_id)
         self.lbl_status.config(text="Select the words to code, or mark a stretch on the timeline (drag on it), first.")
@@ -610,9 +610,9 @@ class CodingTimelineMixin:
         a, b = self._cdt_view()
         x0p, x1p = self._cdt_plot()
         X = self._cdt_xfun()
-        cb = self._cd_codebook()
-        cd = self.__dict__.get("_cd") or {}
-        if cd.get("doc") is doc and self._cd_visible() and cd.get("resolved") is not None:
+        cb = self.code_mode.codebook()
+        cd = self.code_mode.__dict__.get("state") or {}
+        if cd.get("doc") is doc and self.code_mode.visible() and cd.get("resolved") is not None:
             resolved = cd["resolved"]           # the Coding tab has just worked them out
         else:
             resolved = cod.resolve(doc)         # e.g. after editing in the Transcript tab: where they are now
@@ -751,7 +751,7 @@ class CodingTimelineMixin:
         for k, cid in enumerate(lanes if not codes_folded else []):
             c = cb.get(cid) if cb else None
             items.append(("lane", ly0 + k * LANE_H, ly0 + (k + 1) * LANE_H, cid, c["name"] if c else "?", c["color"] if c else THEME["fg_dim"]))
-        sel = self._cd.get("sel")
+        sel = self.code_mode.state.get("sel")
         bar_end: Dict[int, int] = {}  # lane → its last bar in items
         resolved = sorted(resolved, key=lambda r: r["start"])
         for r in resolved:
@@ -1127,7 +1127,7 @@ class CodingTimelineMixin:
     def _cdt_play_mark(self):
         mark = self._cdt_mark()
         if mark is None:
-            r = next((r for r in self._cd.get("resolved") or [] if r["id"] == self._cd.get("sel")), None)
+            r = next((r for r in self.code_mode.state.get("resolved") or [] if r["id"] == self.code_mode.state.get("sel")), None)
             mark = (r["start"], r["end"]) if r else None
         if mark is None:
             self.lbl_status.config(text="Mark a range on the timeline first (drag, or I and O).")
@@ -1145,7 +1145,7 @@ class CodingTimelineMixin:
             return None
         mark = self._cdt_mark()
         if mark is None:
-            r = next((r for r in self._cd.get("resolved") or [] if r["id"] == self._cd.get("sel")), None)
+            r = next((r for r in self.code_mode.state.get("resolved") or [] if r["id"] == self.code_mode.state.get("sel")), None)
             mark = (r["start"], r["end"]) if r else None
         if mark is None:
             self.lbl_status.config(text="Mark a range (or select a coding) to loop it.")
@@ -1157,28 +1157,28 @@ class CodingTimelineMixin:
 
     def _cdt_code_mark(self, code_id: str, memo: str = "") -> Optional[str]:
         """Code the marked range with a code: a time coding (it doesn't need the transcript's words)."""
-        doc, cb = self._cd_current(), self._cd_codebook()
+        doc, cb = self.code_mode.current(), self.code_mode.codebook()
         mark = self._cdt_mark()
         if doc is None or cb is None or mark is None or cb.get(code_id) is None:
             return None
         kid = cod.add_coding(doc, code_id, mark[0], mark[1], memo=memo)
-        self._cd_commit(f"Coded “{cb.get(code_id)['name']}”: {short_ts(mark[0])[:-2]} – {short_ts(mark[1])[:-2]} (by time)")
-        self._cd_count(code_id, +1)
-        self._cd_use_recent(code_id)
+        self.code_mode.commit(f"Coded “{cb.get(code_id)['name']}”: {short_ts(mark[0])[:-2]} – {short_ts(mark[1])[:-2]} (by time)")
+        self.code_mode.count(code_id, +1)
+        self.code_mode.use_recent(code_id)
         if self.cdt.get("lane_mode") == "chosen" and code_id not in self._cdt_shown_codes():
             self._cdt_set_shown(code_id, True)  # a code used on the timeline gets its lane
         self.cdt["loop"] = None
         self.cdt["in"] = self.cdt["out"] = None
         self._cdt_show_mark()
-        self._cd_render(doc)
-        self._cd_fill_codebook()
-        self._cd_select_coding(kid)
+        self.code_mode.render(doc)
+        self.code_mode.fill_codebook()
+        self.code_mode.select_coding(kid)
         return kid
 
     # ================================================================== coding while watching
     def _cdt_live_toggle(self, code_id: str) -> Optional[str]:
         """While the video plays: the first press starts a coding at the playhead, the second ends it there."""
-        cb = self._cd_codebook()
+        cb = self.code_mode.codebook()
         if cb is None or cb.get(code_id) is None:
             return None
         live = self.cdt.setdefault("live", {})
@@ -1327,7 +1327,7 @@ class CodingTimelineMixin:
             length = float(p.get("end") or p["start"]) - float(p["start"])
             start = min(max(0.0, d["t"]), max(0.0, self._cdt_duration() - length))
             piclib.update(doc, d["pid"], start=start, end=start + length)
-            self._cd_commit(f"Moved the picture {p.get('title') or ''} to {piclib.when(piclib.get(doc, d['pid']))}.".replace("  ", " "))
+            self.code_mode.commit(f"Moved the picture {p.get('title') or ''} to {piclib.when(piclib.get(doc, d['pid']))}.".replace("  ", " "))
             self._after_picture_codes()
             return "moved"
         if d["mode"] == "scrub":
@@ -1341,7 +1341,7 @@ class CodingTimelineMixin:
             return self._cdt_jump(self._cdt_t(event.x))
         if not d["moved"]:  # a click: select the coding there, or jump
             if d.get("kid"):
-                self._cd_select_coding(d["kid"])
+                self.code_mode.select_coding(d["kid"])
                 self._cdt_draw()
                 return d["kid"]
             self._cdt_jump(self._cdt_t(event.x))
@@ -1383,7 +1383,7 @@ class CodingTimelineMixin:
                 return "play"
         hit = self._cdt_hit(event.x, event.y)
         if hit:
-            return self._cd_play_coding(hit[0])
+            return self.code_mode.play_coding(hit[0])
         return None
 
     def _cdt_hover(self, event):
@@ -1418,14 +1418,14 @@ class CodingTimelineMixin:
 
     def _cdt_jump(self, t: float):
         self._timeline_jump(t)
-        self._cd_follow(t)
+        self.code_mode.follow(t)
         self._cdt_playhead(t)
         return t
 
     def _cdt_move_edge(self, kid: str, edge: str, t: float) -> Optional[str]:
-        doc = self._cd_current()
+        doc = self.code_mode.current()
         c = cod.get_coding(doc, kid) if doc is not None else None
-        r = next((r for r in self._cd.get("resolved") or [] if r["id"] == kid), None)
+        r = next((r for r in self.code_mode.state.get("resolved") or [] if r["id"] == kid), None)
         if c is None or r is None:
             self._cdt_draw()
             return None
@@ -1433,43 +1433,43 @@ class CodingTimelineMixin:
         if not cod.set_coding_span(doc, kid, start, end):
             self._cdt_draw()
             return None
-        self._cd_commit(f"Coding moved: {short_ts(min(start, end))[:-2]} – {short_ts(max(start, end))[:-2]}")
-        self._cd_render(doc) if c.get("kind") == "time" else self._cd_refresh_codings(doc)
-        self._cd_select_coding(kid)
+        self.code_mode.commit(f"Coding moved: {short_ts(min(start, end))[:-2]} – {short_ts(max(start, end))[:-2]}")
+        self.code_mode.render(doc) if c.get("kind") == "time" else self.code_mode.refresh_codings(doc)
+        self.code_mode.select_coding(kid)
         return kid
 
     def _cdt_menu(self, event):
         hit = self._cdt_hit(event.x, event.y) if event.x >= LABEL_W else None
         m = PopupMenu(self)
-        cb = self._cd_codebook()
+        cb = self.code_mode.codebook()
         if hit:
             kid, kind, _edge = hit
-            self._cd_select_coding(kid)
-            m.add_command(label="▶ Play", command=lambda: self._cd_play_coding(kid))
+            self.code_mode.select_coding(kid)
+            m.add_command(label="▶ Play", command=lambda: self.code_mode.play_coding(kid))
             m.add_command(label="⟳ Loop", command=lambda: (self._cdt_clear_mark(), self._cdt_toggle_loop()))
             if kid and (cod.get_coding(self.active_doc, kid) or {}).get("code") == cod.COMMENT:
                 m.add_command(label="Edit comment…", command=lambda: self._comment_dialog(kid))
-                m.add_command(label="Code it (turn the comment into a coding)…", command=lambda: self._cd_change_code(kid))
+                m.add_command(label="Code it (turn the comment into a coding)…", command=lambda: self.code_mode.change_code(kid))
             else:
-                m.add_command(label="Memo…", command=lambda: self._cd_memo(kid))
-                m.add_command(label="Change code…", command=lambda: self._cd_change_code(kid))
+                m.add_command(label="Memo…", command=lambda: self.code_mode.memo(kid))
+                m.add_command(label="Change code…", command=lambda: self.code_mode.change_code(kid))
             if kind == "time":
                 m.add_command(label="Attach to the words said in it", command=lambda: self._cdt_attach(kid))
             else:
                 m.add_command(label="Keep by time only (not tied to the words)", command=lambda: self._cdt_detach(kid))
             m.add_separator()
-            m.add_command(label="Delete coding", command=lambda: self._cd_remove(kid))
+            m.add_command(label="Delete coding", command=lambda: self.code_mode.remove(kid))
         else:
             mark = self._cdt_mark()
-            code = self._cd_selected_code()
+            code = self.code_mode.selected_code()
             if mark:
                 if code and cb and cb.get(code):
                     m.add_command(label=f"Code with “{cb.get(code)['name']}”", command=lambda: self._cdt_code_mark(code))
-                m.add_command(label="New code for the marked range…", command=lambda: self._cd_new_code(parent=code, apply=True))
-                for k, cid in enumerate(self._cd["recent"][:9]):
+                m.add_command(label="New code for the marked range…", command=lambda: self.code_mode.new_code(parent=code, apply=True))
+                for k, cid in enumerate(self.code_mode.state["recent"][:9]):
                     if cb and cb.get(cid):
                         m.add_command(label=f"{k + 1}  {cb.get(cid)['name']}", command=lambda cid=cid: self._cdt_code_mark(cid))
-                m.add_command(label="Code with a description…", command=lambda: self._cd_time_dialog(*mark))
+                m.add_command(label="Code with a description…", command=lambda: self.code_mode.time_dialog(*mark))
                 m.add_command(label="✎ Comment on the marked range…  (M)", command=lambda: self._comment_dialog())
                 m.add_separator()
                 m.add_command(label="▶ Play the marked range", command=self._cdt_play_mark)
@@ -1484,7 +1484,7 @@ class CodingTimelineMixin:
                 pid = phit[-1]
                 p = piclib.get(doc, pid)
                 m.add_command(label=f"Open the picture {p.get('title') or piclib.when(p)}", command=lambda: self._open_picture(pid))
-                choices = self._cd_code_choices()
+                choices = self.code_mode.code_choices()
                 if choices:
                     sub = PopupMenu(self, parent=m)
                     for cid, cname in choices:
@@ -1499,7 +1499,7 @@ class CodingTimelineMixin:
             for e in (doc.episodes if doc is not None else []):  # an episode here: code it (its codes go with it)
                 if e["start"] <= t <= e["end"]:
                     name = f"{e['type']} {e.get('label') or ''}".strip()
-                    choices = self._cd_code_choices()
+                    choices = self.code_mode.code_choices()
                     if choices:
                         sub = PopupMenu(self, parent=m)
                         for cid, cname in choices:
@@ -1539,22 +1539,22 @@ class CodingTimelineMixin:
         return m
 
     def _cdt_attach(self, kid: str) -> bool:
-        doc = self._cd_current()
+        doc = self.code_mode.current()
         if doc is None or not cod.attach_to_words(doc, kid):
             self.lbl_status.config(text="No words in that stretch — it stays a time coding.")
             return False
-        self._cd_commit("Time coding attached to its words")
-        self._cd_render(doc)
-        self._cd_select_coding(kid)
+        self.code_mode.commit("Time coding attached to its words")
+        self.code_mode.render(doc)
+        self.code_mode.select_coding(kid)
         return True
 
     def _cdt_detach(self, kid: str) -> bool:
-        doc = self._cd_current()
+        doc = self.code_mode.current()
         if doc is None or not cod.detach_from_words(doc, kid):
             return False
-        self._cd_commit("Coding kept by time only")
-        self._cd_render(doc)
-        self._cd_select_coding(kid)
+        self.code_mode.commit("Coding kept by time only")
+        self.code_mode.render(doc)
+        self.code_mode.select_coding(kid)
         return True
 
     # ================================================================== keys (from _cd_key)

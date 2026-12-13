@@ -932,7 +932,7 @@ class VideoStageMixin:
         pics = piclib.placed(doc) if doc is not None else []
         if pics:
             items.append(("-",))
-            cb = self._cd_codebook()
+            cb = self.code_mode.codebook()
             for p in pics[:40]:
                 codes = [((cb.get(c["code"]) or {}).get("name") if cb else None) for c in piclib.codes_of(doc, p["id"])]
                 label = f"{p.get('title') or piclib.when(p)}" + (f" · {', '.join(x for x in codes if x)}" if any(codes) else "")
@@ -1016,7 +1016,7 @@ class VideoStageMixin:
             scr.ref_img = None
             return key
         if kind == "pid":
-            cb = self._cd_codebook()
+            cb = self.code_mode.codebook()
             codes = [((cb.get(c["code"]) or {}).get("name") if cb else None) for c in piclib.codes_of(doc, p["id"])]
             scr.ref.name.configure(text=self._fit((p.get("title") or piclib.when(p)) + (f" · {codes[0]}" if codes and codes[0] else ""),
                                                   scr.ref.width - 30))

@@ -12,7 +12,7 @@ class TranscriptPickerMixin:
         Returns {"scope", "filters", "levels", "order", "sessions", "chosen": () → the sessions ticked}. A session is
         {"path", "type", "levels", "attributes", "date", "doc"?} (see _commentary_sessions)."""
         doc = self.active_doc
-        project = self._cd_project()
+        project = self.code_mode.project()
         T = THEME
         st: Dict = {"scope": tk.StringVar(value="doc" if doc is not None else "project"), "filters": {}, "levels": []}
         box = tk.Frame(win, bg=bg)

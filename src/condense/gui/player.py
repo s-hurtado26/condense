@@ -308,7 +308,7 @@ class PlayerMixin:
         self.editor.preview_text.tag_add("PLAYING", f"{sp['line']}.{sp['c0']}", f"{sp['line']}.{sp['c1']}")
         if self.var_follow.get():
             self.editor.preview_text.see(f"{sp['line']}.{sp['c0']}")
-        self._cd_follow(pos)
+        self.code_mode.follow(pos)
 
     def _update_time_label(self):
         if self.__dict__.get("_scrub_target") is not None:

@@ -54,27 +54,27 @@ comments = lambda: [c for c in cod.codings(TD.load(docs[0].path)) if c["code"] =
 
 print("[1] Code mode: a comment on selected words")
 app._set_tx_mode("code")
-cb = app._cd_codebook()
-making = cb.add("Making"); cb.save(); app._cd_fill_codebook()
-words = app._cd["words"]
+cb = app.code_mode.codebook()
+making = cb.add("Making"); cb.save(); app.code_mode.fill_codebook()
+words = app.code_mode.state["words"]
 k0 = next(k for k, w in enumerate(words) if w[3] == 4)
 k1 = max(k for k, w in enumerate(words) if w[3] == 6)
 a, b = words[k0], words[k1]
-app.cd_text.tags["sel"] = (f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
+app.code_mode.text.tags["sel"] = (f"{a[0]}.{a[1]}", f"{b[0]}.{b[2]}")
 win, st = app._comment_dialog()
 assert getattr(win, "condense_free", False)  # not tied to the main window: on the Mac it can go to another screen
 st["text"].insert("1.0", "They test the raft together.\nSam leads.")
 kid = st["save"]()
 c = cod.get_coding(TD.load(docs[0].path), kid)
 assert c["code"] == cod.COMMENT and c["memo"] == "They test the raft together.\nSam leads." and c.get("start_wid")
-assert app._cd["sel"] == kid
-lanes = app._cdt_lane_codes(app._cd["resolved"])
+assert app.code_mode.state["sel"] == kid
+lanes = app._cdt_lane_codes(app.code_mode.state["resolved"])
 assert lanes[0] == cod.COMMENT                                        # a Comments lane, first
 assert cb.get(cod.COMMENT)["name"] == "✎ Comment"
 ok("selected words → a comment (paragraphs kept), on its words; the timeline gets a Comments lane")
 
 print("[2] a range marked on the timeline, then Edit mode: the open segment")
-app.cd_text.tags.pop("sel", None)
+app.code_mode.text.tags.pop("sel", None)
 app._cdt_set_mark(100.0, 130.0)
 win, st = app._comment_dialog()
 st["text"].insert("1.0", "Everyone at the table, nobody talks")
@@ -100,7 +100,7 @@ k_blk = st["save"]()
 cb_ = cod.get_coding(TD.load(docs[0].path), k_blk)
 assert (cb_["start"], cb_["end"]) == (120.0, 180.0)
 app._set_tx_mode("code")
-win, st = app._cd_memo(k_blk)                                       # Memo… on a comment edits the comment
+win, st = app.code_mode.memo(k_blk)                                       # Memo… on a comment edits the comment
 assert st["text"].get("1.0", "end").strip() == "Block description: building phase"
 st["text"].delete("1.0", "end"); st["text"].insert("1.0", "Building phase: raft 2")
 st["save"]()
@@ -118,7 +118,7 @@ print("[4] the export: this transcript")
 w2 = cod.get_coding(app.active_doc, kid)
 app.active_doc.set_segment_note(20, "check the word 'raft'")
 cod.update_coding(app.active_doc, cod.add_coding(app.active_doc, making, 30.0, 40.0), memo="making by time")
-app._cd_commit("test")
+app.code_mode.commit("test")
 st = app._report_dialog()                                    # Export ▾ ▸ Report…, in blocks
 st["layout"].set("blocks"); st["minutes"].set("1"); st["frames"].set(1)
 for k, v in st["include"].items():
@@ -223,7 +223,7 @@ ok("an agenda for the day, one group shifted 5 s; the report's timelines and tit
 print("[8] the timeline overview: days, their sections, each group's episodes — a layout of Report…")
 st = app._report_dialog()
 st["layout"].set("overview")
-ov = app._report_overview_choices(st, app._cd_project())
+ov = app._report_overview_choices(st, app.code_mode.project())
 assert ov["days"] and ov["groups"], ov
 xl = docx_out.with_name("timeline.xlsx")
 grid = st["go"](target=xl, open_after=False)
@@ -236,7 +236,7 @@ grid = st["go"](target=xl.with_suffix(".csv"), open_after=False)
 assert any(r["kind"] == "comments" for r in grid["rows"]) and grid["slot_s"] == 60
 assert app.settings["timeline_slot"] == 60 and app.settings["report_layout"] == "overview"
 st["filters"]["Group"]["Group 2"].set(False)
-assert app._report_overview_choices(st, app._cd_project())["groups"] == ["Group 1"]
+assert app._report_overview_choices(st, app.code_mode.project())["groups"] == ["Group 1"]
 for v in st["filters"]["Day"].values():
     v.set(False)
 assert st["go"](target=xl, open_after=False) is None and "Tick at least one day" in st["progress"].cget("text")

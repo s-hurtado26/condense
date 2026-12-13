@@ -19,7 +19,7 @@ SHORT = {"maxqda": "A copy for MAXQDA (H.264)", "subtitles": "With subtitles"}
 class VideoExportMixin:
     def _video_export_dialog(self):
         doc = self.active_doc
-        project = self._cd_project()
+        project = self.code_mode.project()
         if doc is None and project is None:
             self.lbl_status.config(text="Open a transcript (or a project) first.")
             return None

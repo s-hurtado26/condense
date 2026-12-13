@@ -23,11 +23,11 @@ COLS = (("code", "Code", 150), ("where", "Where", 140), ("name", "Transcript", 1
 
 class RetrievalMixin:
     def _retrieval_window(self, codes: Optional[Sequence[str]] = None):
-        cb = self._cd_codebook()
+        cb = self.code_mode.codebook()
         if cb is None:
             self.lbl_status.config(text="Coded passages come from a project's codebook: open a project (or a transcript in one).")
             return None
-        st = self._retrieval_win = RetrievalWindow(self, cb, self._cd_project(), codes)
+        st = self._retrieval_win = RetrievalWindow(self, cb, self.code_mode.project(), codes)
         return st
 
 
@@ -295,7 +295,7 @@ class RetrievalWindow(dict):
             return None
         self.app._cdt_jump(r["start"])
         with logged("Selecting the coding in Code mode"):
-            self.app._cd_select_coding(r["id"])
+            self.app.code_mode.select_coding(r["id"])
         return r["id"]
 
     def play(self, r: Optional[Dict] = None):
@@ -313,7 +313,7 @@ class RetrievalWindow(dict):
         doc = self.app.active_doc
         if not cod.update_coding(doc, r["id"], memo=self["memo"].get("1.0", "end-1c")):
             return False
-        self.app._cd_commit("Memo changed (from Coded passages)")
+        self.app.code_mode.commit("Memo changed (from Coded passages)")
         r["memo"] = cod.get_coding(doc, r["id"]).get("memo", "")
         self.show()
         return True

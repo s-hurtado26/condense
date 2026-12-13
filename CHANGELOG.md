@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.60.0 — 2026-12-13
+
+Code mode, a part of its own. (Components, step four.) Everything looks and works the same.
+
+- **Code mode is a component** (`CodeMode` in `gui/coding_tab.py`, held by the app as `app.code_mode`): the
+  codebook, the coded transcript with its lines in the margin, the codings list and their state. Its names lost the
+  `cd` prefix (`app.code_mode.render`, `.codebook()`, `.state`); the 50 used elsewhere are its interface.
+- **The Code | Edit switch belongs to the Transcript tab** (`transcript_tab.py`), not to Code mode.
+- **A new test checks that whatever the app looks up by name, the app sets.** A lookup by a name that moved finds
+  nothing, silently. It found two things the move had missed (the timeline asking for Code mode's state, and two of
+  Code mode's own records kept on the app), both fixed before release, and one line left over from the task list's
+  old status dots (they went when tasks became cards), removed.
+
 ## 0.59.0 — 2026-12-13
 
 Edit mode, a part of its own. (Components, step three.) Everything looks and works the same.

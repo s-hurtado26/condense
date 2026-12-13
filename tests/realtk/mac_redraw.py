@@ -90,13 +90,13 @@ def main():
     pump(app, 1.0)
     app._set_tx_mode("edit")
     pump(app, 0.5)
-    ct, pt = app.cd_text, app.editor.preview_text
-    show = app.var_cd_show
+    ct, pt = app.code_mode.text, app.editor.preview_text
+    show = app.code_mode.var_show
 
     def set_show(**kw):
         for kind, on in kw.items():
             show[kind].set(on)
-            app._cd_show_changed(kind)
+            app.code_mode.show_changed(kind)
 
     def wheel(txt, n=20):
         txt.yview_moveto(0.4)
@@ -317,30 +317,30 @@ def main():
     print("\nThe parts of a switch, by hand (Code mode shown)", flush=True)
     app._set_tx_mode("code")
     pump(app, 0.3)
-    paned = app.cd_split  # (Code mode: the codebook | the coding view)
+    paned = app.code_mode.split  # (Code mode: the codebook | the coding view)
     row("cd_text unmapped and mapped again (pack_forget / pack)",
         ms(app, lambda: (ct.pack_forget(), app.update_idletasks(), ct.pack(side="left", fill="both", expand=True))))
     w0 = ct.winfo_width()
-    row("cd_text 1 px narrower (its frame's width)", ms(app, lambda: paned.paneconfigure(app.cd_body, width=w0 - 1), 1))
-    row("cd_text 1 px wider again", ms(app, lambda: paned.paneconfigure(app.cd_body, width=w0), 1))
+    row("cd_text 1 px narrower (its frame's width)", ms(app, lambda: paned.paneconfigure(app.code_mode.body, width=w0 - 1), 1))
+    row("cd_text 1 px wider again", ms(app, lambda: paned.paneconfigure(app.code_mode.body, width=w0), 1))
     row("cd_text.sync() after a width change (all lines measured)",
-        ms(app, lambda: (paned.paneconfigure(app.cd_body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
-    paned.paneconfigure(app.cd_body, width=w0)
+        ms(app, lambda: (paned.paneconfigure(app.code_mode.body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
+    paned.paneconfigure(app.code_mode.body, width=w0)
     pump(app, 0.3)
     for label, kw in (("episodes off", {"episodes": False}), ("codes off", {"codes": False})):
         set_show(**kw)
         row(f"cd_text 1 px narrower and sync(), {label}",
-            ms(app, lambda: (paned.paneconfigure(app.cd_body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
-        paned.paneconfigure(app.cd_body, width=w0)
+            ms(app, lambda: (paned.paneconfigure(app.code_mode.body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
+        paned.paneconfigure(app.code_mode.body, width=w0)
         set_show(codes=True, episodes=True, comments=True)
         pump(app, 0.3)
     try:
         for k in range(8):
             ct.tag_config(f"EPB{k}", lmargincolor="", rmargincolor="")
         row("cd_text 1 px narrower and sync(), episodes tinted but no margin colours",
-            ms(app, lambda: (paned.paneconfigure(app.cd_body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
-        paned.paneconfigure(app.cd_body, width=w0)
-        for k, tint in enumerate(app._cd_ep_tints):
+            ms(app, lambda: (paned.paneconfigure(app.code_mode.body, width=w0 - 1), app.tk.call(ct._w, "sync")), 1))
+        paned.paneconfigure(app.code_mode.body, width=w0)
+        for k, tint in enumerate(app.code_mode.ep_tints):
             ct.tag_config(f"EPB{k}", lmargincolor=tint, rmargincolor=tint)
     except Exception as exc:  # noqa: BLE001
         print(f"  (margin colours: {exc})", flush=True)
@@ -355,7 +355,7 @@ def main():
     for k in range(8):
         ct.tag_config(f"EPB{k}", lmargincolor="", rmargincolor="")
     row("Code mode, episodes tinted but no margin colours", wheel(ct))
-    for k, tint in enumerate(app._cd_ep_tints):
+    for k, tint in enumerate(app.code_mode.ep_tints):
         ct.tag_config(f"EPB{k}", lmargincolor=tint, rmargincolor=tint)
     ysc = ct.cget("yscrollcommand")
     ct.configure(yscrollcommand="")
@@ -365,15 +365,15 @@ def main():
     pump(app, 0.2)
     t = time.perf_counter()
     for _ in range(20):
-        app._cd_draw_stripes()
+        app.code_mode.draw_stripes()
     row("  the margin's Python alone (_cd_draw_stripes, no redraw)", (time.perf_counter() - t) * 1000 / 20)
     t = time.perf_counter()
     for _ in range(20):
-        app._cd_draw_stripes()
+        app.code_mode.draw_stripes()
         app.update_idletasks()
     row("  the margin and its redraw", (time.perf_counter() - t) * 1000 / 20)
-    print(f"  (the margin: {len(app.cd_stripes.find_all())} canvas items, {app.cd_stripes.winfo_width()}×"
-          f"{app.cd_stripes.winfo_height()}; pens placed on the text: "
+    print(f"  (the margin: {len(app.code_mode.stripes.find_all())} canvas items, {app.code_mode.stripes.winfo_width()}×"
+          f"{app.code_mode.stripes.winfo_height()}; pens placed on the text: "
           f"{len([c for c in ct.winfo_children() if c.winfo_manager() == 'place'])})", flush=True)
     app._set_tx_mode("edit")
     pump(app, 0.3)

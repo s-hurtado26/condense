@@ -167,9 +167,9 @@ class PicturesMixin:
         """A picture's codes changed: the Code mode's list and text, the codebook's counts, the timeline."""
         doc = self.active_doc
         with logged("Showing the picture's codes in Code mode"):
-            if self._cd_visible():
-                self._cd_render(doc)
-            self._cd_fill_codebook()
+            if self.code_mode.visible():
+                self.code_mode.render(doc)
+            self.code_mode.fill_codebook()
         self._timeline_redraw()
 
     def _section_name_at(self, t: float) -> str:
@@ -295,7 +295,7 @@ class PictureWindow(dict):
         for c in row.winfo_children():
             c.destroy()
         app._label(row, "Codes", font="small").pack(side=tk.LEFT, padx=(0, 6))
-        cb = app._cd_codebook()
+        cb = app.code_mode.codebook()
         self["code_chips"] = []
         for c in piclib.codes_of(self.doc, self.pid):
             code = (cb.get(c["code"]) if cb else None) or {}
@@ -320,8 +320,8 @@ class PictureWindow(dict):
 
     def code_menu(self, btn=None):
         app = self.app
-        items = [(name, lambda k=cid: self.code(k)) for cid, name in app._cd_code_choices()]
-        items += [("-",), ("New code…", lambda: self.code(app._cd_new_code()))]
+        items = [(name, lambda k=cid: self.code(k)) for cid, name in app.code_mode.code_choices()]
+        items += [("-",), ("New code…", lambda: self.code(app.code_mode.new_code()))]
         menu = app._make_menu(items)
         if btn is not None:
             menu.popup_below(btn)
@@ -329,16 +329,16 @@ class PictureWindow(dict):
 
     def code(self, cid: Optional[str]):
         app, doc, pid = self.app, self.doc, self.pid
-        cb = app._cd_codebook()
+        cb = app.code_mode.codebook()
         if not cid or cb is None or cb.get(cid) is None:
             return None
         before = len(piclib.codes_of(doc, pid))
         kid = piclib.code_picture(doc, pid, cid)
         if kid and len(piclib.codes_of(doc, pid)) > before:
             q = self._q()
-            app._cd_commit(f"Coded the picture {q.get('title') or piclib.when(q)}: “{cb.get(cid)['name']}”")
-            app._cd_count(cid, +1)
-            app._cd_use_recent(cid)
+            app.code_mode.commit(f"Coded the picture {q.get('title') or piclib.when(q)}: “{cb.get(cid)['name']}”")
+            app.code_mode.count(cid, +1)
+            app.code_mode.use_recent(cid)
             app._after_picture_codes()
         self.fill_codes()
         return kid
@@ -346,9 +346,9 @@ class PictureWindow(dict):
     def uncode(self, cid: str):
         app = self.app
         if piclib.uncode_picture(self.doc, self.pid, cid):
-            cb = app._cd_codebook()
-            app._cd_commit(f"Removed the code “{(cb.get(cid) or {}).get('name', cid) if cb else cid}” from the picture")
-            app._cd_count(cid, -1)
+            cb = app.code_mode.codebook()
+            app.code_mode.commit(f"Removed the code “{(cb.get(cid) or {}).get('name', cid) if cb else cid}” from the picture")
+            app.code_mode.count(cid, -1)
             app._after_picture_codes()
         self.fill_codes()
 

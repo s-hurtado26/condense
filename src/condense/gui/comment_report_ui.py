@@ -51,8 +51,8 @@ class CommentReportMixin:
                                images_dir: Optional[Path] = None, **more):
         """Write it in the background (each frame takes ffmpeg a moment); the status line and the bar say how far. With
         images_dir, the sessions' pictures full size in that folder too (a folder per transcript when there are several)."""
-        cb = self._cd_codebook()
-        project = self._cd_project()
+        cb = self.code_mode.codebook()
+        project = self.code_mode.project()
         show = self._report_status(label)
 
         def progress(m: str):

@@ -38,74 +38,74 @@ pipe.messagebox.askyesno = lambda *a, **k: True
 
 print("[1] no project: the Coding tab says where codes live")
 app._set_project(None)
-assert not app._cd_show_state()
+assert not app.code_mode.show_state()
 print("[2] open a transcript of the study: its codebook, its text")
 app.editor.render_doc(TD.load(doc.path))
-app._cd_refresh()
-assert app._cd_project() == study.resolve() or app._cd_project() == study
-text = app.cd_text.content
-assert "Robin" in text and "raft with sticks" in text and len(app._cd["words"]) == sum(len(s["words"]) for s in doc.segments)
+app.code_mode.refresh()
+assert app.code_mode.project() == study.resolve() or app.code_mode.project() == study
+text = app.code_mode.text.content
+assert "Robin" in text and "raft with sticks" in text and len(app.code_mode.state["words"]) == sum(len(s["words"]) for s in doc.segments)
 ok("transcript shown with speakers; every word mapped")
 
 def select(seg, w0, w1):
-    words = app._cd["words"]
+    words = app.code_mode.state["words"]
     a = next(n for n, w in enumerate(words) if w[3] == seg and w[4] == w0)
     b = next(n for n, w in enumerate(words) if w[3] == seg and w[4] == w1)
-    app.cd_text.tags["sel"] = (f"{words[a][0]}.{words[a][1]}", f"{words[b][0]}.{words[b][2]}")
+    app.code_mode.text.tags["sel"] = (f"{words[a][0]}.{words[a][1]}", f"{words[b][0]}.{words[b][2]}")
 
 print("[3] code inductively: new codes from selections, recent codes, subcodes")
 stub_tk2.sd._next = "Building"
 select(0, 1, 4)                                  # "built a raft with"
 k1 = None
-app._cd_new_code(apply=True)
-cb = app._cd_codebook()
+app.code_mode.new_code(apply=True)
+cb = app.code_mode.codebook()
 build = cb.find("Building")["id"]
 d = TD.load(doc.path)
 assert len(cod.codings(d)) == 1 and cod.coded_text(d, cod.resolve(d)[0]) == "built a raft with"
 stub_tk2.sd._next = "Online risks"
 select(4, 4, 5)                                  # "strangers online"
-app._cd_new_code(apply=True)
+app.code_mode.new_code(apply=True)
 risk = cb.find("Online risks")["id"]
-assert app._cd["recent"][:2] == [risk, build]
+assert app.code_mode.state["recent"][:2] == [risk, build]
 select(6, 0, 2)                                  # "we built a"
-app._cd_key(type("E", (), {"keysym": "2", "state": 0})())   # 2 = the second recent code: Building
+app.code_mode.key(type("E", (), {"keysym": "2", "state": 0})())   # 2 = the second recent code: Building
 assert [r["code"] for r in cod.resolve(TD.load(doc.path))].count(build) == 2
 stub_tk2.sd._next = "Strangers"
-app.cd_tree.selection_set(risk) if hasattr(app.cd_tree, "selection_set") else None
-sub = app._cd_new_code(parent=risk)
+app.code_mode.tree.selection_set(risk) if hasattr(app.code_mode.tree, "selection_set") else None
+sub = app.code_mode.new_code(parent=risk)
 assert cb.get(sub)["parent"] == risk and cb.path_name(sub) == "Online risks ▸ Strangers"
 assert cod.counts(study) == {build: 2, risk: 1}
 ok("N makes a code from the selection and codes it; 1–9 reuse recent codes; subcodes")
 
 print("[4] a moment without speech, described")
-win, td = app._cd_time_dialog(40.0, 47.5)
+win, td = app.code_mode.time_dialog(40.0, 47.5)
 td["code"].set("Building"); td["memo"].insert("1.0", "tapes the sail to the stick")
 assert td["save"]()
 moments = [r for r in cod.resolve(TD.load(doc.path)) if r.get("kind") == "time"]
 assert len(moments) == 1 and moments[0]["memo"] == "tapes the sail to the stick" and moments[0]["start"] == 40.0
-assert "◆ Building  0:00:40 – 0:00:47   tapes the sail to the stick" in app.cd_text.content
+assert "◆ Building  0:00:40 – 0:00:47   tapes the sail to the stick" in app.code_mode.text.content
 ok("time coding saved with its description and shown in the text at its time")
 
 print("[5] change, memo, split a big code by moving codings, merge, delete, undo")
 d = TD.load(doc.path)
 k_words = [r for r in cod.resolve(d) if r["code"] == build and r.get("words")]
-app._cd_select_coding(k_words[1]["id"])
-app._cd_memo(k_words[1]["id"], text="same activity, day 1")
+app.code_mode.select_coding(k_words[1]["id"])
+app.code_mode.memo(k_words[1]["id"], text="same activity, day 1")
 assert cod.get_coding(TD.load(doc.path), k_words[1]["id"])["memo"] == "same activity, day 1"
 stub_tk2.sd._next = "Rafts"
-rafts = app._cd_new_code(parent=build)
-app._cd_change_code(k_words[0]["id"], rafts)      # splitting "Building": this coding belongs to the new subcode
+rafts = app.code_mode.new_code(parent=build)
+app.code_mode.change_code(k_words[0]["id"], rafts)      # splitting "Building": this coding belongs to the new subcode
 assert cod.get_coding(TD.load(doc.path), k_words[0]["id"])["code"] == rafts
 app._undo()
 assert cod.get_coding(TD.load(doc.path), k_words[0]["id"])["code"] == build
 app._redo()
-app._cd_merge_dialog(rafts, target=build)         # changed our mind: merge back
+app.code_mode.merge_dialog(rafts, target=build)         # changed our mind: merge back
 assert cb.get(rafts) is None and all(r["code"] == build for r in cod.resolve(TD.load(doc.path)) if r["code"] != risk)
 assert any(e["action"] == "merge" for e in cb.data["log"])
-app._cd_delete_code(risk)
+app.code_mode.delete_code(risk)
 assert cb.get(risk) is None and cb.get(sub) is None and not any(r["code"] == risk for r in cod.resolve(TD.load(doc.path)))
 before = len(cod.codings(TD.load(doc.path)))
-app._cd_remove(k_words[1]["id"])
+app.code_mode.remove(k_words[1]["id"])
 assert len(cod.codings(TD.load(doc.path))) == before - 1
 app._undo()
 assert len(cod.codings(TD.load(doc.path))) == before

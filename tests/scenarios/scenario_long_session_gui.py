@@ -75,20 +75,20 @@ edit("view: paragraphs", app.editor.rerender, max_calls=200)
 ok("speaker, checked, split, merge, undo, redo and switching the view: always identical to a full redraw")
 
 print("[2] coding tab")
-cd = app.cd_text
+cd = app.code_mode.text
 calls.clear()
-app._cd_render(app.active_doc)
+app.code_mode.render(app.active_doc)
 first = cd.content
 assert len(calls) < 100 and first.strip(), len(calls)
 app.active_doc.segments[mid + 20]["words"][0]["word"] = " Zwischenruf"
 calls.clear()
-app._cd_render(app.active_doc)
+app.code_mode.render(app.active_doc)
 assert len(calls) <= 2 and "Zwischenruf" in cd.content, len(calls)
 again = cd.content
-app._cd["shown_lines"] = None
-app._cd_render(app.active_doc)
+app.code_mode.state["shown_lines"] = None
+app.code_mode.render(app.active_doc)
 assert cd.content == again
-w = app._cd["words"][len(app._cd["words"]) // 2]
+w = app.code_mode.state["words"][len(app.code_mode.state["words"]) // 2]
 assert cd.content.split("\n")[w[0] - 1][w[1]:w[2]] == app.active_doc.segments[w[3]]["words"][w[4]]["word"].strip()
 ok("the Coding tab: first draw in a few inserts, a change redraws one line")
 
@@ -173,19 +173,19 @@ ok("a speaker, a corrected text and a note: the redraw that reuses paragraphs eq
 
 print("[6] Code mode reuses its paragraphs too — exactly as drawn from scratch; Edit mode catches up when shown")
 app._set_tx_mode("code")
-app._cd_render(d5)
+app.code_mode.render(d5)
 
 def cd_snapshot():
-    return ([list(map(tuple, ln)) for ln in (app._cd.get("shown_lines") or [])], list(app._cd["words"]),
-            dict(app._cd["line_words"]))
+    return ([list(map(tuple, ln)) for ln in (app.code_mode.state.get("shown_lines") or [])], list(app.code_mode.state["words"]),
+            dict(app.code_mode.state["line_words"]))
 k2 = len(d5.segments) // 3
 other2 = next(n for n in d5.roster() if n != d5.segments[k2].get("speaker")) if len(d5.roster()) > 1 else "Robin"
 d5.set_segment_speaker(k2, other2)
 d5.edit_segment_text(k2 + 30, d5.segments[k2 + 30]["text"].strip() + " more")
-t0 = _t.perf_counter(); app._cd_render(d5); t_cached = _t.perf_counter() - t0
+t0 = _t.perf_counter(); app.code_mode.render(d5); t_cached = _t.perf_counter() - t0
 cached = cd_snapshot()
-app._cd_para_cache = {}
-t0 = _t.perf_counter(); app._cd_render(d5); t_full = _t.perf_counter() - t0
+app.code_mode.para_cache = {}
+t0 = _t.perf_counter(); app.code_mode.render(d5); t_full = _t.perf_counter() - t0
 assert cd_snapshot() == cached, "a reused Code-mode paragraph differs from one drawn anew"
 print(f"    Code-mode redraw after a change: {t_cached * 1000:.0f} ms reusing paragraphs, {t_full * 1000:.0f} ms from scratch")
 app.editor.rerender()  # (hidden while coding: only marked)

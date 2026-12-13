@@ -48,7 +48,7 @@ def frame_now(pos=1.0, timeout=20):
 
 
 print("[1] the picture fills its screen")
-app._cd_visible = lambda: False
+app.code_mode.visible = lambda: False
 size(screens["tx"], 800, 600)
 img = frame_now()
 assert (img.w, img.h) == (800, 450), (img.w, img.h)  # 16:9 into 800×600: full width, not stretched
@@ -61,10 +61,10 @@ ok("a 320×180 compressed video fills an 800×600 screen at 800×450 (enlarged, 
 assert screens["tx"].label.cget("image") is img and screens["tx"].caption.cget("text").endswith("▾")  # (its name: its menu)
 
 print("[2] Code mode: the same screen")
-del app._cd_visible
+del app.code_mode.visible
 app.notebook.select(app.tab_preview)
 app._set_tx_mode("code")
-assert app._cd_visible() and app._video_screen() is screens["tx"]
+assert app.code_mode.visible() and app._video_screen() is screens["tx"]
 size(screens["tx"], 640, 480)
 app._video_retarget(force=True)
 img = frame_now()
