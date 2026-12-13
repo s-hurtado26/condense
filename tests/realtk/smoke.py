@@ -478,30 +478,38 @@ def main():
     tasks = []
     for i, (doc, status) in enumerate(zip(docs, ("Completed", "Completed", "Pending"))):
         done = status == "Completed"
-        t = app._new_task([str(video)], name=doc.base_name)
+        t = app.queue.new_task([str(video)], name=doc.base_name)
         t.update(status=status, stage="Done ✓" if done else "Queued", progress=100.0 if done else 0.0,
                  doc_path=str(doc.path) if done else None, output_dir=str(doc.out_dir))
         tasks.append(t)
-    app._add_tasks(tasks)
-    app.queue_tree.selection_set(tasks[0]["id"])
-    app._on_job_selected()
+    app.queue.add_tasks(tasks)
+    app.queue.queue_tree.selection_set(tasks[0]["id"])
+    app.queue.on_job_selected()
     for d in docs[:2]:
         app._update_task_progress(TD.load(d.path))  # "Done ✓ · 27% checked", as after reviewing
     pump(app, 1.0)
     # the tasks as cards: a click selects one, and its details open right under its card
     app.left_tabs.select(app.tab_tasks)
     pump(app, 0.3)
-    cards = app.queue_tree
+    cards = app.queue.queue_tree
     y0, y1, iid = cards._spans[1]
     cards.cv.event_generate("<Button-1>", x=40, y=int((y0 + y1) / 2 - cards.cv.canvasy(0)))
     pump(app, 0.4)
     assert cards.selection() == (iid,), cards.selection()
-    assert app.task_details_card.winfo_ismapped(), "the details did not open under the card"
+    assert app.queue.task_details_card.winfo_ismapped(), "the details did not open under the card"
     y1 = next(b for a, b, i in cards._spans if i == iid)  # (the cards moved: the details now open under this one)
-    dy = app.task_details_card.winfo_rooty() - cards.cv.winfo_rooty() + cards.cv.canvasy(0)
+    dy = app.queue.task_details_card.winfo_rooty() - cards.cv.winfo_rooty() + cards.cv.canvasy(0)
     assert y1 <= dy <= y1 + 20, ("the details are not under the selected card", y1, dy)
-    ok("a click on a task's card selects it; its details open right under it")
-    app.queue_tree.selection_set(tasks[0]["id"])
+    # its right-click menu belongs to the window (the menu's own check asks Tk which windowing system it is on)
+    from condense.gui.popup import PopupMenu as _PM
+    _popup, _PM.tk_popup = _PM.tk_popup, lambda self, x, y, entry=None: (self.native(), None)[1]
+    try:
+        app.queue.show_menu(type("E", (), {"y": 0, "x_root": 300, "y_root": 300})())
+        assert "Open Transcript" in app.queue.ctx_menu.labels(), app.queue.ctx_menu.labels()
+    finally:
+        _PM.tk_popup = _popup
+    ok("a click on a task's card selects it; its details open right under it; its right-click menu")
+    app.queue.queue_tree.selection_set(tasks[0]["id"])
     pump(app, 0.3)
     shot(app, "task-cards")
     app.notebook.select(app.tab_settings)

@@ -129,7 +129,7 @@ class UpdatesMixin:
 
     # ----- updating -----
     def _start_update(self):
-        if self.worker is not None and self.worker.is_alive():
+        if self.queue.worker is not None and self.queue.worker.is_alive():
             self._inform("Busy", "The task queue is running. Update when it has finished.", parent=self)
             return
         if self._update_busy:

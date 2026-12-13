@@ -11,10 +11,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 import stub_tk2  # noqa: E402,F401  (GUI modules import tkinter)
 
 from condense.gui.background import BackgroundMixin  # noqa: E402
-from condense.gui.queue_panel import QueueMixin  # noqa: E402
 
 
-class FakeApp(BackgroundMixin, QueueMixin):
+class FakeApp(BackgroundMixin):  # (the message loop is BackgroundMixin's)
     def __init__(self):
         self.msg_queue = queue.Queue()
         self.logged = []

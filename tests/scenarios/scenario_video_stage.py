@@ -169,9 +169,9 @@ hs = app._sync_by_hand_dialog(v_phone)
 assert hs["steps"].cget("text").startswith("1. Find a moment you can see in both")
 assert hs["tdoc_r"] is None and hs["list_left"].size() >= 2  # (the session's words; the phone has none yet)
 queued = []
-app._enqueue_video_paths = lambda paths: queued.extend(paths)
+app.queue.enqueue_video_paths = lambda paths: queued.extend(paths)
 assert hs["transcribe"]() and queued == [str(phone)]
-del app._enqueue_video_paths
+del app.queue.enqueue_video_paths
 (W / "Phone").mkdir(exist_ok=True)
 own = TD.create(W / "Phone", "Phone", {"segments": [
     {"start": 4.0, "end": 5.5, "speaker": "Robin", "text": " hello from the phone"},

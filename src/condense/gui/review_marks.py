@@ -15,15 +15,15 @@ class ReviewMarksMixin:
     def _update_task_progress(self, doc: TranscriptDocument):
         pct = round(doc.checked_fraction() * 100)
         changed = False
-        for t in self.jobs:
+        for t in self.queue.jobs:
             if t.get("doc_path") == str(doc.path):
                 t["checked_pct"] = pct
                 if t["status"] == "Completed":
                     t["stage"] = f"Done ✓ · {pct}% checked"
-                self._update_job_row(t)
+                self.queue.update_job_row(t)
                 changed = True
         if changed:
-            self._save_queue()
+            self.queue.save()
         if self.__dict__.get("pp_tree") is not None:
             self._pp_update_doc(doc)
 

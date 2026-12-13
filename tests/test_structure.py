@@ -5,6 +5,8 @@ import importlib
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
@@ -315,3 +317,61 @@ def test_settings_defaults_in_one_place():
     own = [f"{m}:{line} {k}" for m, line, k, how, n in _settings_uses()
            if how == "get" and len(n.args) > 1 and declared(k) is not None]
     assert not own, own
+
+
+def test_the_queue_is_a_part_of_its_own():
+    """The task queue is a component (gui/queue_panel.py's QueuePanel, app.queue): the app doesn't mix it in, and code
+    outside it uses only its interface — no `.queue._name`."""
+    from condense.gui.app import CondenseApp
+    from condense.gui.queue_panel import QueuePanel
+    assert QueuePanel not in CondenseApp.__mro__ and not any(c.__name__ == "QueueMixin" for c in CondenseApp.__mro__)
+    found = []
+    for path in list((ROOT / "src" / "condense").rglob("*.py")) + list((ROOT / "tests").rglob("*.py")):
+        if path.name == "queue_panel.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Attribute) and node.attr.startswith("_") and not node.attr.startswith("__")
+                    and isinstance(node.value, ast.Attribute) and node.value.attr == "queue"):
+                found.append(f"{path.name}:{node.lineno} .queue.{node.attr}")
+    # ... and looking its attributes up by name (`x.__dict__.get("queue_tree")`, getattr): only on the queue itself —
+    # a lookup by string is what a rename can't see (0.55.0: the task cards stopped scrolling with the wheel)
+    own = {n.attr for n in ast.walk(ast.parse((ROOT / "src/condense/gui/queue_panel.py").read_text(encoding="utf-8")))
+           if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and getattr(n.value, "id", "") == "self"}
+    for path in list((ROOT / "src" / "condense").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[-1] if isinstance(node.func, ast.Name)
+                                                                            else node.args[0], ast.Constant)):
+                continue
+            if isinstance(node.func, ast.Name) and node.func.id in ("getattr", "hasattr") and len(node.args) >= 2:
+                recv, key = node.args[0], node.args[1]
+            elif isinstance(node.func, ast.Attribute) and node.func.attr == "get" and isinstance(node.func.value, ast.Attribute) \
+                    and node.func.value.attr == "__dict__":
+                recv, key = node.func.value.value, node.args[0]
+            else:
+                continue
+            if not (isinstance(key, ast.Constant) and key.value in own):
+                continue
+            on_queue = (path.name == "queue_panel.py" and isinstance(recv, ast.Name) and recv.id == "self") or \
+                (isinstance(recv, ast.Attribute) and recv.attr == "queue")
+            if not on_queue:
+                found.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
+    assert not found, found
+
+
+TAKE_THE_COMPONENT = {"TaskCards"}  # what is given the component itself; everything else wants a Tk widget
+
+
+@pytest.mark.parametrize("module", ["queue_panel.py"])
+def test_components_give_the_app_as_parent(module):
+    """A component isn't a widget: a menu, a window or a question needs the app (`PopupMenu(self.app)`,
+    `parent=self.app`), not the component. Converting a mixin leaves a bare `self` where the app was (0.55.0, before
+    release: the task queue's right-click menu and "Compress anyway" would have failed on real Tk)."""
+    found = []
+    for node in ast.walk(ast.parse((ROOT / "src/condense/gui" / module).read_text(encoding="utf-8"))):
+        if not isinstance(node, ast.Call):
+            continue
+        name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+        given = list(node.args) + [k.value for k in node.keywords]
+        if name not in TAKE_THE_COMPONENT and any(isinstance(v, ast.Name) and v.id == "self" for v in given):
+            found.append(f"{module}:{node.lineno} {ast.unparse(node)[:80]}")
+    assert not found, found

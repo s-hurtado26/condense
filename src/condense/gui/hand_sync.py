@@ -307,7 +307,7 @@ class HandSync(dict):
             c.destroy()
 
     def transcribe_right(self) -> bool:
-        self.app._enqueue_video_paths([str(self.path)])
+        self.app.queue.enqueue_video_paths([str(self.path)])
         self["words_wait"] = True
         self._clear_words_none()
         self._note(self["words_none_r"], f"{self.v['label']} is in the queue: its words show here once it is transcribed "

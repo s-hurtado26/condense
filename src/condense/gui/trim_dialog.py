@@ -43,12 +43,12 @@ def describe_trim(video: Path) -> str:
 
 class TrimDialogMixin:
     def _trim_task_video(self):
-        task = self._editable_task()
+        task = self.queue.editable_task()
         if task is None:
             return
-        sel = self.lst_inputs.curselection()
+        sel = self.queue.lst_inputs.curselection()
         idx = sel[0] if sel else 0
-        self._trim_dialog(Path(task["inputs"][idx]), on_saved=lambda: self._show_task_details(task))
+        self._trim_dialog(Path(task["inputs"][idx]), on_saved=lambda: self.queue.show_task_details(task))
 
     def _trim_dialog(self, video: Path, on_saved=None):
         info = trimlib.probe(video)

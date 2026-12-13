@@ -151,6 +151,6 @@ for cleanup in ("Level quiet voices", "Reduce noise + level voices"):
     rec = doc.data["provenance"]["processing"]["whisper_audio_cleanup"]
     assert rec["setting"] == cleanup and "dynaudnorm" in rec["ffmpeg_filter"], rec
     assert f"Audio cleanup for Whisper: {cleanup}." in logs and "ERROR" not in logs, logs[-1500:]
-summary = app._settings_summary({"steps": {"whisper": True}, "inputs": ["x"], "settings": dict(task["settings"], audio_cleanup="Level quiet voices")})
+summary = app.queue.settings_summary({"steps": {"whisper": True}, "inputs": ["x"], "settings": dict(task["settings"], audio_cleanup="Level quiet voices")})
 assert "audio cleanup: level quiet voices" in summary
 ok("both cleanup levels run through ffmpeg before Whisper and are recorded in the transcript's provenance")

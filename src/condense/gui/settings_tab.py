@@ -1,6 +1,6 @@
 """Settings tab and console."""
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 import tkinter as tk
 from tkinter import ttk
 from condense.gui.theme import THEME, WHISPER_LANGUAGES
@@ -260,7 +260,7 @@ class SettingsTabMixin:
             widget = self.winfo_containing(event.x_root, event.y_root)
         except WIDGET_ERRORS:
             widget = None
-        tasks = self.__dict__.get("queue_tree")
+        tasks = self.queue.__dict__.get("queue_tree") if self.__dict__.get("queue") is not None else None
         extra = []  # scrolling lists in dialogs (Workshop sections …), while their windows are open
         for f in list(self.__dict__.get("_extra_scrolls") or []):
             try:
@@ -333,3 +333,52 @@ class SettingsTabMixin:
             self.console_text.delete("1.0", f"{lines - 6000}.0")
         if at_bottom:
             self.console_text.see(tk.END)
+
+    def _settings_snapshot(self) -> Dict:
+        try:
+            num_speakers = int(self.var_num_speakers.get())
+        except (tk.TclError, ValueError):
+            num_speakers = 0
+        return {
+            "respect_llc": self.var_respect_llc.get(),
+            "hb_goal": self.var_hb_goal.get(), "hb_target": self.var_hb_target.get(),
+            "hb_encoder": self.var_hb_encoder.get(), "hb_quality": self.var_hb_quality.get(), "hb_resolution": self.var_hb_res.get(),
+            "hb_fps": self.var_hb_fps.get(), "hb_container": self.var_hb_container.get(), "hb_audio_bitrate": self.var_hb_abitrate.get(),
+            "audio_format": self.var_audio_format.get(), "speech_filter": self.var_speech_filter.get(),
+            "audio_cleanup": self.var_audio_cleanup.get(),
+            "whisper_backend": self.var_whisper_backend.get(), "whisper_model": self.var_whisper_model.get(),
+            "whisper_lang": self.var_whisper_lang.get(), "diarize_mode": self.var_diarize_mode.get(), "num_speakers": num_speakers,
+            "whisper_prompt": self.var_whisper_prompt.get().strip(),
+            "whisper_chunking": self.var_whisper_chunking.get(),
+            **{f"fmt_{k}": v for k, v in self._export_formats().items()},
+        }
+
+    def _default_steps(self) -> Dict[str, bool]:
+        return {"compress": bool(self.var_stage_compress.get()), "audio": bool(self.var_stage_audio.get()),
+                "whisper": bool(self.var_stage_whisper.get())}
+
+    def _browse_output(self):
+        f = self._ask_directory("Default output folder", self.var_output_dir.get())
+        if f:
+            self.var_output_dir.set(f)
+
+    def _export_formats(self) -> Dict[str, bool]:
+        return {"srt": bool(self.var_fmt_srt.get()), "vtt": bool(self.var_fmt_vtt.get()), "txt": bool(self.var_fmt_txt.get()),
+                "rtf": bool(self.var_fmt_rtf.get()), "para_rtf": bool(self.var_fmt_para_rtf.get()), "para_txt": bool(self.var_fmt_para_txt.get())}
+
+    def _sync_token(self):
+        """Keep the keyring (macOS Keychain / Secret Service) in step with the token field and the 'Remember' checkbox."""
+        if not SecretStore.available():
+            return
+        token = self.var_hf_token.get().strip()
+        if self.var_remember_token.get():
+            if token and token != self._stored_token:
+                if SecretStore.save(token):
+                    self._stored_token = token
+                    self._append_log(f"Hugging Face token saved in the {SecretStore.LABEL}.", "SUCCESS")
+                else:
+                    self._append_log(f"Could not save the token in the {SecretStore.LABEL} (unexpected characters, or the keyring is locked?).", "WARN")
+        elif self._stored_token:
+            SecretStore.delete()
+            self._stored_token = ""
+            self._append_log(f"Hugging Face token removed from the {SecretStore.LABEL}.", "INFO")

@@ -13,9 +13,9 @@ d = TD.create(Path(tempfile.mkdtemp()), "demo_review", {"segments": segs}, "m", 
 d.save()
 holder = {}; stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
-app.jobs = [{"id": "t1", "name": "demo_review", "inputs": ["x"], "steps": {}, "settings": {}, "output_dir": str(d.out_dir), "status": "Completed",
+app.queue.jobs = [{"id": "t1", "name": "demo_review", "inputs": ["x"], "steps": {}, "settings": {}, "output_dir": str(d.out_dir), "status": "Completed",
              "stage": "Completed ✓", "progress": 100.0, "doc_path": str(d.path)}]
-app._refresh_queue_tree()
+app.queue.refresh_tree()
 app.var_view_mode.set("Segments")
 app._render_doc(TD.load(d.path))
 
@@ -26,8 +26,8 @@ app._check_and_next()
 dd = TD.load(d.path)
 assert dd.segments[0]["checked"] and dd.segments[0]["text"].strip() == "Hello everyone" and app.edit_seg_idx == 1
 pct = round(dd.checked_fraction() * 100)
-print("    summary:", app.lbl_ci_summary.cget("text")[:60], "| task stage:", app.jobs[0]["stage"])
-assert pct == 18 and app.jobs[0]["stage"] == "Done ✓ · 18% checked"
+print("    summary:", app.lbl_ci_summary.cget("text")[:60], "| task stage:", app.queue.jobs[0]["stage"])
+assert pct == 18 and app.queue.jobs[0]["stage"] == "Done ✓ · 18% checked"
 # the checked mark is a green bar in the margin beside the segment's lines, not a ✓ in the text
 assert "✓" not in app.preview_text.content
 pt = app.preview_text

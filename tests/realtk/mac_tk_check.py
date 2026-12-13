@@ -83,9 +83,9 @@ results = {}
 sc = app.settings_scroll.canvas
 results["settings, wheel"] = scrolls(sc, **DOWN_WHEEL)
 app.btn_side_tasks.invoke()
-app._add_tasks([app._new_task([f"/tmp/clip{i:02d}.mp4"], name=f"clip {i:02d}") for i in range(30)])
+app.queue.add_tasks([app.queue.new_task([f"/tmp/clip{i:02d}.mp4"], name=f"clip {i:02d}") for i in range(30)])
 pump(app, 1.0)
-cv = app.queue_tree.cv
+cv = app.queue.queue_tree.cv
 results["task cards, wheel"] = scrolls(cv, **DOWN_WHEEL)
 has_pad = app.tk.call("info", "patchlevel").startswith("9")
 if has_pad:

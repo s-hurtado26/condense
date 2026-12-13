@@ -146,9 +146,9 @@ n = len(asked)
 assert app._gpu_preflight([cpu_task]) and app._gpu_preflight([video_task]) and len(asked) == n  # no question when CPU is chosen / no Whisper
 answer["v"] = True
 assert app._gpu_preflight([whisper_task])
-app.jobs = [dict(whisper_task, id="t1")]; answer["v"] = False; app.worker = None
-app._start_pipeline()
-assert app.worker is None and "Not started" in app.lbl_status.cget("text")
+app.queue.jobs = [dict(whisper_task, id="t1")]; answer["v"] = False; app.queue.worker = None
+app.queue.start()
+assert app.queue.worker is None and "Not started" in app.lbl_status.cget("text")
 app.gpu_info = g
 assert app._gpu_preflight([whisper_task]) and len(asked) == n + 2  # GPU fine again: no question
 ok("GPU found + test calculation passed → ✓ with VRAM; visible but failing → ✗ with the error and a hint; "
@@ -207,18 +207,18 @@ os.environ["FAKE_DIALOG_CODE"] = "0"
 os.environ["CONDENSE_FILE_DIALOG"] = "tk"
 assert fd.native_backend() == "tk"
 os.environ.pop("CONDENSE_FILE_DIALOG")
-app.jobs = []  # drop the bare test task from [8]
-before = len(app.jobs)
+app.queue.jobs = []  # drop the bare test task from [8]
+before = len(app.queue.jobs)
 os.environ["FAKE_DIALOG_OUT"] = f"{media / 'P02.mp4'}\n"
-app._add_videos()
-assert len(app.jobs) == before + 1 and app.settings["last_add_dir"] == str(media)
+app.queue.add_videos()
+assert len(app.queue.jobs) == before + 1 and app.settings["last_add_dir"] == str(media)
 ok("zenity (GNOME) or kdialog (KDE): multi-select, .MP4 matched too, starts in the last folder (or home if the drive is gone), "
    "cancel = nothing, failure → Tk's dialog; Add Videos uses it; saving (every export) too, the extension added")
 
 
 print("[10] Ctrl+Enter (save, check, next) works from the transcript too, but only on the Transcript tab")
 from types import SimpleNamespace
-app.jobs = []
+app.queue.jobs = []
 app._render_doc(TD.load(media / "P02" / "P02.transcript.json"))
 app._select_span(app.span_lookup[(0, 0)])
 app.preview_text.focus_set()

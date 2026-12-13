@@ -61,9 +61,9 @@ class TaskCards(tk.Frame):
     """The cards, a scrollbar, and the details of the selected task under its card."""
     SELECTED = "#2b3348"
 
-    def __init__(self, master, app, details=None, bg: Optional[str] = None):
+    def __init__(self, master, queue, details=None, bg: Optional[str] = None):
         super().__init__(master, bg=bg or THEME["bg_panel"])
-        self.app = app
+        self.queue = queue  # (the QueuePanel: its tasks, and the app's fonts through it)
         self.details = details  # a widget of the panel: shown under the selected card (create_window)
         self.cv = tk.Canvas(self, bg=bg or THEME["bg_panel"], highlightthickness=0, bd=0)
         self.sb = ttk.Scrollbar(self, orient=tk.VERTICAL, command=self.cv.yview)
@@ -223,7 +223,7 @@ class TaskCards(tk.Frame):
             self._later()
 
     def _task(self, iid) -> Optional[Dict]:
-        return next((t for t in getattr(self.app, "jobs", []) if str(t.get("id")) == iid), None)
+        return next((t for t in self.queue.jobs if str(t.get("id")) == iid), None)
 
     def _fit(self, text: str, font, width: int) -> str:
         measure = getattr(font, "measure", None)
@@ -240,7 +240,7 @@ class TaskCards(tk.Frame):
 
     def _draw(self):
         self._job = None
-        cv, T, f = self.cv, THEME, self.app.f
+        cv, T, f = self.cv, THEME, self.queue.app.f
         try:
             W = int(cv.winfo_width())
             top = cv.yview()[0]

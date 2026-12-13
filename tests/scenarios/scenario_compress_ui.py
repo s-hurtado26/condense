@@ -24,12 +24,12 @@ print("[1] the goal: AV1 by default, saved with each task, in its summary")
 assert app.var_hb_goal.get() == complib.GOALS[0] and app.var_hb_target.get() == complib.TARGETS[0]
 snap = app._settings_snapshot()
 assert snap["hb_goal"] == complib.GOALS[0] and snap["hb_target"] == complib.TARGETS[0]
-summary = app._settings_summary({"settings": snap, "steps": {"compress": True}})
+summary = app.queue.settings_summary({"settings": snap, "steps": {"compress": True}})
 assert "Video: Small: AV1, up to 1080p — Looks the same" in summary, summary
 old = dict(snap); old.pop("hb_goal"); old.pop("hb_target")   # a task saved before goals existed
-assert "RF 22" in app._settings_summary({"settings": old, "steps": {"compress": True}}) and complib.goal_kind(old.get("hb_goal", "")) == "custom"
+assert "RF 22" in app.queue.settings_summary({"settings": old, "steps": {"compress": True}}) and complib.goal_kind(old.get("hb_goal", "")) == "custom"
 app.var_hb_goal.set(complib.GOALS[2])
-assert "RF" in app._settings_summary({"settings": app._settings_snapshot(), "steps": {"compress": True}})
+assert "RF" in app.queue.settings_summary({"settings": app._settings_snapshot(), "steps": {"compress": True}})
 app.var_hb_goal.set(complib.GOALS[0])
 ok("Small: AV1 by default; with each task; Custom and older tasks: the encoder settings as before")
 
