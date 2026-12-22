@@ -378,7 +378,7 @@ class SettingsTabMixin:
         frame.pack(fill=tk.BOTH, expand=True)
         frame.rowconfigure(0, weight=1)
         frame.columnconfigure(0, weight=1)
-        self.console_text = tk.Text(frame, bg="#0a0c10", fg=THEME["fg_primary"], font=self.f["mono_small"], relief=tk.FLAT, padx=10, pady=8,
+        self.console_text = tk.Text(frame, bg=THEME["bg_console"], fg=THEME["fg_primary"], font=self.f["mono_small"], relief=tk.FLAT, padx=10, pady=8,
                                     wrap=tk.WORD, highlightthickness=0, spacing1=1)
         sb = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self.console_text.yview)
         self.console_text.configure(yscrollcommand=sb.set)

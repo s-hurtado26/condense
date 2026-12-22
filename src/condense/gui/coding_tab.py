@@ -154,7 +154,7 @@ class CodeMode:
         """Code mode on the one transcript text (the editor's): its tags and keys, and the codes' stripes in the margin
         beside it, where Edit mode has its checked bar."""
         T = THEME
-        self.stripes = tk.Canvas(self.app.editor.margin, width=STRIPE_W * 3, bg="#0b0d13", highlightthickness=0, bd=0)
+        self.stripes = tk.Canvas(self.app.editor.margin, width=STRIPE_W * 3, bg=THEME["bg_text"], highlightthickness=0, bd=0)
         self.text = t = self.app.editor.preview_text
         self.app.editor.scroll_hooks.append(lambda: self.visible() and self._draw_stripes_soon())
         t.tag_config("TS", foreground=T["fg_dim"], font=self.app.f["small"])
@@ -162,7 +162,7 @@ class CodeMode:
         t.tag_config("CODED", underline=True)
         t.tag_config("KSEL", background="#47395c")
         t.tag_config("MOMENT", font=self.app.f["small_bold"], spacing1=6, spacing3=4, elide=True)  # (shown in Code mode)
-        self.ep_tints = [_mix(c, TEXT_BG, 0.09) for c in eplib.PALETTE]
+        self.ep_tints = [_mix(c, THEME["bg_text"], 0.09) for c in eplib.PALETTE]
         for k, tint in enumerate(self.ep_tints):
             t.tag_config(f"EPB{k}", background=tint)
             try:
@@ -1093,7 +1093,7 @@ class CodeMode:
             except tk.TclError:
                 tags = ()
             ep = next((int(n[3:]) for n in reversed(tuple(tags)) if str(n).startswith("EPB")), None)
-            bg = self.ep_tints[ep] if ep is not None else TEXT_BG
+            bg = self.ep_tints[ep] if ep is not None else THEME["bg_text"]
             fg = THEME["fg_primary"] if self.state.get("sel") == r["id"] else THEME["fg_secondary"]
             lbl.configure(bg=bg, fg=fg)
             x = int(info[0] + info[2]) + 2

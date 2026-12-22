@@ -11,6 +11,12 @@
 - **Calmer Settings tab:** inactive options stay hidden until needed (Custom video encoder fields appear only when Goal
   is *Custom*, Output folder appears only when saving to a subfolder is off, the Hugging Face token appears only for
   pyannote, and rare audio/model options live under *Advanced audio & model options*).
+- **Command Palette (`⌘K` / `Ctrl+K`):** fuzzy-search actions, exports, transcripts in the open project, and codebook
+  codes from one keyboard-driven launcher (`View ▸ Command Palette…`).
+- **Customisable transcription markers:** add, edit, remove, and rebind quick markers globally or per project
+  (`Edit ▸ Insert Marker ▸ Customise Markers…` or the editor's `⋯ ▸ Insert marker` menu).
+- **Light (Paper) reading theme:** optional warm light palette alongside Dark mode (`View ▸ Appearance`), persisted
+  across restarts.
 
 ## 0.66.0 — 2026-12-13
 

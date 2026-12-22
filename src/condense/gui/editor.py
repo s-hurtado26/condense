@@ -119,8 +119,8 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         more.add_separator()
         more.add_command(label="Re-transcribe this passage…", command=self.app._retranscribe_dialog)
         markers = PopupMenu(self.app, parent=more)
-        for label, text, _k in MARKERS:
-            markers.add_command(label=label, command=lambda t=text: self.insert_marker(t))
+        self.seg_markers_menu = markers
+        self.rebuild_marker_menu()
         more.add_cascade(label="Insert marker", menu=markers)
         self.seg_more_menu = more
         row = self.app._flow(head, padx=5, pady=4, bg=T["bg_card"], one_line=True, align="right", extra_menu=lambda: self.seg_more_menu,
@@ -174,6 +174,17 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         self.edit_seg_idx: Optional[int] = None
         self.edit_original = ("", "")
 
+    def rebuild_marker_menu(self):
+        """Rebuild the editor's ⋯ ▸ Insert marker submenu from the active (global or project) markers."""
+        menu = self.__dict__.get("seg_markers_menu")
+        if menu is None:
+            return
+        menu.clear()
+        for label, text, _k in self.app._active_markers():
+            menu.add_command(label=label, command=lambda t=text: self.insert_marker(t))
+        menu.add_separator()
+        menu.add_command(label="Customise markers…", command=self.app._markers_dialog)
+
     def build_transcript_text(self, frame):
         """Edit mode's transcript: read-only text with the checked bar in its margin, and its tags."""
         T = THEME
@@ -182,14 +193,14 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         self.seg_ranges: Dict[int, Tuple[str, str]] = {}
         # The margin beside the lines: Edit mode's checked bar (a thin green bar beside checked segments, instead of a ✓
         # in the text) or Code mode's stripes, in one column of one width, so the text keeps its width in both modes.
-        self.margin = tk.Frame(frame, width=self.MARGIN_W, bg="#0b0d13")
+        self.margin = tk.Frame(frame, width=self.MARGIN_W, bg=T["bg_text"])
         self.margin.pack_propagate(False)
-        self.check_bar = tk.Canvas(self.margin, width=self.CHECK_BAR_W, bg="#0b0d13", highlightthickness=0, bd=0)
+        self.check_bar = tk.Canvas(self.margin, width=self.CHECK_BAR_W, bg=T["bg_text"], highlightthickness=0, bd=0)
         self.check_bar.pack(side=tk.RIGHT, fill=tk.Y)
         # one transcript for Edit and Code mode: each mode's handlers run in its mode (widgets.ModeText). Its options
         # are set once, for both (changing one lays out all of it again): Code mode's selection colour, the arrow.
         self.preview_text = ModeText(frame, mode_of=lambda: self.app.__dict__.get("tx_mode", "edit"),
-                                     bg="#0b0d13", fg=T["fg_primary"], font=self.app.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
+                                     bg=T["bg_text"], fg=T["fg_primary"], font=self.app.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
                                      wrap=tk.WORD, highlightthickness=0, cursor="arrow", spacing1=2, spacing3=2, state=tk.DISABLED,
                                      insertwidth=0, exportselection=False, selectbackground="#3b4a63",
                                      inactiveselectbackground="#3b4a63")

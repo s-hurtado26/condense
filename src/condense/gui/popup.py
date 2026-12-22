@@ -34,6 +34,9 @@ class PopupMenu:
         self._opened_at = 0.0
 
     # ----- the tk.Menu calls Condense uses -----
+    def clear(self):
+        self.items.clear()
+
     def add_command(self, label: str = "", command: Optional[Callable] = None, state: str = "normal", accelerator: str = "", **_):
         self.items.append({"kind": "command", "label": label, "command": command, "state": str(state), "accel": accelerator})
 

@@ -25,6 +25,8 @@ KEYS: Dict[str, Setting] = {
     "side_collapsed": Setting(None, bool, "the tasks & project panel folded away (⌘B)"),
     "timeline_height": Setting(170, int, "the timeline's height in pixels, as dragged"),
     "tx_mode": Setting(None, str, "the Transcript tab's mode when last closed: \"edit\" or \"code\""),
+    "appearance": Setting("dark", str, "the window's colour theme: \"dark\" or \"light\""),
+    "markers": Setting(None, list, "custom transcription markers: [[label, text, key], …]"),
     "vars": Setting(None, dict, "the Settings tab's and the toolbars' choices, by name (their defaults: each variable's)"),
     # ----- where things were
     "last_add_dir": Setting(None, str, "the folder videos were last added from"),

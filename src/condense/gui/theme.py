@@ -2,11 +2,15 @@
 import sys
 from pathlib import Path
 
-THEME = {
+from condense.core.markers import DEFAULT_MARKERS
+
+DARK_THEME = {
     "bg_root": "#0f1117",
     "bg_panel": "#171a22",
     "bg_card": "#1e222c",
     "bg_input": "#11141b",
+    "bg_text": "#0b0d13",        # transcript reading & coding margin surface
+    "bg_console": "#0a0c10",     # console & setup log background
     "fg_primary": "#e8eaef",
     "fg_secondary": "#9aa3b2",
     "fg_dim": "#6b7280",
@@ -20,6 +24,53 @@ THEME = {
     "bg_soft_hover": "#30364a",
     "bg_selected": "#3a4157",    # the chosen part of a switch (Code | Edit, timeline zoom)
 }
+
+LIGHT_THEME = {
+    "bg_root": "#eceae3",
+    "bg_panel": "#f4f2ec",
+    "bg_card": "#ffffff",
+    "bg_input": "#fbfaf7",
+    "bg_text": "#faf9f5",        # warm paper surface for long transcript review
+    "bg_console": "#f1efe8",
+    "fg_primary": "#1a1d26",
+    "fg_secondary": "#4b5563",
+    "fg_dim": "#6b7280",
+    "accent": "#d41942",
+    "accent_hover": "#b01235",
+    "ok": "#059669",
+    "warn": "#d97706",
+    "err": "#dc2626",
+    "border": "#d6d3cb",
+    "bg_soft": "#e5e3dc",
+    "bg_soft_hover": "#d7d4cb",
+    "bg_selected": "#3a4157",    # dark pill with crisp white text for active switches
+}
+
+THEMES = {"dark": DARK_THEME, "light": LIGHT_THEME}
+
+SPEAKER_COLORS_DARK = ["#a78bfa", "#38bdf8", "#f472b6", "#34d399", "#fbbf24", "#60a5fa", "#fb7185", "#a3e635"]
+SPEAKER_COLORS_LIGHT = ["#6d28d9", "#0369a1", "#be185d", "#047857", "#b45309", "#1d4ed8", "#be123c", "#4d7c0f"]
+
+# Mutated in-place by apply_theme() so modules that imported THEME / SPEAKER_COLORS stay in sync
+THEME = dict(DARK_THEME)
+SPEAKER_COLORS = list(SPEAKER_COLORS_DARK)
+_CURRENT_THEME = "dark"
+
+
+def apply_theme(name: str) -> str:
+    """Switch the active palette in-place ('dark' or 'light') and return the normalized theme name."""
+    global _CURRENT_THEME
+    key = "light" if str(name or "").strip().lower() == "light" else "dark"
+    THEME.clear()
+    THEME.update(THEMES[key])
+    SPEAKER_COLORS[:] = SPEAKER_COLORS_LIGHT if key == "light" else SPEAKER_COLORS_DARK
+    _CURRENT_THEME = key
+    return key
+
+
+def current_theme_name() -> str:
+    return _CURRENT_THEME
+
 
 # Fonts follow the real OS (missing families fall back to Tk's default, which is not monospaced on Linux)
 if sys.platform == "darwin":
@@ -45,17 +96,8 @@ FONT_SPECS = {
 }
 FONT_SLANTS = {"marker": "italic"}
 
-# Transcription markers: (menu label, text, Ctrl+Shift key). {t} = current playback time.
-MARKERS = [
-    ("Laughter", "[laughs]", "L"),
-    ("Inaudible (with time)", "[inaudible {t}]", "I"),
-    ("Unclear word", "[unclear: ]", "U"),
-    ("Crosstalk", "[crosstalk]", "C"),
-    ("Pause", "[pause]", "P"),
-    ("German", "[German]", "G"),
-    ("Non-verbal / gesture", "[gestures]", "N"),
-]
-SPEAKER_COLORS = ["#a78bfa", "#38bdf8", "#f472b6", "#34d399", "#fbbf24", "#60a5fa", "#fb7185", "#a3e635"]
+# Default transcription markers: (menu label, text, Ctrl+Shift key). {t} = current playback time.
+MARKERS = list(DEFAULT_MARKERS)
 
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".flv", ".ts", ".m4v", ".mts"}
 MEDIA_FILETYPES = [("Video Files", "*.mp4 *.mkv *.mov *.webm *.avi *.flv *.ts *.m4v *.mts"), ("All Files", "*.*")]
