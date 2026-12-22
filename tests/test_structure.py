@@ -327,8 +327,12 @@ COMPONENTS = [  # (module file, class, the app's attribute for it)
     ("coding_timeline.py", "Timeline", "timeline"),
     ("video.py", "VideoArea", "video"),
 ]
-PARTS_OF = {"editor.py": ["segments.py", "navigation.py", "review_marks.py"],
-            "video.py": ["video_stage.py", "video_sources.py"]}  # a component's other modules
+PARTS_OF = {
+    "editor.py": ["segments.py", "navigation.py", "review_marks.py"],
+    "video.py": ["video_stage.py", "video_sources.py"],
+    "coding_timeline.py": ["timeline_geom.py", "timeline_draw.py"],
+    "coding_tab.py": ["codebook_panel.py", "coding_stripes.py"],
+}  # a component's other modules
 
 
 def component_files(module):

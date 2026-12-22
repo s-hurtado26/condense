@@ -46,20 +46,20 @@ from condense.gui.transcript_picker import TranscriptPickerMixin
 from condense.gui.videos_window import VideosWindowMixin
 from condense.gui.report_ui import ReportMixin
 from condense.gui.retrieval_ui import RetrievalMixin
-from condense.gui.video_export_ui import VideoExportMixin
-from condense.gui.subtitles_ui import SubtitlesMixin
-from condense.gui.maxqda_copy import MaxqdaCopyMixin
+from condense.gui import maxqda_copy as _maxqda_copy
+from condense.gui import storage_ui as _storage_ui
+from condense.gui import subtitles_ui as _subtitles_ui
+from condense.gui import video_export_ui as _video_export_ui
 from condense.gui.comments import CommentsMixin
 from condense.gui.comment_report_ui import CommentReportMixin
 from condense.gui.sections_ui import SectionsMixin
 from condense.gui.renaming_ui import RenamingMixin
-from condense.gui.storage_ui import StorageMixin
 from condense.gui.gaps_ui import GapsMixin
 from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
@@ -821,6 +821,24 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
     # ================================================================== header & footer
     def _open_command_palette(self):
         return open_command_palette(self)
+
+    def _storage_dialog(self, folder=None):
+        return _storage_ui.open_storage_dialog(self, folder)
+
+    def _video_export_dialog(self):
+        return _video_export_ui.open_video_export_dialog(self)
+
+    def _subtitles_dialog(self, paths=None):
+        return _subtitles_ui.open_subtitles_dialog(self, paths)
+
+    def _on_subtitles_msg(self, msg):
+        return _subtitles_ui.on_subtitles_msg(self, msg)
+
+    def _maxqda_copy_dialog(self, paths=None):
+        return _maxqda_copy.open_maxqda_copy_dialog(self, paths)
+
+    def _on_maxqda_copy_msg(self, msg):
+        return _maxqda_copy.on_maxqda_copy_msg(self, msg)
 
     def _active_markers(self):
         return mlib.resolve_markers(self.settings, self._project_dir())

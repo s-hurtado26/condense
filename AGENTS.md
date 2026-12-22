@@ -12,13 +12,16 @@ Condense is a local-only video, audio, transcription, and qualitative coding wor
 
 ```text
 src/condense/
-  core/       TranscriptDocument, projects, coding, retrieval, exports, renaming (no GUI, no GPU)
+  core/       TranscriptDocument, projects, coding, retrieval, exports, renaming, markers (no GUI, no GPU)
   media/      ffmpeg/ffprobe wrapper (ff.py), compression, trimming, LosslessCut, subtitles
-  asr/        Whisper + speaker diarization runner and pause-based chunking
+  asr/        Whisper + diarization runner (_runner_body.py assembled by runner.py), chunking, persistent worker
   pipeline/   Background worker executing Compress → Extract audio → Transcribe tasks
   platform/   OS integration: detect.py, mac.py, linux.py, windows.py, icon.py (shared SVG/PNG/ICO)
-  gui/        Tkinter app: app.py + 6 main components (queue_panel, project_panel, editor,
-              coding_tab, coding_timeline, video) + dialogs/mixins
+  gui/        Tkinter app: app.py + 6 main components (queue_panel, project_panel,
+              editor/{segments,navigation,review_marks}, coding_tab/{codebook_panel,coding_stripes},
+              coding_timeline/{timeline_geom,timeline_draw}, video/{video_stage,video_sources})
+              + standalone dialog controllers (command_palette, markers_ui, storage_ui, subtitles_ui,
+              maxqda_copy, video_export_ui) + 7 colour palettes in theme.py
 ```
 
 ## Architectural Invariants (Enforced by `tests/test_structure.py`)

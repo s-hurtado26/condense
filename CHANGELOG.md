@@ -18,6 +18,14 @@
 - **7 colour themes (`View ▸ Appearance`):** choose from 3 dark palettes (*Dark*, *Dusk*, *Ocean Dark Teal*) and 4 light
   palettes (*Standard Light*, *Paper*, *Sepia*, *Sage*), with theme-aware transcript highlights, speaker colours, and
   timeline tints persisted across restarts.
+- **Under the hood (code streamlining):**
+  - Extracted the Whisper & speaker diarization runner out of an embedded string template into a normal Python module
+    (`asr/_runner_body.py`), still assembled cleanly with `chunking.py` for external Whisper virtual environments.
+  - Split `Timeline` (`timeline_geom.py`, `timeline_draw.py`) and `CodeMode` (`codebook_panel.py`, `coding_stripes.py`)
+    into focused component parts, matching `TranscriptEditor` and `VideoArea`.
+  - Detached standalone modal dialogs (`storage_ui`, `video_export_ui`, `subtitles_ui`, `maxqda_copy`) from
+    `CondenseApp`'s mixin chain.
+  - Hardened `scenario_windows` so hiding `HandBrakeCLI` keeps Homebrew's `ffmpeg` reachable on macOS.
 
 ## 0.66.0 — 2026-12-13
 

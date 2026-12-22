@@ -81,7 +81,14 @@ assert codec == "libx265" and c[c.index("-crf") + 1] == "23"
 listed = "hevc_nvenc" in subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
 assert not plat.SystemProbe.ffmpeg_encoder_works("hevc_nvenc") and plat.SystemProbe.ffmpeg_encoder_works("libx265")
 print(f"     hevc_nvenc listed by ffmpeg: {listed}, usable: False")
-os.environ["PATH"] = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if not (Path(p) / "HandBrakeCLI").exists())
+# Hide HandBrakeCLI while keeping ffmpeg reachable (on Homebrew macOS both live in /opt/homebrew/bin)
+_ff_real = shutil.which("ffmpeg")
+_no_hb_bin = Path(tempfile.mkdtemp(prefix="no_hb_"))
+if _ff_real:
+    (_no_hb_bin / Path(_ff_real).name).symlink_to(_ff_real)
+os.environ["PATH"] = os.pathsep.join(
+    [str(_no_hb_bin)] + [p for p in os.environ["PATH"].split(os.pathsep) if not (Path(p) / "HandBrakeCLI").exists()]
+)
 q1 = queue.Queue()
 w = pipe.PipelineWorker(cfg, q1, threading.Event())
 out = Path(tempfile.mkdtemp()) / "P02_c.mkv"
