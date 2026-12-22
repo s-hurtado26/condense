@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.67.0 — 2026-12-22
+
+New app icon, 7 colour themes, Command Palette (`⌘K`), customisable markers, a calmer Settings tab, portable cross-OS media paths, and internal streamlining.
 
 - **New app icon and unified cross-platform icon pipeline (`platform/icon.py`):** replaced the video-player play-triangle
   icon with a 2-arc crimson **C** monogram framing vertical qualitative-coding stripes. macOS (`.icns`), Linux (`.svg`),
