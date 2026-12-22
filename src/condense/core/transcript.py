@@ -248,13 +248,15 @@ class TranscriptDocument:
         return [part for part in s.split("/") if part and part != "."]
 
     def _encode_media_path(self, value: str) -> str:
-        """Store media paths relative to the transcript folder (with POSIX '/') when inside the transcript's folder,
-        its parent folder, or its project, so syncing or moving a study between macOS, Linux and Windows keeps links."""
+        """Store media paths relative to the transcript folder (with POSIX '/') when inside the transcript's folder
+        or its project (`condense-project.json`), so syncing a study between macOS, Linux and Windows keeps links."""
+        from condense.core.project import find_project_file
         p = Path(value)
         try:
             rp = p.resolve()
             base = self.out_dir.resolve()
-            if is_within(rp, base) or is_within(rp, self._portable_root()):
+            pf = find_project_file(self.out_dir)
+            if is_within(rp, base) or (pf is not None and is_within(rp, pf.parent)):
                 return os.path.relpath(rp, base).replace("\\", "/")
         except (OSError, ValueError):
             pass
