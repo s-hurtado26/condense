@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.67.0 — 2026-12-22
+
+New app icon, 7 colour themes, Command Palette (`⌘K`), customisable markers, a calmer Settings tab, portable cross-OS media paths, and internal streamlining.
+
+- **New app icon and unified cross-platform icon pipeline (`platform/icon.py`):** replaced the video-player play-triangle
+  icon with a 2-arc crimson **C** monogram framing vertical qualitative-coding stripes. macOS (`.icns`), Linux (`.svg`),
+  Windows (`.ico`), and the runtime window icon (`iconphoto`) now all render from the same module.
+- **Portable media paths across macOS, Linux, and Windows:** transcripts now store relative POSIX paths whenever linked
+  videos or extra cameras live inside the project folder or parent directory, and older absolute paths from another OS
+  fall back to matching files inside the synced study folder.
+- **Calmer Settings tab:** inactive options stay hidden until needed (Custom video encoder fields appear only when Goal
+  is *Custom*, Output folder appears only when saving to a subfolder is off, the Hugging Face token appears only for
+  pyannote, and rare audio/model options live under *Advanced audio & model options*).
+- **Command Palette (`⌘K` / `Ctrl+K`):** fuzzy-search actions, exports, transcripts in the open project, and codebook
+  codes from one keyboard-driven launcher (`View ▸ Command Palette…`).
+- **Customisable transcription markers:** add, edit, remove, and rebind quick markers globally or per project
+  (`Edit ▸ Insert Marker ▸ Customise Markers…` or the editor's `⋯ ▸ Insert marker` menu).
+- **7 colour themes (`View ▸ Appearance`):** choose from 3 dark palettes (*Dark*, *Dusk*, *Ocean Dark Teal*) and 4 light
+  palettes (*Standard Light*, *Paper*, *Sepia*, *Sage*), with theme-aware transcript highlights, speaker colours, and
+  timeline tints persisted across restarts.
+- **Under the hood (code streamlining):**
+  - Extracted the Whisper & speaker diarization runner out of an embedded string template into a normal Python module
+    (`asr/_runner_body.py`), still assembled cleanly with `chunking.py` for external Whisper virtual environments.
+  - Split `Timeline` (`timeline_geom.py`, `timeline_draw.py`) and `CodeMode` (`codebook_panel.py`, `coding_stripes.py`)
+    into focused component parts, matching `TranscriptEditor` and `VideoArea`.
+  - Detached standalone modal dialogs (`storage_ui`, `video_export_ui`, `subtitles_ui`, `maxqda_copy`) from
+    `CondenseApp`'s mixin chain.
+  - Hardened `scenario_windows` so hiding `HandBrakeCLI` keeps Homebrew's `ffmpeg` reachable on macOS.
+
 ## 0.66.0 — 2026-12-13
 
 The first release since 0.41.4: a large clean-up and speed-up of the whole app (step by step in CHANGELOG.md, 0.42.0–0.65.0),

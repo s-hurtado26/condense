@@ -327,8 +327,12 @@ COMPONENTS = [  # (module file, class, the app's attribute for it)
     ("coding_timeline.py", "Timeline", "timeline"),
     ("video.py", "VideoArea", "video"),
 ]
-PARTS_OF = {"editor.py": ["segments.py", "navigation.py", "review_marks.py"],
-            "video.py": ["video_stage.py", "video_sources.py"]}  # a component's other modules
+PARTS_OF = {
+    "editor.py": ["segments.py", "navigation.py", "review_marks.py"],
+    "video.py": ["video_stage.py", "video_sources.py"],
+    "coding_timeline.py": ["timeline_geom.py", "timeline_draw.py"],
+    "coding_tab.py": ["codebook_panel.py", "coding_stripes.py"],
+}  # a component's other modules
 
 
 def component_files(module):
@@ -527,3 +531,17 @@ def test_what_the_app_looks_up_by_name_exists():
             if on_app and key.value not in sets and not key.value.isupper():  # (a constant: a test may override it)
                 found.append(f"{path.name}:{node.lineno} {ast.unparse(node)[:90]}")
     assert not found, found
+
+
+def test_one_app_icon():
+    """macOS, Linux and Windows all draw the Condense icon from platform/icon.py (one design, one source of truth)."""
+    import xml.etree.ElementTree as ET
+    from condense.platform import icon, mac, windows
+
+    ET.fromstring(icon.ICON_SVG)
+    assert mac.MacAppInstaller.ICON_SVG == icon.ICON_SVG
+    assert windows.build_ico is icon.build_ico
+    png = icon.render_icon_png(32)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    ico = icon.build_ico((16, 32))
+    assert ico[:4] == b"\0\0\1\0"

@@ -119,8 +119,8 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         more.add_separator()
         more.add_command(label="Re-transcribe this passage…", command=self.app._retranscribe_dialog)
         markers = PopupMenu(self.app, parent=more)
-        for label, text, _k in MARKERS:
-            markers.add_command(label=label, command=lambda t=text: self.insert_marker(t))
+        self.seg_markers_menu = markers
+        self.rebuild_marker_menu()
         more.add_cascade(label="Insert marker", menu=markers)
         self.seg_more_menu = more
         row = self.app._flow(head, padx=5, pady=4, bg=T["bg_card"], one_line=True, align="right", extra_menu=lambda: self.seg_more_menu,
@@ -157,7 +157,7 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         extras.pack(fill=tk.X)
         note_row = tk.Frame(extras, bg=T["bg_card"])
         self.note_row = note_row
-        self.app._label(note_row, "✎ Note", font="small", fg="#c4b5fd").pack(side=tk.LEFT, padx=(0, 6))
+        self.app._label(note_row, "✎ Note", font="small", fg=T["note_fg"]).pack(side=tk.LEFT, padx=(0, 6))
         self.var_seg_note = tk.StringVar(value="")
         self.ent_seg_note = self.app._entry(note_row, self.var_seg_note, font="small")
         self.ent_seg_note.pack(side=tk.LEFT, fill=tk.X, expand=True)
@@ -174,6 +174,17 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         self.edit_seg_idx: Optional[int] = None
         self.edit_original = ("", "")
 
+    def rebuild_marker_menu(self):
+        """Rebuild the editor's ⋯ ▸ Insert marker submenu from the active (global or project) markers."""
+        menu = self.__dict__.get("seg_markers_menu")
+        if menu is None:
+            return
+        menu.clear()
+        for label, text, _k in self.app._active_markers():
+            menu.add_command(label=label, command=lambda t=text: self.insert_marker(t))
+        menu.add_separator()
+        menu.add_command(label="Customise markers…", command=self.app._markers_dialog)
+
     def build_transcript_text(self, frame):
         """Edit mode's transcript: read-only text with the checked bar in its margin, and its tags."""
         T = THEME
@@ -182,17 +193,17 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         self.seg_ranges: Dict[int, Tuple[str, str]] = {}
         # The margin beside the lines: Edit mode's checked bar (a thin green bar beside checked segments, instead of a ✓
         # in the text) or Code mode's stripes, in one column of one width, so the text keeps its width in both modes.
-        self.margin = tk.Frame(frame, width=self.MARGIN_W, bg="#0b0d13")
+        self.margin = tk.Frame(frame, width=self.MARGIN_W, bg=T["bg_text"])
         self.margin.pack_propagate(False)
-        self.check_bar = tk.Canvas(self.margin, width=self.CHECK_BAR_W, bg="#0b0d13", highlightthickness=0, bd=0)
+        self.check_bar = tk.Canvas(self.margin, width=self.CHECK_BAR_W, bg=T["bg_text"], highlightthickness=0, bd=0)
         self.check_bar.pack(side=tk.RIGHT, fill=tk.Y)
         # one transcript for Edit and Code mode: each mode's handlers run in its mode (widgets.ModeText). Its options
         # are set once, for both (changing one lays out all of it again): Code mode's selection colour, the arrow.
         self.preview_text = ModeText(frame, mode_of=lambda: self.app.__dict__.get("tx_mode", "edit"),
-                                     bg="#0b0d13", fg=T["fg_primary"], font=self.app.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
+                                     bg=T["bg_text"], fg=T["fg_primary"], font=self.app.f["transcript"], relief=tk.FLAT, padx=12, pady=12,
                                      wrap=tk.WORD, highlightthickness=0, cursor="arrow", spacing1=2, spacing3=2, state=tk.DISABLED,
-                                     insertwidth=0, exportselection=False, selectbackground="#3b4a63",
-                                     inactiveselectbackground="#3b4a63")
+                                     insertwidth=0, exportselection=False, selectbackground=T["sel_bg"],
+                                     inactiveselectbackground=T["sel_bg"])
         textrender.make_readonly(self.preview_text)  # read-only without state=disabled (switching that lays it all out again)
         sb = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self.preview_text.yview)
         self.scroll_hooks: List = []  # what else follows the view (Code mode's stripes)
@@ -219,21 +230,21 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         for i, color in enumerate(SPEAKER_COLORS):
             pt.tag_config(f"SPK{i}", foreground=color, font=self.app.f["small_bold"], spacing1=12)
         pt.tag_config("HIGH", foreground=T["fg_primary"])
-        pt.tag_config("MED", foreground="#f5c56b")
-        pt.tag_config("LOW", foreground="#fb923c")
-        pt.tag_config("POOR", foreground="#f87171", underline=True)
-        pt.tag_config("PCT", foreground="#f87171", font=self.app.f["mono_small"])
-        pt.tag_config("EDITSEG", background="#1c2a40")
-        pt.tag_config("PLAYING", background="#1d3a2e")
-        pt.tag_config("CURRENT", background="#3b4a63")
-        pt.tag_config("MARKER", foreground="#8fb3ff", font=self.app.f["marker"])
-        pt.tag_config("CUT", overstrike=True, foreground="#5b6475")
-        pt.tag_config("NOTE", foreground="#c4b5fd", font=self.app.f["small"])
-        pt.tag_config("FOUND", background="#5c4a12")
-        pt.tag_config("CUT_HDR", foreground="#f59e0b", font=self.app.f["small_bold"])
+        pt.tag_config("MED", foreground=T["conf_med"])
+        pt.tag_config("LOW", foreground=T["conf_low"])
+        pt.tag_config("POOR", foreground=T["conf_poor"], underline=True)
+        pt.tag_config("PCT", foreground=T["conf_poor"], font=self.app.f["mono_small"])
+        pt.tag_config("EDITSEG", background=T["edit_seg_bg"])
+        pt.tag_config("PLAYING", background=T["playing_bg"])
+        pt.tag_config("CURRENT", background=T["current_bg"])
+        pt.tag_config("MARKER", foreground=T["marker_fg"], font=self.app.f["marker"])
+        pt.tag_config("CUT", overstrike=True, foreground=T["cut_fg"])
+        pt.tag_config("NOTE", foreground=T["note_fg"], font=self.app.f["small"])
+        pt.tag_config("FOUND", background=T["found_bg"])
+        pt.tag_config("CUT_HDR", foreground=T["warn"], font=self.app.f["small_bold"])
         for i, color in enumerate(eplib.PALETTE):
             pt.tag_config(f"EPC{i}", foreground=color, font=self.app.f["small_bold"], spacing1=6, spacing3=2)
-        pt.tag_config("MULTISEL", background="#3a2f5c")
+        pt.tag_config("MULTISEL", background=T["multisel_bg"])
 
     def bind_transcript_keys(self, pt):
         """The single keys of the transcript (it is read-only, so they never type), and the boxes' Esc and Tab."""
@@ -915,7 +926,7 @@ class TranscriptEditor(SegmentsPart, NavigationPart, ReviewMarksPart):
         if rt and not seg.get("edited"):
             what = "translated to English" if rt.get("task") == "translate" else "re-transcribed"
             self.lbl_edit_hint.config(text=kbd(f"This segment was {what} with Whisper {rt.get('model')} (language: {rt.get('language')}). "
-                                               "Undo (⌘Z) brings back the previous version."), fg="#8fb3ff")
+                                               "Undo (⌘Z) brings back the previous version."), fg=THEME["marker_fg"])
             self.lbl_edit_hint.pack(fill=tk.X)
         elif orig and " ".join(str(orig).split()) != " ".join(text.split()) and not seg.get("edited"):
             self.lbl_edit_hint.config(text=f"Whisper's own text for this segment differed: “{str(orig).strip()[:110]}” — listen and correct if needed.",

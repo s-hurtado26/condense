@@ -44,23 +44,11 @@ def setup_environment() -> None:
 
 
 
+from condense.platform.icon import ICON_SVG as _SHARED_ICON_SVG
+
+
 class MacAppInstaller:
-    ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#181b24"/>
-      <stop offset="100%" stop-color="#0f1117"/>
-    </linearGradient>
-    <linearGradient id="crimson" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#f43f5e"/>
-      <stop offset="100%" stop-color="#be123c"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" rx="26" fill="url(#bg)" stroke="#e11d48" stroke-width="4"/>
-  <polygon points="46,36 46,92 94,64" fill="url(#crimson)"/>
-  <circle cx="96" cy="96" r="18" fill="#10b981"/>
-  <path d="M88 96 L94 102 L105 90" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round"/>
-</svg>"""
+    ICON_SVG = _SHARED_ICON_SVG
 
     APP_NAME = "Condense"
     BUNDLE_ID = "org.condense.app"

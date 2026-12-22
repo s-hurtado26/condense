@@ -9,12 +9,15 @@ from typing import Dict, List, Optional, Tuple
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
+from condense.core import markers as mlib
 from condense.core.transcript import TranscriptDocument
+from condense.gui.command_palette import open_command_palette
+from condense.gui.markers_ui import open_markers_dialog
 from condense.gui.popup import PopupMenu
-from condense.gui.theme import FONT_SLANTS, FONT_SPECS, MARKERS, THEME
+from condense.gui.theme import FONT_SLANTS, FONT_SPECS, MARKERS, THEME, THEME_META, apply_theme, current_theme_name, theme_label
 from condense.gui.widgets import IS_MAC, MOD, WIDGET_ERRORS, FlowFrame, Tooltip, geometry_fits, kbd, screen_rects
 from condense.pipeline.worker import PipelineWorker
-from condense.platform import IS_MAC_PLATFORM, PLATFORM, AppInstaller, MacAppInstaller, SecretStore, log_file
+from condense.platform import IS_MAC_PLATFORM, PLATFORM, AppInstaller, MacAppInstaller, SecretStore, log_file, render_icon_png
 from condense.settings import SettingsStore
 from condense.gui import rounded
 from condense.gui.editor import TranscriptEditor
@@ -43,25 +46,28 @@ from condense.gui.transcript_picker import TranscriptPickerMixin
 from condense.gui.videos_window import VideosWindowMixin
 from condense.gui.report_ui import ReportMixin
 from condense.gui.retrieval_ui import RetrievalMixin
-from condense.gui.video_export_ui import VideoExportMixin
-from condense.gui.subtitles_ui import SubtitlesMixin
-from condense.gui.maxqda_copy import MaxqdaCopyMixin
+from condense.gui import maxqda_copy as _maxqda_copy
+from condense.gui import storage_ui as _storage_ui
+from condense.gui import subtitles_ui as _subtitles_ui
+from condense.gui import video_export_ui as _video_export_ui
 from condense.gui.comments import CommentsMixin
 from condense.gui.comment_report_ui import CommentReportMixin
 from condense.gui.sections_ui import SectionsMixin
 from condense.gui.renaming_ui import RenamingMixin
-from condense.gui.storage_ui import StorageMixin
 from condense.gui.gaps_ui import GapsMixin
 from condense.gui.overview_ui import OverviewMixin
 from condense.gui.memory_ui import MemoryMixin
 
 
-class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, VideoExportMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, SubtitlesMixin, MaxqdaCopyMixin, StorageMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
+class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
-        self.configure(bg=THEME["bg_root"])
         self.settings = SettingsStore.load()
+        apply_theme(str(self.settings.get("appearance") or "dark"))
+        self.configure(bg=THEME["bg_root"])
+        self._set_window_icon()
+        self._bound_marker_seqs: List[str] = []
 
         self.f: Dict[str, "tkfont.Font"] = {
             name: tkfont.Font(self, family=fam, size=size, weight=weight, slant=FONT_SLANTS.get(name, "roman"))
@@ -130,6 +136,14 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self.after(100, self._poll_queue)
 
     # ================================================================== styles, fonts, zoom
+    def _set_window_icon(self):
+        """Set the Tk window/taskbar icon (mainly visible on Linux and Windows)."""
+        try:
+            self._window_icon = tk.PhotoImage(data=render_icon_png(64))
+            self.iconphoto(True, self._window_icon)
+        except Exception:
+            pass
+
     def _set_initial_geometry(self):
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         saved = str(self.settings.get("geometry") or "")
@@ -637,11 +651,9 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         em.add_command(label="Select All Segments  (⌘A in transcript)" if IS_MAC else "Select All Segments  (Ctrl+A in transcript)", command=self.editor.select_all_segments)
         em.add_separator()
         mm = tk.Menu(em, tearoff=0)
-        for label, text, key in MARKERS:
-            mm.add_command(label=f"{label}   {text.replace('{t}', 't')}", accelerator=f"Control-Shift-{key}" if IS_MAC else f"Ctrl+Shift+{key}",
-                           command=lambda t=text: self.editor.insert_marker(t))
         em.add_cascade(label="Insert Marker", menu=mm)
         self.marker_menu = mm
+        self._rebuild_marker_menu_bar()
         em.add_separator()
         em.add_command(label="Re-transcribe Passage…", accelerator=f"{acc}Shift-R" if IS_MAC else "Ctrl+Shift+R", command=self._retranscribe_dialog)
         em.add_command(label="Re-run Speaker Detection…", command=self._rediarize_dialog)
@@ -696,6 +708,18 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         v.add_command(label="Transcript: Code", accelerator=f"{acc}4", command=lambda: self._set_tx_mode("code"))
         v.add_command(label="Switch Code / Edit", accelerator=f"{acc}E", command=lambda: self._set_tx_mode())
         v.add_separator()
+        ap = tk.Menu(v, tearoff=0)
+        self.var_appearance = tk.StringVar(value=current_theme_name())
+        prev_light = False
+        for key, label, is_light in THEME_META:
+            if is_light and not prev_light:
+                ap.add_separator()
+            ap.add_radiobutton(label=label, variable=self.var_appearance, value=key,
+                               command=lambda k=key: self._set_appearance(k))
+            prev_light = is_light
+        v.add_cascade(label="Appearance", menu=ap)
+        v.add_separator()
+        v.add_command(label="Command Palette…", accelerator=f"{acc}K", command=self._open_command_palette)
         v.add_command(label="Keyboard Shortcuts", accelerator=f"{acc}/", command=self.editor.show_shortcuts)
         mb.add_cascade(label="View", menu=v)
 
@@ -766,6 +790,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             "slash": self.editor.show_shortcuts,
             "f": self._toggle_find,
             "b": self._toggle_side_panel,
+            "k": self._open_command_palette,
         }
         # Use the <Mod-Key-x> form: in Tk "<Command-1>" would mean Command + mouse button 1.
         for key, fn in keys.items():
@@ -788,16 +813,89 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self.bind_all(f"<{MOD}-Shift-Key-r>", lambda e: (self._retranscribe_dialog(), "break")[-1])
         self.bind_all(f"<{MOD}-Shift-Key-z>", self._redo_key)
         self.bind_all(f"<{MOD}-Key-Z>", self._redo_key)
-        for _label, text, key in MARKERS:
-            # With Shift, Tk reports the capital letter. Plain Ctrl+letter only on the Mac (where ⌃ is not ⌘): on Linux and
-            # Windows Ctrl+C is copy and Ctrl+I inserts a segment, so markers are Ctrl+Shift+letter there.
-            for seq in ((f"<Control-Shift-Key-{key}>", f"<Control-Key-{key}>") if IS_MAC else (f"<Control-Shift-Key-{key}>",)):
-                self.bind_all(seq, lambda e, t=text: (self.editor.insert_marker(t), "break")[-1])
+        self._bind_marker_shortcuts()
         # Shift turns . and , into > and < — bind both spellings so the shortcut works on every keyboard layout
         for seq, d in ((f"<{MOD}-Key-greater>", +1), (f"<{MOD}-Shift-Key-period>", +1), (f"<{MOD}-Key-less>", -1), (f"<{MOD}-Shift-Key-comma>", -1)):
             self.bind_all(seq, lambda e, d=d: (self._speed_step(d), "break")[-1])
 
     # ================================================================== header & footer
+    def _open_command_palette(self):
+        return open_command_palette(self)
+
+    def _storage_dialog(self, folder=None):
+        return _storage_ui.open_storage_dialog(self, folder)
+
+    def _video_export_dialog(self):
+        return _video_export_ui.open_video_export_dialog(self)
+
+    def _subtitles_dialog(self, paths=None):
+        return _subtitles_ui.open_subtitles_dialog(self, paths)
+
+    def _on_subtitles_msg(self, msg):
+        return _subtitles_ui.on_subtitles_msg(self, msg)
+
+    def _maxqda_copy_dialog(self, paths=None):
+        return _maxqda_copy.open_maxqda_copy_dialog(self, paths)
+
+    def _on_maxqda_copy_msg(self, msg):
+        return _maxqda_copy.on_maxqda_copy_msg(self, msg)
+
+    def _active_markers(self):
+        return mlib.resolve_markers(self.settings, self._project_dir())
+
+    def _rebuild_marker_menu_bar(self):
+        mm = self.__dict__.get("marker_menu")
+        if mm is None:
+            return
+        try:
+            mm.delete(0, tk.END)
+        except Exception:
+            pass
+        for label, text, key in self._active_markers():
+            acc = (f"Control-Shift-{key}" if IS_MAC else f"Ctrl+Shift+{key}") if key else ""
+            mm.add_command(label=f"{label}   {text.replace('{t}', 't')}", accelerator=acc,
+                           command=lambda t=text: self.editor.insert_marker(t))
+        mm.add_separator()
+        mm.add_command(label="Customise Markers…", command=self._markers_dialog)
+
+    def _bind_marker_shortcuts(self):
+        for seq in self._bound_marker_seqs:
+            try:
+                self.unbind_all(seq)
+            except Exception:
+                pass
+        self._bound_marker_seqs = []
+        for _label, text, key in self._active_markers():
+            if not key:
+                continue
+            # With Shift, Tk reports the capital letter. Plain Ctrl+letter only on the Mac (where ⌃ is not ⌘): on Linux and
+            # Windows Ctrl+C is copy and Ctrl+I inserts a segment, so markers are Ctrl+Shift+letter there.
+            seqs = (f"<Control-Shift-Key-{key}>", f"<Control-Key-{key}>") if IS_MAC else (f"<Control-Shift-Key-{key}>",)
+            for seq in seqs:
+                self.bind_all(seq, lambda e, t=text: (self.editor.insert_marker(t), "break")[-1])
+                self._bound_marker_seqs.append(seq)
+
+    def _refresh_markers(self):
+        self._rebuild_marker_menu_bar()
+        self._bind_marker_shortcuts()
+        self.editor.rebuild_marker_menu()
+
+    def _markers_dialog(self):
+        return open_markers_dialog(self)
+
+    def _set_appearance(self, name: str):
+        key = apply_theme(name)
+        self.settings["appearance"] = key
+        if self.__dict__.get("var_appearance") is not None:
+            self.var_appearance.set(key)
+        SettingsStore.save(self.settings)
+        label = theme_label(key)
+        if self._confirm("Appearance", f"Condense will use the {label} theme.\n\nRestart Condense now to apply it everywhere "
+                                       "(your work is saved and your transcript reopens where you were)?", parent=self):
+            self._restart_keeping_place()
+        else:
+            self.lbl_status.config(text=f"{label} theme saved — restart Condense to apply it.")
+
     def _on_aqua(self) -> bool:
         if "_aqua" not in self.__dict__:
             try:
@@ -1125,6 +1223,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             except tk.TclError:
                 pass
         self.lbl_hb_q.config(text=self._quality_text(self.var_hb_quality.get()))
+        self._sync_settings_visibility()
         if self.var_remember_token.get():
             self._stored_token = SecretStore.load()
             if self._stored_token:

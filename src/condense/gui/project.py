@@ -40,6 +40,8 @@ class ProjectMixin:
             pass
         self._forget_project_cache()
         self._refresh_project_ui()
+        if self.__dict__.get("marker_menu") is not None:
+            self._refresh_markers()
         if self.project_panel.ready:
             self.project_panel.refresh()
             if folder is not None:

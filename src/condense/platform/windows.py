@@ -1,16 +1,14 @@
 """Windows layer: token in the Credential Manager, Start-menu shortcut with an icon, no console windows,
 GPU names. GPU work goes through PyTorch (CUDA on NVIDIA, AMD's ROCm build for Windows on Radeon); see asr/runner.py.
 """
-import math
 import os
-import struct
 import subprocess
 import sys
-import zlib
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from condense.platform.detect import log_file
+from condense.platform.icon import build_ico  # noqa: F401 (re-exported for callers & tests)
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -174,84 +172,6 @@ class _Win32Credentials:
 
     def delete(self, target: str) -> None:
         self.CredDeleteW(target, 1, 0)
-
-
-# ------------------------------------------------------------------ icon (drawn here: Windows needs an .ico)
-def _icon_rgba(size: int) -> bytes:
-    """The Condense icon (same design as the SVG used on macOS/Linux), anti-aliased, as RGBA rows."""
-    s = size / 128.0
-    sub = 3 if size <= 64 else 2
-    offs = [(i + 0.5) / sub for i in range(sub)]
-
-    def lerp(a, b, t):
-        return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
-
-    def in_rrect(x, y, r=26.0, inset=0.0):
-        x0, y0, x1, y1 = inset, inset, 128 - inset, 128 - inset
-        r = max(0.0, r - inset)
-        cx = min(max(x, x0 + r), x1 - r)
-        cy = min(max(y, y0 + r), y1 - r)
-        return x0 <= x <= x1 and y0 <= y <= y1 and (x - cx) ** 2 + (y - cy) ** 2 <= r * r
-
-    def in_tri(x, y):
-        (ax, ay), (bx, by), (cx, cy) = (46, 36), (46, 92), (94, 64)
-        d1 = (x - bx) * (ay - by) - (ax - bx) * (y - by)
-        d2 = (x - cx) * (by - cy) - (bx - cx) * (y - cy)
-        d3 = (x - ax) * (cy - ay) - (cx - ax) * (y - ay)
-        return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
-
-    def seg_dist(x, y, a, b):
-        (ax, ay), (bx, by) = a, b
-        t = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
-        return math.hypot(x - (ax + t * (bx - ax)), y - (ay + t * (by - ay)))
-
-    rows = bytearray()
-    for py in range(size):
-        for px in range(size):
-            acc = [0.0, 0.0, 0.0, 0.0]
-            for oy in offs:
-                for ox in offs:
-                    x, y = (px + ox) / s, (py + oy) / s
-                    if not in_rrect(x, y):
-                        continue
-                    if not in_rrect(x, y, inset=4.0):
-                        col = (225, 29, 72)                                      # border #e11d48
-                    else:
-                        col = lerp((24, 27, 36), (15, 17, 23), (x + y) / 256)    # background gradient
-                    if in_tri(x, y):
-                        col = lerp((244, 63, 94), (190, 18, 60), (x + y) / 256)  # crimson play triangle
-                    if (x - 96) ** 2 + (y - 96) ** 2 <= 18 * 18:
-                        col = (16, 185, 129)                                     # green check disc
-                        if seg_dist(x, y, (88, 96), (94, 102)) <= 2.2 or seg_dist(x, y, (94, 102), (105, 90)) <= 2.2:
-                            col = (255, 255, 255)
-                    acc[0] += col[0]; acc[1] += col[1]; acc[2] += col[2]; acc[3] += 255
-            n = sub * sub
-            a = acc[3] / n
-            if a:
-                rows += bytes((int(acc[0] / (acc[3] / 255)), int(acc[1] / (acc[3] / 255)), int(acc[2] / (acc[3] / 255)), int(a)))
-            else:
-                rows += b"\0\0\0\0"
-    return bytes(rows)
-
-
-def _png(size: int, rgba: bytes) -> bytes:
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-    raw = b"".join(b"\0" + rgba[y * size * 4:(y + 1) * size * 4] for y in range(size))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
-
-
-def build_ico(sizes=(16, 32, 48, 256)) -> bytes:
-    """A Windows .ico with PNG images (supported since Windows Vista)."""
-    images = [_png(n, _icon_rgba(n)) for n in sizes]
-    header = struct.pack("<HHH", 0, 1, len(images))
-    offset = 6 + 16 * len(images)
-    entries = b""
-    for n, img in zip(sizes, images):
-        entries += struct.pack("<BBBBHHII", n % 256, n % 256, 0, 0, 1, 32, len(img), offset)
-        offset += len(img)
-    return header + entries + b"".join(images)
 
 
 class WindowsShortcutInstaller:
