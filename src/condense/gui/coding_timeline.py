@@ -859,7 +859,7 @@ class Timeline:
                     cv.create_image(px0 + 2, y0 + 5, image=img, anchor="nw")
                     last_thumb_x = px0 + 2 + int(img.width()) + 2
                 elif img is None and px0 + 2 >= last_thumb_x:
-                    cv.create_rectangle(px0 + 2, y0 + 5, px0 + 30, y1 - 1, fill="#0b0d13", outline=T["border"])
+                    cv.create_rectangle(px0 + 2, y0 + 5, px0 + 30, y1 - 1, fill=T["bg_text"], outline=T["border"])
                     last_thumb_x = px0 + 32
             elif kind == "videohead":
                 y0, y1 = rows["videos_head"]
@@ -882,7 +882,7 @@ class Timeline:
                 if isinstance(img, tk.PhotoImage):
                     cv.create_image((it[1] + it[2]) / 2, (y0 + y1) / 2, image=img)
                 else:
-                    ph = cv.create_rectangle(it[1] + 1, y0, it[2] - 1, y1, fill="#0b0d13", outline=T["border"])
+                    ph = cv.create_rectangle(it[1] + 1, y0, it[2] - 1, y1, fill=T["bg_text"], outline=T["border"])
                     self.state["frame_slots"][it[3]] = (ph, (it[1] + it[2]) / 2, (y0 + y1) / 2)
             elif kind == "speaker":
                 y0, y1 = rows["speakers"]
@@ -1586,7 +1586,9 @@ class Timeline:
         return True
 
     @staticmethod
-    def _dim(color: str, f: float = 0.45, bg: str = "#11141b") -> str:
+    def _dim(color: str, f: float = 0.45, bg: Optional[str] = None) -> str:
+        """Mix a colour towards the timeline background (default THEME['bg_input'])."""
+        bg = bg or THEME["bg_input"]
         c = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
         b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
         return "#" + "".join(f"{int(b[k] + (c[k] - b[k]) * f):02x}" for k in range(3))

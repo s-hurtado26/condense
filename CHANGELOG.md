@@ -15,8 +15,9 @@
   codes from one keyboard-driven launcher (`View ▸ Command Palette…`).
 - **Customisable transcription markers:** add, edit, remove, and rebind quick markers globally or per project
   (`Edit ▸ Insert Marker ▸ Customise Markers…` or the editor's `⋯ ▸ Insert marker` menu).
-- **Light (Paper) reading theme:** optional warm light palette alongside Dark mode (`View ▸ Appearance`), persisted
-  across restarts.
+- **7 colour themes (`View ▸ Appearance`):** choose from 3 dark palettes (*Dark*, *Dusk*, *Ocean Dark Teal*) and 4 light
+  palettes (*Standard Light*, *Paper*, *Sepia*, *Sage*), with theme-aware transcript highlights, speaker colours, and
+  timeline tints persisted across restarts.
 
 ## 0.66.0 — 2026-12-13
 

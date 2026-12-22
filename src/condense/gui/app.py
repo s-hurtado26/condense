@@ -14,7 +14,7 @@ from condense.core.transcript import TranscriptDocument
 from condense.gui.command_palette import open_command_palette
 from condense.gui.markers_ui import open_markers_dialog
 from condense.gui.popup import PopupMenu
-from condense.gui.theme import FONT_SLANTS, FONT_SPECS, MARKERS, THEME, apply_theme, current_theme_name
+from condense.gui.theme import FONT_SLANTS, FONT_SPECS, MARKERS, THEME, THEME_META, apply_theme, current_theme_name, theme_label
 from condense.gui.widgets import IS_MAC, MOD, WIDGET_ERRORS, FlowFrame, Tooltip, geometry_fits, kbd, screen_rects
 from condense.pipeline.worker import PipelineWorker
 from condense.platform import IS_MAC_PLATFORM, PLATFORM, AppInstaller, MacAppInstaller, SecretStore, log_file, render_icon_png
@@ -710,8 +710,13 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         v.add_separator()
         ap = tk.Menu(v, tearoff=0)
         self.var_appearance = tk.StringVar(value=current_theme_name())
-        ap.add_radiobutton(label="Dark", variable=self.var_appearance, value="dark", command=lambda: self._set_appearance("dark"))
-        ap.add_radiobutton(label="Light (Paper)", variable=self.var_appearance, value="light", command=lambda: self._set_appearance("light"))
+        prev_light = False
+        for key, label, is_light in THEME_META:
+            if is_light and not prev_light:
+                ap.add_separator()
+            ap.add_radiobutton(label=label, variable=self.var_appearance, value=key,
+                               command=lambda k=key: self._set_appearance(k))
+            prev_light = is_light
         v.add_cascade(label="Appearance", menu=ap)
         v.add_separator()
         v.add_command(label="Command Palette…", accelerator=f"{acc}K", command=self._open_command_palette)
@@ -866,7 +871,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         if self.__dict__.get("var_appearance") is not None:
             self.var_appearance.set(key)
         SettingsStore.save(self.settings)
-        label = "Light (Paper)" if key == "light" else "Dark"
+        label = theme_label(key)
         if self._confirm("Appearance", f"Condense will use the {label} theme.\n\nRestart Condense now to apply it everywhere "
                                        "(your work is saved and your transcript reopens where you were)?", parent=self):
             self._restart_keeping_place()

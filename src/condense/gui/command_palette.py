@@ -6,7 +6,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import tkinter as tk
 from tkinter import ttk
 
-from condense.gui.theme import THEME
+from condense.gui.theme import THEME, THEME_META
 from condense.gui.widgets import IS_MAC, kbd
 
 
@@ -88,8 +88,9 @@ def collect_commands(app) -> List[Dict]:
     add("View", "Larger Text", lambda: app._set_zoom(app.ui_scale + 0.1), _acc("⌘+", "Ctrl++"), "zoom")
     add("View", "Smaller Text", lambda: app._set_zoom(app.ui_scale - 0.1), _acc("⌘-", "Ctrl+-"), "zoom")
     add("View", "Actual Size", lambda: app._set_zoom(1.0), _acc("⌘0", "Ctrl+0"), "zoom reset")
-    add("View", "Switch Theme: Dark", lambda: app._set_appearance("dark"), keywords="appearance dark mode")
-    add("View", "Switch Theme: Light (Paper)", lambda: app._set_appearance("light"), keywords="appearance light mode paper")
+    for key, label, is_light in THEME_META:
+        add("View", f"Switch Theme: {label}", lambda k=key: app._set_appearance(k),
+            keywords=f"appearance theme palette {'light' if is_light else 'dark'} {key}")
     add("View", "Keyboard Shortcuts", app.editor.show_shortcuts, _acc("⌘/", "Ctrl+/"))
 
     # Edit & Review

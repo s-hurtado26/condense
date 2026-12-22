@@ -48,10 +48,15 @@ def test_fuzzy_filter_and_command_palette(tmp_path, monkeypatch):
     assert any("Collaboration" in lbl for lbl in labels)
 
     # Fuzzy filtering ranks matching items cleanly
+    st["query"].set("ocean")
+    st["refresh"]()
+    top = st["shown"]()
+    assert top and "Ocean (Dark Teal)" in top[0]["label"]
+
     st["query"].set("paper")
     st["refresh"]()
     top = st["shown"]()
-    assert top and "Light (Paper)" in top[0]["label"]
+    assert top and "Paper" in top[0]["label"]
 
     st["query"].set("collab")
     st["refresh"]()
@@ -111,13 +116,18 @@ def test_light_and_dark_theme_switching(tmp_path, monkeypatch):
         assert theme.current_theme_name() == "dark"
         assert theme.THEME["bg_text"] == theme.DARK_THEME["bg_text"]
 
-        # Decline restart: preference still persists and in-place palette updates
+        # Decline restart: preference persists and every palette updates THEME in-place
         monkeypatch.setattr(app, "_confirm", lambda *a, **k: False)
-        app._set_appearance("light")
-        assert theme.current_theme_name() == "light"
-        assert theme.THEME["bg_text"] == theme.LIGHT_THEME["bg_text"]
-        assert theme.SPEAKER_COLORS == theme.SPEAKER_COLORS_LIGHT
-        assert SettingsStore.load().get("appearance") == "light"
+        for key, _label, is_light in theme.THEME_META:
+            app._set_appearance(key)
+            assert theme.current_theme_name() == key
+            assert theme.THEME["bg_text"] == theme.THEMES[key]["bg_text"]
+            assert theme.SPEAKER_COLORS == (theme.SPEAKER_COLORS_LIGHT if is_light else theme.SPEAKER_COLORS_DARK)
+            assert SettingsStore.load().get("appearance") == key
+
+        # Legacy "light" setting alias resolves cleanly to "paper"
+        assert theme.apply_theme("light") == "paper"
+        assert theme.THEME["bg_text"] == theme.PAPER_THEME["bg_text"]
 
         # Switching back to dark restores dark palette
         app._set_appearance("dark")
