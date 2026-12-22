@@ -14,7 +14,7 @@ from condense.gui.popup import PopupMenu
 from condense.gui.theme import FONT_SLANTS, FONT_SPECS, MARKERS, THEME
 from condense.gui.widgets import IS_MAC, MOD, WIDGET_ERRORS, FlowFrame, Tooltip, geometry_fits, kbd, screen_rects
 from condense.pipeline.worker import PipelineWorker
-from condense.platform import IS_MAC_PLATFORM, PLATFORM, AppInstaller, MacAppInstaller, SecretStore, log_file
+from condense.platform import IS_MAC_PLATFORM, PLATFORM, AppInstaller, MacAppInstaller, SecretStore, log_file, render_icon_png
 from condense.settings import SettingsStore
 from condense.gui import rounded
 from condense.gui.editor import TranscriptEditor
@@ -61,6 +61,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         super().__init__()
         self.title("Condense — Video, Audio & Transcripts")
         self.configure(bg=THEME["bg_root"])
+        self._set_window_icon()
         self.settings = SettingsStore.load()
 
         self.f: Dict[str, "tkfont.Font"] = {
@@ -130,6 +131,14 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self.after(100, self._poll_queue)
 
     # ================================================================== styles, fonts, zoom
+    def _set_window_icon(self):
+        """Set the Tk window/taskbar icon (mainly visible on Linux and Windows)."""
+        try:
+            self._window_icon = tk.PhotoImage(data=render_icon_png(64))
+            self.iconphoto(True, self._window_icon)
+        except Exception:
+            pass
+
     def _set_initial_geometry(self):
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         saved = str(self.settings.get("geometry") or "")
@@ -1125,6 +1134,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
             except tk.TclError:
                 pass
         self.lbl_hb_q.config(text=self._quality_text(self.var_hb_quality.get()))
+        self._sync_settings_visibility()
         if self.var_remember_token.get():
             self._stored_token = SecretStore.load()
             if self._stored_token:

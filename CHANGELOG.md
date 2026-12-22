@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **New app icon and unified cross-platform icon pipeline (`platform/icon.py`):** replaced the video-player play-triangle
+  icon with a 2-arc crimson **C** monogram framing vertical qualitative-coding stripes. macOS (`.icns`), Linux (`.svg`),
+  Windows (`.ico`), and the runtime window icon (`iconphoto`) now all render from the same module.
+- **Portable media paths across macOS, Linux, and Windows:** transcripts now store relative POSIX paths whenever linked
+  videos or extra cameras live inside the project folder or parent directory, and older absolute paths from another OS
+  fall back to matching files inside the synced study folder.
+- **Calmer Settings tab:** inactive options stay hidden until needed (Custom video encoder fields appear only when Goal
+  is *Custom*, Output folder appears only when saving to a subfolder is off, the Hugging Face token appears only for
+  pyannote, and rare audio/model options live under *Advanced audio & model options*).
+
 ## 0.66.0 — 2026-12-13
 
 The first release since 0.41.4: a large clean-up and speed-up of the whole app (step by step in CHANGELOG.md, 0.42.0–0.65.0),

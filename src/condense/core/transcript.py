@@ -229,20 +229,78 @@ class TranscriptDocument:
     def thresholds(self) -> Dict[str, float]:
         return dict(self.DEFAULT_THRESHOLDS, **(self.data.get("confidence_thresholds") or {}))
 
+    def _portable_root(self) -> Path:
+        """The study folder that moves as one unit between machines (the project root if inside one, else the parent
+        of the transcript's subfolder, e.g. Interviews/ for Interviews/P01/)."""
+        from condense.core.project import find_project_file
+        pf = find_project_file(self.out_dir)
+        return pf.parent if pf is not None else self.out_dir.parent
+
+    @staticmethod
+    def _is_foreign_abs(value: str) -> bool:
+        """True for absolute paths from another OS (e.g. C:\\... on POSIX, or /Users/... on Windows)."""
+        return bool(re.match(r"^[A-Za-z]:[\\/]", value)) or value.startswith(("/", "\\\\"))
+
+    @staticmethod
+    def _split_any_path(value: str) -> List[str]:
+        """Split a POSIX or Windows path into its non-empty path segments (dropping drive/root)."""
+        s = re.sub(r"^[A-Za-z]:", "", value).replace("\\", "/")
+        return [part for part in s.split("/") if part and part != "."]
+
+    def _encode_media_path(self, value: str) -> str:
+        """Store media paths relative to the transcript folder (with POSIX '/') when inside the transcript's folder,
+        its parent folder, or its project, so syncing or moving a study between macOS, Linux and Windows keeps links."""
+        p = Path(value)
+        try:
+            rp = p.resolve()
+            base = self.out_dir.resolve()
+            if is_within(rp, base) or is_within(rp, self._portable_root()):
+                return os.path.relpath(rp, base).replace("\\", "/")
+        except (OSError, ValueError):
+            pass
+        return str(p.resolve())
+
+    def _resolve_foreign_or_moved(self, value: str) -> Optional[Path]:
+        """When an older transcript holds an absolute path from another machine (e.g. /Users/me/Study/Day 1/P01.mp4
+        opened on /home/me/Study/Day 1/P01.mp4), look for the same relative tail inside this project or parent folder."""
+        parts = self._split_any_path(value)
+        if not parts:
+            return None
+        root = self._portable_root()
+        # Try longest matching tail inside the project/parent root first (avoids picking a same-named file elsewhere)
+        for i in range(len(parts)):
+            cand = root.joinpath(*parts[i:])
+            if cand.is_file():
+                return cand
+        # Also check directly inside the transcript's own folder (e.g. moved out of a project)
+        direct = self.out_dir / parts[-1]
+        if direct.is_file():
+            return direct
+        return None
+
+    def _decode_media_path(self, value: Optional[str]) -> Optional[Path]:
+        if not value:
+            return None
+        s = str(value)
+        p = Path(s)
+        if p.is_absolute() or self._is_foreign_abs(s):
+            if p.exists():
+                return p
+            relocated = self._resolve_foreign_or_moved(s)
+            return relocated if relocated is not None else p
+        parts = [part for part in s.replace("\\", "/").split("/") if part]
+        return Path(os.path.normpath(str(self.out_dir.joinpath(*parts))))
+
     def set_media(self, key: str, value: Optional[str]) -> None:
-        """Store media paths relative to the transcript folder when possible, so the folder can be moved."""
+        """Store media paths relative to the transcript folder when possible, so the folder can be moved or synced."""
         if not value:
             self.data["media"][key] = None
             return
-        p = Path(value)
-        self.data["media"][key] = os.path.relpath(p, self.out_dir) if is_within(p, self.out_dir) else str(p.resolve())
+        self.data["media"][key] = self._encode_media_path(value)
 
     def media_path(self, key: str) -> Optional[Path]:
         value = (self.data.get("media") or {}).get(key)
-        if not value:
-            return None
-        p = Path(value)
-        return p if p.is_absolute() else (self.out_dir / p)
+        return self._decode_media_path(value)
 
     def link_video(self, path: Optional[str], link: Optional[Dict] = None) -> None:
         """Set the video shown with this transcript. link: {"pieces": [[transcript_start, video_start, length], …],
@@ -270,8 +328,8 @@ class TranscriptDocument:
         proc = prov.get("processing") or {}
         inputs = prov.get("inputs") or []
         if len(inputs) == 1 and not proc.get("losslesscut") and not proc.get("merge"):
-            cand = Path(inputs[0]["path"])
-            if cand.exists():
+            cand = self._decode_media_path(inputs[0].get("path", ""))
+            if cand and cand.exists():
                 return cand
         return None
 
@@ -283,8 +341,8 @@ class TranscriptDocument:
         inputs = prov.get("inputs") or []
         if len(inputs) != 1 or proc.get("losslesscut") or proc.get("merge") or proc.get("episode_clip"):
             return None
-        cand = Path(inputs[0].get("path", ""))
-        return cand if cand.is_file() else None
+        cand = self._decode_media_path(inputs[0].get("path", ""))
+        return cand if cand and cand.is_file() else None
 
     def video_on_timeline(self) -> Optional[Path]:
         """find_video, but only if its time is the transcript's time (what may be cut or subtitled with its times)."""
@@ -298,12 +356,8 @@ class TranscriptDocument:
         return [dict(v) for v in (self.data.get("videos") or []) if isinstance(v, dict) and v.get("id")]
 
     def video_file(self, v: Dict) -> Optional[Path]:
-        """Where one of videos() is on disk (stored relative to the transcript folder when inside it)."""
-        value = v.get("file")
-        if not value:
-            return None
-        p = Path(value)
-        return p if p.is_absolute() else (self.out_dir / p)
+        """Where one of videos() is on disk (stored relative to the transcript folder when portable)."""
+        return self._decode_media_path(v.get("file"))
 
     def add_video(self, path: str, label: str, link: Dict) -> str:
         """Another video of the session; returns its id."""
@@ -311,7 +365,7 @@ class TranscriptDocument:
         p = Path(path)
         vid = uuid.uuid4().hex[:8]
         entry = {"id": vid, "label": label or p.stem,
-                 "file": os.path.relpath(p, self.out_dir) if is_within(p, self.out_dir) else str(p.resolve()),
+                 "file": self._encode_media_path(path),
                  "pieces": [list(map(float, x)) for x in (link.get("pieces") or [])],
                  "method": link.get("method") or "", "linked_at": now_iso()}
         if link.get("score") is not None:

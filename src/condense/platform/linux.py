@@ -65,12 +65,12 @@ class LinuxDesktopInstaller:
 
     @classmethod
     def install_shortcut(cls) -> Dict[str, Optional[str]]:
-        from condense.platform.mac import MacAppInstaller  # the icon is shared
+        from condense.platform.icon import ICON_SVG
 
         data = cls._data_home()
         icon = data / "icons" / "hicolor" / "scalable" / "apps" / "condense.svg"
         icon.parent.mkdir(parents=True, exist_ok=True)
-        icon.write_text(MacAppInstaller.ICON_SVG, encoding="utf-8")
+        icon.write_text(ICON_SVG, encoding="utf-8")
 
         log = log_file()
         log.parent.mkdir(parents=True, exist_ok=True)

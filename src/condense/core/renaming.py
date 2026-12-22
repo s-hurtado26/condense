@@ -298,7 +298,7 @@ def _relink_doc(path: Path, old_dir: Path, moves: List[Tuple[str, str]], moved_i
         if target == abs_path and not (rel and moved_itself):
             return None
         if rel:
-            return os.path.relpath(target, new_dir)
+            return os.path.relpath(target, new_dir).replace("\\", "/")
         # in the spelling it was written in (e.g. /var… rather than /private/var…): only what changed changes
         return os.path.normpath(os.path.join(os.path.dirname(s), os.path.relpath(target, os.path.dirname(abs_path))))
 
