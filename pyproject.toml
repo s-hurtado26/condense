@@ -40,6 +40,8 @@ linux = ["openai-whisper", "torch"]
 windows = ["openai-whisper", "torch"]
 # Optional neural speaker detection (needs a Hugging Face token).
 pyannote = ["pyannote.audio"]
+# Optional high-speed CTranslate2 Whisper backend with built-in Silero VAD.
+faster-whisper = ["faster-whisper"]
 dev = ["pytest"]
 
 [project.scripts]

@@ -72,7 +72,7 @@ def open_command(path) -> List[str]:
 
 # ----- what the Settings tab offers on each platform (the first entry is the default) -----
 if IS_MAC_PLATFORM:
-    WHISPER_BACKENDS = ["MLX (Apple Silicon GPU)", "openai-whisper (CPU)"]
+    WHISPER_BACKENDS = ["MLX (Apple Silicon GPU)", "faster-whisper (GPU / CPU — fast, VAD)", "openai-whisper (CPU)"]
     VIDEO_ENCODERS = [
         "vt_h265 (Apple Media Engine)",
         "vt_h265_10bit (Apple Media Engine)",
@@ -87,7 +87,7 @@ if IS_MAC_PLATFORM:
     HW_QUALITY_NAME = "VideoToolbox"
     INSTALL_HINTS = {"handbrake": "brew install handbrake", "ffmpeg": "brew install ffmpeg"}
 elif IS_WINDOWS:
-    WHISPER_BACKENDS = ["PyTorch GPU (ROCm / CUDA)", "openai-whisper (CPU)"]
+    WHISPER_BACKENDS = ["PyTorch GPU (ROCm / CUDA)", "faster-whisper (GPU / CPU — fast, VAD)", "openai-whisper (CPU)"]
     VIDEO_ENCODERS = [
         "auto_h265 (this PC's GPU: NVIDIA, AMD or Intel; else CPU)",
         "nvenc_h265 (NVIDIA GPU, no HandBrake)",
@@ -103,7 +103,7 @@ elif IS_WINDOWS:
     HW_QUALITY_NAME = "GPU qp"
     INSTALL_HINTS = {"handbrake": "winget install -e --id HandBrake.HandBrake.CLI", "ffmpeg": "winget install -e --id Gyan.FFmpeg"}
 else:
-    WHISPER_BACKENDS = ["PyTorch GPU (ROCm / CUDA)", "openai-whisper (CPU)"]
+    WHISPER_BACKENDS = ["PyTorch GPU (ROCm / CUDA)", "faster-whisper (GPU / CPU — fast, VAD)", "openai-whisper (CPU)"]
     VIDEO_ENCODERS = [
         "vaapi_h265 (AMD / Intel GPU via VA-API, no HandBrake)",
         "vaapi_av1 (AMD RX 7000 / Intel Arc and newer, VA-API)",

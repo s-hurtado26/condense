@@ -122,6 +122,17 @@ Start **Condense** from the Start menu or the Desktop (right-click → *Pin to t
    **Remember** ticked. It is stored in the **Windows Credential Manager** (entry `Condense/huggingface-token`), never
    in a settings file or transcript.
 
+## Optional: faster-whisper (CTranslate2 + Silero VAD)
+
+For faster transcription with lower VRAM usage on NVIDIA GPUs or CPUs — plus built-in Silero VAD to avoid silence
+hallucinations — install `faster-whisper` into your Condense environment:
+
+```powershell
+& "$HOME\.condense\env\Scripts\pip.exe" install faster-whisper
+```
+
+Then select **faster-whisper (GPU / CPU — fast, VAD)** under **Settings ▸ Transcription ▸ Advanced audio & model options ▸ Backend**.
+
 ## Updating
 
 Condense checks once a day and shows *Update available* with what is new; click **Update now**, then **Restart**.

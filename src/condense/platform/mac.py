@@ -431,7 +431,12 @@ print(json.dumps(info))
 
         whisper_ok = None
         best_py = MacAppInstaller.find_best_python()
-        for module, label in ((("mlx_whisper", "MLX"), ("whisper", "openai-whisper")) if IS_MAC_PLATFORM else (("whisper", "openai-whisper"),)):
+        candidates = (
+            (("mlx_whisper", "MLX"), ("whisper", "openai-whisper"), ("faster_whisper", "faster-whisper"))
+            if IS_MAC_PLATFORM
+            else (("whisper", "openai-whisper"), ("faster_whisper", "faster-whisper"))
+        )
+        for module, label in candidates:
             try:
                 res = subprocess.run([best_py, "-c", f"import {module}"], capture_output=True, timeout=8)
                 if res.returncode == 0:

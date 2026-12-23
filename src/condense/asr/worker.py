@@ -34,13 +34,28 @@ def _cache_torch_models():
         return
     original = w.load_model
     def load_model(name, device=None, **kw):
-        key = (name, str(device))
+        key = ("whisper", name, str(device))
         if key not in _models:
             _models.clear()  # one model at a time
             _models[key] = original(name, device=device, **kw)
         return _models[key]
     w.load_model = load_model
     w._condense_cached = True
+
+def _cache_faster_whisper_models():
+    """faster-whisper: keep the last WhisperModel loaded across re-runs."""
+    fw = sys.modules.get("faster_whisper")
+    if fw is None or getattr(fw, "_condense_cached", False):
+        return
+    original = fw.WhisperModel
+    def WhisperModel(model_size_or_path, device="auto", compute_type="default", **kw):
+        key = ("faster_whisper", str(model_size_or_path), str(device), str(compute_type))
+        if key not in _models:
+            _models.clear()  # one model at a time
+            _models[key] = original(model_size_or_path, device=device, compute_type=compute_type, **kw)
+        return _models[key]
+    fw.WhisperModel = WhisperModel
+    fw._condense_cached = True
 
 for line in sys.stdin:
     line = line.strip()
@@ -53,12 +68,22 @@ for line in sys.stdin:
             del os.environ[k]
         os.environ.update({str(k): str(v) for k, v in (job.get("env") or {}).items()})
         sys.argv = ["condense-whisper"] + [str(a) for a in job.get("argv") or []]
-        if not str(job.get("argv", [""] * 8)[7]).startswith("MLX"):
+        backend_arg = str(job.get("argv", [""] * 8)[7]) if len(job.get("argv") or []) > 7 else ""
+        if backend_arg.startswith("faster-whisper"):
+            try:
+                import faster_whisper  # noqa: F401  (so WhisperModel can be cached before the job calls it)
+            except Exception:
+                try:
+                    import whisper  # noqa: F401  (fallback to openai-whisper)
+                except Exception:
+                    pass
+        elif not backend_arg.startswith("MLX"):
             try:
                 import whisper  # noqa: F401  (so its load_model can be cached before the job calls it)
             except Exception:
                 pass
         _cache_torch_models()
+        _cache_faster_whisper_models()
         exec(CODE, {"__name__": "__main__"})
     except SystemExit as exc:
         rc = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
