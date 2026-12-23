@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.68.2 — 2026-12-23
+
+Themed in-window menu bar for Linux and Windows matching all 7 colour themes with smooth hover navigation.
 
 - **Themed menu bar on Linux and Windows:** replaced Tk's unstyled Motif/Win95 `tk.Menu` bar on Linux and Windows with a
   flat, theme-aware in-window menu bar backed by Condense's `PopupMenu` (matching all 7 colour themes and eliminating
