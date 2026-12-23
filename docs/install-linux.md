@@ -177,6 +177,18 @@ recordings; it is free but **gated**.
    `secret-tool`), never in a settings file or transcript. Without a keyring (e.g. a server without a desktop) it is
    not saved and you paste it each time.
 
+## Optional: faster-whisper (CTranslate2 + Silero VAD)
+
+For faster transcription with lower memory use on NVIDIA GPUs or CPUs — and built-in Silero VAD to suppress silence
+hallucinations — install the optional `faster-whisper` package into your Condense environment:
+
+```bash
+~/.condense/env/bin/pip install faster-whisper
+```
+
+Then choose **faster-whisper (GPU / CPU — fast, VAD)** under **Settings ▸ Transcription ▸ Advanced audio & model options ▸ Backend**.
+*(Uses NVIDIA CUDA `float16` when available, or CPU `int8` on AMD/CPU-only systems; AMD ROCm users should keep **PyTorch GPU (ROCm / CUDA)** for GPU acceleration.)*
+
 ## Optional: LosslessCut
 
 To cut parts out before transcription, edit the recording in [LosslessCut](https://github.com/mifi/lossless-cut)

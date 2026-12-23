@@ -6,6 +6,10 @@
   (colours, definitions, memos), coded transcript passages with exact character offsets, comments/memos, and document
   attributes as a standards-compliant REFI-QDA 1.0 archive for MAXQDA, ATLAS.ti, NVivo, and QualCoder — with optional
   pseudonymisation.
+- **`faster-whisper` (CTranslate2) + Silero VAD backend:** optional high-speed Whisper backend (*Settings ▸ Advanced
+  audio & model options ▸ Backend ▸ `faster-whisper (GPU / CPU — fast, VAD)`*) with built-in Silero VAD (`vad_filter=True`),
+  automatic CUDA `float16` / CPU `int8` selection, persistent worker model caching, and graceful fallback to
+  `openai-whisper` if not installed. Install with `pip install "condense[faster-whisper]"` or `pip install faster-whisper`.
 
 ## 0.67.0 — 2026-12-22
 

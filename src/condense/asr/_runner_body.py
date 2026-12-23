@@ -270,6 +270,74 @@ def _run_pyannote(wav_16k_path: str, segments: list, num_speakers: int, hf_token
     return f"pyannote.audio 3.1 {device_label(device)} ({len(remap)} Speakers)"
 
 
+def _pick_faster_whisper_device():
+    """Return `(device, compute_type, label)` for CTranslate2 / faster-whisper.
+
+    CTranslate2 supports NVIDIA CUDA (not AMD ROCm HIP) and CPU int8 everywhere.
+    """
+    cuda_ok = False
+    try:
+        import ctranslate2
+        get_count = getattr(ctranslate2, "get_cuda_device_count", None)
+        if callable(get_count):
+            cuda_ok = int(get_count()) > 0
+    except Exception:
+        cuda_ok = False
+    if not cuda_ok:
+        try:
+            import torch
+            if torch.cuda.is_available() and not getattr(torch.version, "hip", None):
+                cuda_ok = True
+        except Exception:
+            cuda_ok = False
+    if cuda_ok:
+        return "cuda", "float16", "CUDA GPU"
+    return "cpu", "int8", "CPU"
+
+
+def _run_faster_whisper_transcribe(model, audio, **kw):
+    """Adapt `faster_whisper.WhisperModel.transcribe` to Condense's standard Whisper result dict."""
+    if "hallucination_silence_threshold" in kw:
+        raise TypeError("faster-whisper uses Silero VAD instead of hallucination_silence_threshold")
+    fw_kw = {
+        "word_timestamps": bool(kw.get("word_timestamps", True)),
+        "vad_filter": bool(kw.get("vad_filter", True)),
+    }
+    for key in ("language", "task", "initial_prompt"):
+        if kw.get(key) is not None:
+            fw_kw[key] = kw[key]
+    segments_iter, info = model.transcribe(audio, **fw_kw)
+    segments_out = []
+    texts = []
+    for idx, seg in enumerate(segments_iter):
+        seg_text = str(getattr(seg, "text", "") or "")
+        texts.append(seg_text)
+        words_out = []
+        for w in (getattr(seg, "words", None) or []):
+            words_out.append({
+                "word": str(getattr(w, "word", "")),
+                "start": float(getattr(w, "start", 0.0)),
+                "end": float(getattr(w, "end", 0.0)),
+                "probability": float(getattr(w, "probability", 0.85)),
+            })
+        seg_dict = {
+            "id": idx,
+            "start": float(getattr(seg, "start", 0.0)),
+            "end": float(getattr(seg, "end", 0.0)),
+            "text": seg_text,
+            "words": words_out,
+        }
+        avg_lp = getattr(seg, "avg_logprob", None)
+        if avg_lp is not None:
+            seg_dict["avg_logprob"] = float(avg_lp)
+        segments_out.append(seg_dict)
+    return {
+        "text": "".join(texts),
+        "segments": segments_out,
+        "language": getattr(info, "language", None) or kw.get("language"),
+    }
+
+
 def _select_backend(backend: str, model_name: str):
     """Return `(transcribe_fn, backend_label)` for the chosen Whisper backend."""
     if backend.startswith("MLX"):
@@ -282,6 +350,29 @@ def _select_backend(backend: str, model_name: str):
             repo = MLX_REPOS.get(model_name, model_name)
             print(f"Running MLX Whisper ({repo}) on the Apple Silicon GPU. First run downloads the model.", flush=True)
             return (lambda audio, **kw: mlx_whisper.transcribe(audio, path_or_hf_repo=repo, **kw)), "MLX on Apple Silicon GPU"
+
+    if backend.startswith("faster-whisper"):
+        try:
+            import faster_whisper
+        except ImportError:
+            faster_whisper = None
+            print("faster-whisper is not installed in this Python (pip install faster-whisper); "
+                  "falling back to openai-whisper.", flush=True)
+        if faster_whisper is not None:
+            fw_device, compute_type, dev_label = _pick_faster_whisper_device()
+            try:
+                print(f"Running faster-whisper '{model_name}' on {dev_label} ({compute_type}, Silero VAD). "
+                      "First run downloads the model.", flush=True)
+                fw_model = faster_whisper.WhisperModel(model_name, device=fw_device, compute_type=compute_type)
+            except Exception as exc:
+                if fw_device != "cuda":
+                    raise
+                print(f"faster-whisper CUDA init failed ({exc}); retrying on CPU (int8).", flush=True)
+                fw_device, compute_type, dev_label = "cpu", "int8", "CPU"
+                fw_model = faster_whisper.WhisperModel(model_name, device=fw_device, compute_type=compute_type)
+            return (lambda audio, m=fw_model, **kw: _run_faster_whisper_transcribe(m, audio, **kw)), (
+                f"faster-whisper on {dev_label} ({compute_type}, Silero VAD)"
+            )
 
     # openai-whisper on a CUDA device: NVIDIA (CUDA) or AMD (ROCm builds of PyTorch use the same torch.cuda API).
     # Apple's MPS stays off: openai-whisper is unreliable there (sparse alignment-head tensors, fp16 NaNs).
@@ -426,11 +517,17 @@ def main(argv=None) -> None:
                 method_str = run_spectral_diarization(wav_16k_path, segments, num_speakers, "cpu")
             result["diarization_method"] = method_str
 
+    transcribe_opts = {k: v for k, v in kwargs.items() if k != "verbose"}
+    if backend_label.startswith("faster-whisper"):
+        transcribe_opts["vad_filter"] = True
     result["runtime"] = {
         "python": sys.version.split()[0],
-        "packages": {d: _pkg_version(d) for d in ("mlx-whisper", "mlx", "openai-whisper", "torch", "pyannote.audio", "numpy")},
+        "packages": {
+            d: _pkg_version(d)
+            for d in ("mlx-whisper", "mlx", "openai-whisper", "faster-whisper", "ctranslate2", "torch", "pyannote.audio", "numpy")
+        },
         "mlx_repo": MLX_REPOS.get(model_name, model_name) if backend_label.startswith("MLX") else None,
-        "transcribe_options": {k: v for k, v in kwargs.items() if k != "verbose"},
+        "transcribe_options": transcribe_opts,
         "chunking": chunk_info,
     }
 
