@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.68.1 — 2026-12-23
+
+Fix the Linux dock / sidebar icon on Wayland and X11 desktops.
 
 - **Linux dock / sidebar icon on Wayland & X11:** set Tk's `className="Condense"` (`WM_CLASS=("condense", "Condense")`)
   on the main window so GNOME Wayland and other Linux desktops match running windows to `StartupWMClass=Condense` in
