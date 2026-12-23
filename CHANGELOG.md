@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.68.0 — 2026-12-23
+
+REFI-QDA (`.qdpx`) project export, optional `faster-whisper` (CTranslate2 + Silero VAD) backend, and Linux NVIDIA NVENC hardware video compression.
 
 - **REFI-QDA (`.qdpx`) project export (`Export ▾ ▸ REFI-QDA Project (.qdpx)…`):** export a project's hierarchical codebook
   (colours, definitions, memos), coded transcript passages with exact character offsets, comments/memos, and document
