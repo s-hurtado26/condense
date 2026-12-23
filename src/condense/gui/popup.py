@@ -1,13 +1,14 @@
-"""Right-click and ▾ menus drawn by Condense in its own theme.
+"""Right-click, ▾, and Linux/Windows menu-bar popups drawn by Condense in its own theme.
 
 Tk's popup menus look dated on Linux, and the app released their grab straight after opening them, so on Linux a click
 elsewhere did not close them. PopupMenu takes the calls Condense makes on tk.Menu (add_command, add_separator,
-add_checkbutton, add_cascade, tk_popup, grab_release) and draws a themed popup that closes on a click outside it, Esc,
-or when the app loses the focus. ↑/↓, Return, → and ← work as in a menu. The menu bar stays the system's own.
+add_checkbutton, add_radiobutton, add_cascade, delete, index, tk_popup, grab_release) and draws a themed popup that
+closes on a click outside it, Esc, or when the app loses the focus. ↑/↓, Return, → and ← work as in a menu.
 
-On macOS Tk's popup menus are the system's own menus, which look and behave as Mac users expect: there PopupMenu
-builds and shows a native menu instead.
+On macOS Tk's menus are the system's own menus, which look and behave as Mac users expect: there PopupMenu builds and
+shows a native menu instead.
 """
+import time
 import tkinter as tk
 from typing import Callable, Dict, List, Optional
 
@@ -17,8 +18,7 @@ from condense.gui.widgets import cancel_later, later
 
 class PopupMenu:
     PAD_X = 14
-    HOVER = "#2b3245"  # a row under the mouse
-    ROW_PAD_Y = 4
+    ROW_PAD_Y = 3
 
     def __init__(self, master, font=None, parent: Optional["PopupMenu"] = None):
         self.master = master
@@ -27,15 +27,40 @@ class PopupMenu:
         self.items: List[Dict] = []
         self.win = None
         self.align_right = False  # (x is where the menu's right edge goes: a menu at the top right of the window)
-        self.rows: List = []      # (item index, row frame) for the rows that can be chosen
+        self.rows: List = []      # (item index, row frame, cells) for the rows that can be chosen
         self.active: Optional[int] = None  # index into self.rows
         self.child: Optional["PopupMenu"] = None
         self._poll = None
         self._opened_at = 0.0
+        self._bar_hover: Optional[Callable[[int, int], None]] = None
+        self._bar_press: Optional[Callable[[int, int], bool]] = None
+        self._bar_step: Optional[Callable[[int], None]] = None
+        self._on_close_cb: Optional[Callable[[], None]] = None
 
     # ----- the tk.Menu calls Condense uses -----
     def clear(self):
         self.items.clear()
+
+    def delete(self, start, end=None):
+        """Clear all items (delete(0, tk.END)) or slice items, matching tk.Menu.delete."""
+        if end in (tk.END, "end", None):
+            if start == 0 and end in (tk.END, "end"):
+                self.items.clear()
+            elif isinstance(start, int):
+                del self.items[start:]
+        elif isinstance(start, int) and isinstance(end, int):
+            del self.items[start:end + 1]
+
+    def index(self, what):
+        """Return item index (matching tk.Menu.index('end') -> last index or None)."""
+        if what in (tk.END, "end"):
+            return len(self.items) - 1 if self.items else None
+        if isinstance(what, int):
+            return what if 0 <= what < len(self.items) else None
+        for idx, it in enumerate(self.items):
+            if it.get("label") == what:
+                return idx
+        return None
 
     def add_command(self, label: str = "", command: Optional[Callable] = None, state: str = "normal", accelerator: str = "", **_):
         self.items.append({"kind": "command", "label": label, "command": command, "state": str(state), "accel": accelerator})
@@ -43,13 +68,20 @@ class PopupMenu:
     def add_separator(self, **_):
         self.items.append({"kind": "separator"})
 
-    def add_checkbutton(self, label: str = "", variable=None, command: Optional[Callable] = None, **_):
-        self.items.append({"kind": "check", "label": label, "variable": variable, "command": command, "state": "normal"})
+    def add_checkbutton(self, label: str = "", variable=None, command: Optional[Callable] = None, accelerator: str = "",
+                        state: str = "normal", **_):
+        self.items.append({"kind": "check", "label": label, "variable": variable, "command": command,
+                           "accel": accelerator, "state": str(state)})
 
-    def add_cascade(self, label: str = "", menu: Optional["PopupMenu"] = None, **_):
+    def add_radiobutton(self, label: str = "", variable=None, value=None, command: Optional[Callable] = None,
+                        accelerator: str = "", state: str = "normal", **_):
+        self.items.append({"kind": "radio", "label": label, "variable": variable, "value": value,
+                           "command": command, "accel": accelerator, "state": str(state)})
+
+    def add_cascade(self, label: str = "", menu: Optional["PopupMenu"] = None, state: str = "normal", **_):
         if menu is not None:
             menu.parent = self
-        self.items.append({"kind": "cascade", "label": label, "menu": menu, "state": "normal"})
+        self.items.append({"kind": "cascade", "label": label, "menu": menu, "state": str(state)})
 
     def tk_popup(self, x: int, y: int, entry=None):
         if self.native():
@@ -87,7 +119,11 @@ class PopupMenu:
             if it["kind"] == "separator":
                 menu.add_separator()
             elif it["kind"] == "check":
-                menu.add_checkbutton(label=it["label"], variable=it.get("variable"), command=it.get("command"))
+                menu.add_checkbutton(label=it["label"], variable=it.get("variable"), command=it.get("command"),
+                                     accelerator=it.get("accel", ""))
+            elif it["kind"] == "radio":
+                menu.add_radiobutton(label=it["label"], variable=it.get("variable"), value=it.get("value"),
+                                     command=it.get("command"), accelerator=it.get("accel", ""))
             elif it["kind"] == "cascade":
                 if it.get("menu") is not None:
                     menu.add_cascade(label=it["label"], menu=it["menu"].native_menu(menu))
@@ -110,6 +146,8 @@ class PopupMenu:
         self.unpost(all_levels=True)
         if it["kind"] == "check" and it.get("variable") is not None:
             it["variable"].set(not bool(it["variable"].get()))
+        elif it["kind"] == "radio" and it.get("variable") is not None:
+            it["variable"].set(it.get("value"))
         cmd = it.get("command")
         return cmd() if cmd else None
 
@@ -122,6 +160,52 @@ class PopupMenu:
     @property
     def is_open(self) -> bool:
         return self.win is not None
+
+    @staticmethod
+    def _row_mark(it: Dict) -> str:
+        var = it.get("variable")
+        if var is None:
+            return ""
+        try:
+            if it["kind"] == "check":
+                return "✓" if bool(var.get()) else ""
+            if it["kind"] == "radio":
+                return "●" if var.get() == it.get("value") else ""
+        except Exception:
+            return ""
+        return ""
+
+    def _populate_rows(self, body: tk.Frame):
+        T = THEME
+        self.rows, self.active = [], None
+        for i, it in enumerate(self.items):
+            if it["kind"] == "separator":
+                tk.Frame(body, bg=T["border"], height=1).pack(fill=tk.X, padx=6, pady=4)
+                continue
+            disabled = it.get("state") == "disabled"
+            row = tk.Frame(body, bg=T["bg_panel"], cursor="" if disabled else "hand2")
+            row.pack(fill=tk.X)
+            mark = self._row_mark(it)
+            fg = T["fg_dim"] if disabled else T["fg_primary"]
+            mark_fg = T["accent"] if it["kind"] == "radio" else T["fg_primary"]
+            cells = [
+                tk.Label(row, text=mark, width=2, bg=T["bg_panel"], fg=mark_fg, font=self.font, anchor="w"),
+                tk.Label(row, text=it.get("label", ""), bg=T["bg_panel"], fg=fg, font=self.font, anchor="w",
+                         padx=2, pady=self.ROW_PAD_Y),
+            ]
+            right = "›" if it["kind"] == "cascade" else it.get("accel", "")
+            cells.append(tk.Label(row, text=right, bg=T["bg_panel"], fg=T["fg_dim"], font=self.font, anchor="e",
+                                  padx=self.PAD_X // 2))
+            cells[0].pack(side=tk.LEFT, padx=(4, 0))
+            cells[1].pack(side=tk.LEFT, fill=tk.X, expand=True)
+            cells[2].pack(side=tk.RIGHT)
+            if disabled:
+                continue
+            n = len(self.rows)
+            self.rows.append((i, row, cells))
+            for w in [row] + cells:
+                w.bind("<Enter>", lambda _e, n=n: self._highlight(n, open_cascade=True))
+                w.bind("<ButtonRelease-1>", lambda _e, i=i: self._choose(i))
 
     def post(self, x: int, y: int):
         self.unpost()
@@ -138,36 +222,23 @@ class PopupMenu:
         border.pack(fill=tk.BOTH, expand=True)
         body = tk.Frame(border, bg=T["bg_panel"], padx=4, pady=4)
         body.pack(fill=tk.BOTH, expand=True)
-        self.rows, self.active = [], None
-        for i, it in enumerate(self.items):
-            if it["kind"] == "separator":
-                tk.Frame(body, bg=T["border"], height=1).pack(fill=tk.X, padx=6, pady=4)
-                continue
-            disabled = it.get("state") == "disabled"
-            row = tk.Frame(body, bg=T["bg_panel"], cursor="" if disabled else "hand2")
-            row.pack(fill=tk.X)
-            mark = "✓" if it["kind"] == "check" and it.get("variable") is not None and bool(it["variable"].get()) else ""
-            fg = T["fg_dim"] if disabled else T["fg_primary"]
-            cells = [tk.Label(row, text=mark, width=2, bg=T["bg_panel"], fg=T["fg_primary"], font=self.font, anchor="w"),
-                     tk.Label(row, text=it.get("label", ""), bg=T["bg_panel"], fg=fg, font=self.font, anchor="w",
-                              padx=2, pady=self.ROW_PAD_Y)]
-            right = "›" if it["kind"] == "cascade" else it.get("accel", "")
-            cells.append(tk.Label(row, text=right, bg=T["bg_panel"], fg=T["fg_dim"], font=self.font, anchor="e", padx=self.PAD_X // 2))
-            cells[0].pack(side=tk.LEFT, padx=(4, 0))
-            cells[1].pack(side=tk.LEFT, fill=tk.X, expand=True)
-            cells[2].pack(side=tk.RIGHT)
-            if disabled:
-                continue
-            n = len(self.rows)
-            self.rows.append((i, row, cells))
-            for w in [row] + cells:
-                w.bind("<Enter>", lambda e, n=n: self._highlight(n, open_cascade=True))
-                w.bind("<ButtonRelease-1>", lambda e, i=i: self._choose(i))
+        self._populate_rows(body)
         win.bind("<ButtonPress>", self._on_press, add="+")
-        for seq, fn in (("<Escape>", lambda e: self._escape()), ("<Up>", lambda e: self._move(-1)), ("<Down>", lambda e: self._move(+1)),
-                        ("<Return>", lambda e: self._choose_active()), ("<KP_Enter>", lambda e: self._choose_active()),
-                        ("<Right>", lambda e: self._open_active_cascade()), ("<Left>", lambda e: self._escape(only_self=True))):
-            win.bind(seq, lambda e, fn=fn: (fn(), "break")[-1])
+        root_menu = self
+        while root_menu.parent is not None:
+            root_menu = root_menu.parent
+        if root_menu._bar_hover is not None:
+            win.bind("<Motion>", self._on_motion, add="+")
+        for seq, fn in (
+            ("<Escape>", lambda _e: self._escape()),
+            ("<Up>", lambda _e: self._move(-1)),
+            ("<Down>", lambda _e: self._move(+1)),
+            ("<Return>", lambda _e: self._choose_active()),
+            ("<KP_Enter>", lambda _e: self._choose_active()),
+            ("<Right>", lambda _e: self._open_active_cascade()),
+            ("<Left>", lambda _e: self._escape(only_self=True)),
+        ):
+            win.bind(seq, lambda e, fn=fn: (fn(e), "break")[-1])
         win.update_idletasks()
         w, h = win.winfo_reqwidth(), win.winfo_reqheight()
         sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
@@ -184,7 +255,6 @@ class PopupMenu:
             except (tk.TclError, KeyError):
                 self._prev_focus = None
             self._grab()
-            import time
             self._opened_at = time.monotonic()
             self._poll = later(win, 300, self._check_focus)
         try:
@@ -210,6 +280,7 @@ class PopupMenu:
             self.child.unpost()
             self.child = None
         win, self.win = self.win, None
+        self.active = None
         if win is not None:
             if self._poll is not None:
                 cancel_later(win, self._poll)
@@ -230,6 +301,8 @@ class PopupMenu:
                         prev.focus_force()
                 except tk.TclError:
                     pass
+            if self.parent is None and self._on_close_cb is not None:
+                self._on_close_cb()
         if all_levels and self.parent is not None:
             self.parent.unpost(all_levels=True)
 
@@ -243,11 +316,20 @@ class PopupMenu:
             m = m.child
         return False
 
+    def _on_motion(self, event):
+        root = self
+        while root.parent is not None:
+            root = root.parent
+        if root._bar_hover is not None:
+            root._bar_hover(event.x_root, event.y_root)
+
     def _on_press(self, event):
         root = self
         while root.parent is not None:
             root = root.parent
         if not root._inside(event.x_root, event.y_root):
+            if root._bar_press is not None and root._bar_press(event.x_root, event.y_root):
+                return
             root.unpost()
 
     def _check_focus(self):
@@ -265,12 +347,23 @@ class PopupMenu:
         self._poll = later(self.win, 300, self._check_focus)
 
     def _highlight(self, n: Optional[int], open_cascade: bool = False):
+        if n == self.active:
+            if open_cascade and n is not None:
+                it = self.items[self.rows[n][0]]
+                if it["kind"] == "cascade":
+                    self._open_cascade(n)
+            return
         T = THEME
-        for k, (_, row, cells) in enumerate(self.rows):
-            bg = self.HOVER if k == n else T["bg_panel"]
+        prev, self.active = self.active, n
+        if prev is not None and 0 <= prev < len(self.rows):
+            _, row, cells = self.rows[prev]
             for w in [row] + cells:
-                w.configure(bg=bg)
-        self.active = n
+                w.configure(bg=T["bg_panel"])
+        if n is not None and 0 <= n < len(self.rows):
+            _, row, cells = self.rows[n]
+            hover = T["bg_soft_hover"]
+            for w in [row] + cells:
+                w.configure(bg=hover)
         if n is None:
             return
         it = self.items[self.rows[n][0]]
@@ -316,9 +409,17 @@ class PopupMenu:
                     self.child.win.focus_force()
                 except tk.TclError:
                     pass
+            return
+        root = self
+        while root.parent is not None:
+            root = root.parent
+        if root._bar_step is not None:
+            root._bar_step(+1)
 
     def _escape(self, only_self: bool = False):
         if only_self and self.parent is None:
+            if self._bar_step is not None:
+                self._bar_step(-1)
             return
         parent = self.parent
         self.unpost()
