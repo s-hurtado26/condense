@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Linux dock / sidebar icon on Wayland & X11:** set Tk's `className="Condense"` (`WM_CLASS=("condense", "Condense")`)
+  on the main window so GNOME Wayland and other Linux desktops match running windows to `StartupWMClass=Condense` in
+  `condense.desktop` and display the Condense icon instead of a generic gear.
+
 ## 0.68.0 — 2026-12-23
 
 REFI-QDA (`.qdpx`) project export, optional `faster-whisper` (CTranslate2 + Silero VAD) backend, and Linux NVIDIA NVENC hardware video compression.
