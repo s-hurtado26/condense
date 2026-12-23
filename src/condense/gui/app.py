@@ -987,7 +987,8 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
                 names = {"hevc_nvenc": "NVENC", "hevc_amf": "AMF", "hevc_qsv": "Quick Sync"}
                 parts.append(" ".join(names[e] for e in g["hw_encoders"]) + " ✓" if g["hw_encoders"] else "GPU encoder ✗")
             else:
-                parts.append(f"VA-API {'✓' if g.get('vaapi_ok') else '✗'}")
+                enc = [lbl for flag, lbl in ((g.get("nvenc_ok"), "NVENC"), (g.get("vaapi_ok"), "VA-API")) if flag]
+                parts.append(" ".join(enc) + " ✓" if enc else "GPU encoder ✗")
         ok = g.get("mlx_ok", g.get("torch_gpu", True))
         self.hw_details = "  ·  ".join(parts)
         self.hw_dot.configure(fg=THEME["ok"] if ok else THEME["warn"])

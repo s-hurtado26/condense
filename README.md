@@ -21,7 +21,7 @@ Local video, audio and transcript processing for qualitative research. Everythin
 |---|---|---|---|
 | macOS, Apple Silicon | MLX Whisper and PyTorch on the GPU (Metal) | Media Engine (VideoToolbox) | ✅ main platform |
 | Linux, AMD GPU | openai-whisper and PyTorch on the GPU (ROCm) | GPU (VA-API) | ✅ main platform |
-| Linux, NVIDIA GPU | openai-whisper and PyTorch on the GPU (CUDA) | CPU (HandBrake); NVENC planned | 🧪 preview |
+| Linux, NVIDIA GPU | openai-whisper and PyTorch on the GPU (CUDA) | GPU (NVENC) | ✅ main platform |
 | Linux, no GPU | CPU | CPU | 🧪 preview (slow) |
 | Windows, NVIDIA GPU | openai-whisper and PyTorch on the GPU (CUDA) | GPU (NVENC) | 🧪 preview |
 | Windows, AMD RX 7900 / RX 9000 | openai-whisper and PyTorch on the GPU (AMD's ROCm for Windows, Windows 11) | GPU (AMF) | 🧪 preview |

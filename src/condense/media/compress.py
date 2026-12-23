@@ -2,8 +2,8 @@
 the smallest quality setting that still looks the same — found by encoding a few short samples and comparing them
 with the original (VMAF when ffmpeg has it, SSIM otherwise) — and never larger than the original.
 
-Encoders, best first for the computer: av1_vaapi (AMD RX 7000 / Intel Arc on Linux), av1_nvenc / av1_amf / av1_qsv
-(Windows, recent GPUs), libsvtav1 (CPU; Macs have no AV1 encoder, not even M5). For H.264: libx264 (CPU, veryfast).
+Encoders, best first for the computer: av1_vaapi (AMD RX 7000 / Intel Arc on Linux), av1_nvenc (NVIDIA RTX 40+ on Linux
+& Windows), av1_amf / av1_qsv (Windows, recent GPUs), libsvtav1 (CPU; Macs have no AV1 encoder, not even M5). For H.264: libx264 (CPU, veryfast).
 """
 import re
 from pathlib import Path

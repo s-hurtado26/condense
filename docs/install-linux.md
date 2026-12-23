@@ -1,9 +1,9 @@
 # Installing Condense on Linux
 
-> **Linux with an AMD GPU is a main platform**, used for real studies alongside the Mac. Whisper and speaker
-> detection run on the GPU through PyTorch (ROCm), and video is compressed with VA-API. **NVIDIA** (CUDA) and
-> **CPU-only** setups are still a preview: covered by the automated tests, but with less real-world use — please
-> [report problems](https://github.com/s-hurtado26/condense/issues).
+> **Linux with an AMD or NVIDIA GPU is a main platform**, used for real studies alongside the Mac. Whisper and speaker
+> detection run on the GPU through PyTorch (ROCm on AMD, CUDA on NVIDIA), and video is compressed on the GPU (VA-API on
+> AMD/Intel, NVENC on NVIDIA). **CPU-only** setups are still a preview: covered by the automated tests, but with less
+> real-world use — please [report problems](https://github.com/s-hurtado26/condense/issues).
 
 Nothing is uploaded: recordings and transcripts stay on your computer. The instructions use **Ubuntu 24.04**; other
 distributions work if you install the same packages with their package manager.
@@ -43,7 +43,7 @@ What runs where on Linux:
 |---|---|---|---|
 | Transcription (openai-whisper) | GPU (ROCm) | GPU (CUDA) | CPU |
 | Speaker detection | GPU (ROCm) | GPU (CUDA) | CPU |
-| Video compression | GPU (VA-API) | CPU (HandBrake x265; NVENC is planned) | CPU |
+| Video compression | GPU (VA-API) | GPU (NVENC: H.265, H.264; AV1 on RTX 40+) | CPU |
 
 ## 1. Prepare the GPU driver
 
@@ -260,10 +260,9 @@ Check what the Whisper Python sees (Setup & Status shows which Python that is):
 - NVIDIA, `False`: `nvidia-smi` must work. If the driver is old, either update it or install an older CUDA build with
   `--torch-index https://download.pytorch.org/whl/cu126 --reinstall-torch`.
 
-**"VA-API: not available", or compression falls back to the CPU.** Run `vainfo`: it should list `VAEntrypointEncSlice`
-lines. On AMD install `mesa-va-drivers`, on Intel `intel-media-va-driver`. With several GPUs, choose the render device
-with `export CONDENSE_VAAPI_DEVICE=/dev/dri/renderD129`. AV1 encoding needs an RX 7000 or Intel Arc (or newer) GPU;
-choose `vaapi_h265` otherwise.
+**"VA-API: not available", "NVENC does not work", or compression falls back to the CPU.**
+- **AMD / Intel (VA-API):** run `vainfo` — it should list `VAEntrypointEncSlice` lines. On AMD install `mesa-va-drivers`, on Intel `intel-media-va-driver`. With several GPUs, choose the render device with `export CONDENSE_VAAPI_DEVICE=/dev/dri/renderD129`. AV1 encoding needs an RX 7000 or Intel Arc (or newer) GPU; choose `auto_h265` or `vaapi_h265` otherwise.
+- **NVIDIA (NVENC):** ensure the proprietary NVIDIA driver is installed (`nvidia-smi` lists your card) and your `ffmpeg` includes `hevc_nvenc` / `h264_nvenc` (and `av1_nvenc` on RTX 40+ cards). The default `auto_h265` encoder probes NVENC and VA-API automatically and falls back to CPU `x265` if neither works.
 
 **"Python Tkinter is not installed".** `sudo apt install python3-tk`. If you reuse your own environment, it must have
 been created from a Python that has Tk.

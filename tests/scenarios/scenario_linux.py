@@ -19,10 +19,10 @@ assert plat.PLATFORM == "linux" and plat.APP_SUPPORT_DIR == HOME / ".config" / "
 assert plat.log_file() == HOME / ".local" / "state" / "condense" / "condense.log"
 assert plat.default_output_dir() == HOME / "Videos" / "Condense"
 assert plat.open_command("/x/y") == ["xdg-open", "/x/y"]
-assert plat.DEFAULT_BACKEND.startswith("PyTorch GPU") and plat.DEFAULT_ENCODER.startswith("vaapi_h265")
+assert plat.DEFAULT_BACKEND.startswith("PyTorch GPU") and plat.DEFAULT_ENCODER.startswith("auto_h265")
 assert plat.SecretStore is plat.SecretServiceSecret and plat.AppInstaller is plat.LinuxDesktopInstaller
 assert pipe.SettingsStore.PATH == HOME / ".config" / "condense" / "settings.json"
-ok("~/.config/condense, ~/.local/state log, ~/Videos/Condense, xdg-open, VA-API + PyTorch-GPU defaults")
+ok("~/.config/condense, ~/.local/state log, ~/Videos/Condense, xdg-open, auto GPU (VA-API / NVENC) + PyTorch-GPU defaults")
 
 print("[2] hardware probe through the Whisper Python")
 info = plat.SystemProbe.torch_info()
@@ -54,7 +54,7 @@ assert gpu.data["provenance"]["system"]["os"] and (gpu.data["provenance"]["syste
 assert [s["text"].strip() for s in gpu.segments] == ["Hello there.", "Pick a colour."]
 ok("PyTorch backend → cuda device + fp16 (ROCm GPU named in provenance); CPU backend → cpu, fp32")
 
-print("[4] video: VA-API command, CPU fallback through HandBrake without a render node")
+print("[4] video: VA-API & NVIDIA NVENC commands, auto_h265 probing, and CPU fallback")
 cfg = {"hb_encoder": "vaapi_h265 (GPU via VA-API, no HandBrake)", "hb_quality": 22, "hb_resolution": "1080p (FHD)", "hb_fps": "Same as source",
        "hb_audio_bitrate": "192", "hb_container": "MKV"}
 w = pipe.PipelineWorker(cfg, queue.Queue(), threading.Event())
@@ -63,6 +63,10 @@ assert codec == "hevc_vaapi" and qv == "22" and cmd[cmd.index("-vaapi_device") +
 assert "-qp" in cmd and "format=nv12,hwupload,scale_vaapi=" in cmd[cmd.index("-vf") + 1] and cmd.index("-vaapi_device") < cmd.index("-i")
 _, codec, qv = w.build_hw_encode_command("vaapi", Path("in.mp4"), Path("out.mkv"), "vaapi_av1")
 assert codec == "av1_vaapi" and qv == "88"
+cmd_nv5, codec_nv5, qv_nv5 = w.build_hw_encode_command("nvenc", Path("in.mp4"), Path("out.mkv"), "nvenc_h265")
+assert codec_nv5 == "hevc_nvenc" and qv_nv5 == "22" and cmd_nv5[cmd_nv5.index("-cq") + 1] == "22" and "-b:v" in cmd_nv5 and "hvc1" in cmd_nv5
+cmd_nv4, codec_nv4, qv_nv4 = w.build_hw_encode_command("nvenc", Path("in.mp4"), Path("out.mkv"), "nvenc_h264")
+assert codec_nv4 == "h264_nvenc" and qv_nv4 == "22" and cmd_nv4[cmd_nv4.index("-cq") + 1] == "22" and "hvc1" not in cmd_nv4
 os.environ["CONDENSE_VAAPI_DEVICE"] = "/nonexistent/renderD999"  # behave like a machine without a VA-API GPU
 q = queue.Queue()
 w = pipe.PipelineWorker(cfg, q, threading.Event())
@@ -71,7 +75,41 @@ w.run_handbrake_encode_for_jobs(media / "P02.mp4", out, "Compress", 0.0, 50.0, [
 hb_args = (HOME / ".fake_handbrake_args").read_text().split("\n")
 assert out.exists() and hb_args[hb_args.index("-e") + 1] == "x265" and hb_args[hb_args.index("-q") + 1] == "22"
 assert any("No VA-API encoder available" in m.get("text", "") for m in list(q.queue)) and w.last_encode["encoder"] == "x265"
-ok("hevc_vaapi CQP 22 (AV1 index 88) with hwupload/scale_vaapi; no render node → HandBrake x265 RF 22 with a warning")
+# auto_h265 & nvenc_h265 live-probe fallback when no NVIDIA GPU and no VA-API render node exist
+plat.SystemProbe._encoder_cache.pop("hevc_nvenc", None)
+plat.SystemProbe._encoder_cache.pop("h264_nvenc", None)
+assert not plat.SystemProbe.ffmpeg_encoder_works("hevc_nvenc") and not plat.has_ffmpeg_nvenc()
+for enc_opt, expected_msg in (
+    (plat.DEFAULT_ENCODER, "No GPU video encoder works on this computer"),
+    ("nvenc_h265 (NVIDIA GPU, no HandBrake)", "The NVENC encoder does not work on this computer"),
+):
+    q_auto = queue.Queue()
+    w_auto = pipe.PipelineWorker(dict(cfg, hb_encoder=enc_opt), q_auto, threading.Event())
+    out_auto = Path(tempfile.mkdtemp()) / "P02_auto.mkv"
+    w_auto.run_handbrake_encode_for_jobs(media / "P02.mp4", out_auto, "Compress", 0.0, 50.0, [])
+    assert out_auto.exists() and w_auto.last_encode["encoder"] == "x265"
+    assert any(expected_msg in m.get("text", "") for m in list(q_auto.queue)), [m.get("text") for m in list(q_auto.queue)]
+# auto_h265 selects nvenc_h265 when NVENC works on Linux
+plat.SystemProbe._encoder_cache["hevc_nvenc"] = True
+picked_nv = []
+w_nv = pipe.PipelineWorker(dict(cfg, hb_encoder=plat.DEFAULT_ENCODER), queue.Queue(), threading.Event())
+w_nv.run_ffmpeg_hw_encode_for_jobs = lambda **k: picked_nv.append((k["hw"], k["encoder_choice"])) or out
+w_nv.run_handbrake_encode_for_jobs(media / "P02.mp4", out, "Compress", 0.0, 50.0, [])
+assert picked_nv == [("nvenc", "nvenc_h265")], picked_nv
+# auto_h265 selects vaapi_h265 when NVENC is absent and VA-API works on Linux
+plat.SystemProbe._encoder_cache["hevc_nvenc"] = False
+fake_node = Path(tempfile.mkdtemp()) / "renderD128"
+fake_node.write_text("", encoding="utf-8")
+os.environ["CONDENSE_VAAPI_DEVICE"] = str(fake_node)
+plat.SystemProbe._encoder_cache[f"hevc_vaapi@{fake_node}"] = True
+picked_va = []
+w_va = pipe.PipelineWorker(dict(cfg, hb_encoder=plat.DEFAULT_ENCODER), queue.Queue(), threading.Event())
+w_va.run_ffmpeg_hw_encode_for_jobs = lambda **k: picked_va.append((k["hw"], k["encoder_choice"])) or out
+w_va.run_handbrake_encode_for_jobs(media / "P02.mp4", out, "Compress", 0.0, 50.0, [])
+assert picked_va == [("vaapi", "vaapi_h265")], picked_va
+plat.SystemProbe._encoder_cache.pop(f"hevc_vaapi@{fake_node}", None)
+os.environ["CONDENSE_VAAPI_DEVICE"] = "/nonexistent/renderD999"
+ok("VA-API & NVENC (hevc/h264) commands; auto_h265 probes NVENC & VA-API and falls back cleanly to CPU x265")
 
 print("[5] token in the keyring via secret-tool (stdin only)")
 S = plat.SecretServiceSecret
@@ -99,9 +137,12 @@ stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
 assert app.var_hb_encoder.get() == plat.DEFAULT_ENCODER and app.var_whisper_backend.get() == plat.DEFAULT_BACKEND
 assert app.var_diarize_mode.get().startswith("PyTorch GPU") and app.var_output_dir.get() == str(HOME / "Videos" / "Condense")
-assert app._quality_text(22) == "RF 22  ·  VA-API qp 22"
+assert app._quality_text(22) == "RF 22  ·  GPU qp 22"
 app.gpu_info = g; app._update_header()
 assert "ROCm ✓" in app.hw_details, app.hw_details
+app.gpu_info = dict(g, gpu_api="CUDA", nvenc_ok=True, vaapi_ok=False); app._update_header()
+assert "CUDA ✓" in app.hw_details and "NVENC ✓" in app.hw_details, app.hw_details
+app.gpu_info = g; app._update_header()
 opened = []
 real_popen = subprocess.Popen
 pipe.subprocess.Popen = lambda cmd, *a, **k: opened.append(cmd) or real_popen(["true"])
