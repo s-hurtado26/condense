@@ -105,15 +105,18 @@ elif IS_WINDOWS:
 else:
     WHISPER_BACKENDS = ["PyTorch GPU (ROCm / CUDA)", "faster-whisper (GPU / CPU — fast, VAD)", "openai-whisper (CPU)"]
     VIDEO_ENCODERS = [
+        "auto_h265 (this PC's GPU: VA-API or NVIDIA NVENC; else CPU)",
         "vaapi_h265 (AMD / Intel GPU via VA-API, no HandBrake)",
         "vaapi_av1 (AMD RX 7000 / Intel Arc and newer, VA-API)",
         "vaapi_h264 (AMD / Intel GPU via VA-API, no HandBrake)",
-        "x265 (CPU — use this on NVIDIA until NVENC support)",
+        "nvenc_h265 (NVIDIA GPU, no HandBrake)",
+        "nvenc_h264 (NVIDIA GPU, no HandBrake)",
+        "x265 (CPU)",
         "x264 (CPU)",
         "svt_av1 (CPU)",
     ]
     GPU_DIARIZATION = "PyTorch GPU Spectral (Offline - No Token Needed)"
-    HW_QUALITY_NAME = "VA-API qp"
+    HW_QUALITY_NAME = "GPU qp"
     INSTALL_HINTS = {"handbrake": "sudo apt install handbrake-cli", "ffmpeg": "sudo apt install ffmpeg"}
 
 DEFAULT_BACKEND = WHISPER_BACKENDS[0]

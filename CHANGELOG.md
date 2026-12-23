@@ -10,6 +10,10 @@
   audio & model options ▸ Backend ▸ `faster-whisper (GPU / CPU — fast, VAD)`*) with built-in Silero VAD (`vad_filter=True`),
   automatic CUDA `float16` / CPU `int8` selection, persistent worker model caching, and graceful fallback to
   `openai-whisper` if not installed. Install with `pip install "condense[faster-whisper]"` or `pip install faster-whisper`.
+- **Linux NVIDIA NVENC hardware video compression:** added `auto_h265` (probes NVIDIA NVENC and VA-API on Linux, falling
+  back cleanly to CPU), `nvenc_h265`, and `nvenc_h264` to Linux video encoders alongside existing `av1_nvenc` support on
+  RTX 40+ GPUs, with live ffmpeg encoder probing (`has_ffmpeg_nvenc` / `ffmpeg_vaapi_works`) and header NVENC status.
+  Linux with NVIDIA GPUs is now promoted from preview to a main platform.
 
 ## 0.67.0 — 2026-12-22
 

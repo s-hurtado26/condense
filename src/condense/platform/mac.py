@@ -354,21 +354,28 @@ print(json.dumps(info))
 
     @classmethod
     def detect_gpu_linux(cls) -> Dict[str, str]:
-        from condense.platform.linux import has_ffmpeg_vaapi, vaapi_device
+        from condense.platform.linux import has_ffmpeg_nvenc, has_ffmpeg_vaapi, vaapi_device
 
         if IS_WINDOWS:
             return cls.detect_gpu_windows()
         info = cls.torch_info()
         vaapi = has_ffmpeg_vaapi()
+        nvenc = has_ffmpeg_nvenc()
         ok, accel, warning = cls.torch_verdict(info, "docs/install-linux.md")
         gpu_name = info.get("name") if info.get("gpu") else (platform.processor() or platform.machine() or "Linux")
+        engines = []
+        if nvenc:
+            engines.append("NVIDIA NVENC")
+        if vaapi:
+            engines.append(f"VA-API ({vaapi_device()})")
         return {
             "gpu_name": gpu_name or "GPU",
             "accel_status": accel,
-            "media_engine": f"VA-API ({vaapi_device()})" if vaapi else "no VA-API encoder (CPU encoding)",
+            "media_engine": " / ".join(engines) if engines else "no GPU video encoder (CPU encoding)",
             "torch_gpu": ok,
             "gpu_api": info.get("api") or "",
             "vaapi_ok": vaapi,
+            "nvenc_ok": nvenc,
             "gpu_test": cls.gpu_details(info),
             "warning": warning,
         }
@@ -410,6 +417,25 @@ print(json.dumps(info))
             ok = ff.run(ff.ffmpeg("-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.2", "-frames:v", "3", "-c:v", codec,
                                   "-f", "null", "-"), timeout=30).ok
         cls._encoder_cache[codec] = ok
+        return ok
+
+    @classmethod
+    def ffmpeg_vaapi_works(cls, codec: str, device: Optional[str] = None) -> bool:
+        """Does this ffmpeg VA-API encoder actually run on `device`? Tested once per (codec, device); cached."""
+        from condense.platform.linux import vaapi_device
+        dev = device or vaapi_device()
+        if not dev:
+            return False
+        key = f"{codec}@{dev}"
+        if key in cls._encoder_cache:
+            return cls._encoder_cache[key]
+        ok = False
+        from condense.media import ff
+        if ff.available():
+            ok = ff.run(ff.ffmpeg("-vaapi_device", dev, "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.2",
+                                  "-vf", "format=nv12,hwupload", "-frames:v", "3", "-c:v", codec,
+                                  "-f", "null", "-"), timeout=30).ok
+        cls._encoder_cache[key] = ok
         return ok
 
     @staticmethod

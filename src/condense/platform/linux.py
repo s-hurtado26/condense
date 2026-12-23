@@ -1,4 +1,4 @@
-"""Linux layer: token in the desktop keyring (Secret Service), app-menu launcher, VA-API detection.
+"""Linux layer: token in the desktop keyring (Secret Service), app-menu launcher, VA-API & NVIDIA NVENC detection.
 
 GPU work on Linux goes through PyTorch (ROCm on AMD, CUDA on NVIDIA) in the Whisper Python; see asr/runner.py.
 """
@@ -128,3 +128,13 @@ def has_ffmpeg_vaapi() -> bool:
         return False
     from condense.media import ff
     return ff.has_encoder("hevc_vaapi") or ff.has_encoder("h264_vaapi")
+
+
+def has_ffmpeg_nvenc() -> bool:
+    """True when ffmpeg has an NVIDIA NVENC encoder that actually runs on this machine
+    (ffmpeg often lists NVENC even without an NVIDIA GPU, so we live-probe it)."""
+    from condense.media import ff
+    from condense.platform.mac import SystemProbe
+    if not (ff.has_encoder("hevc_nvenc") or ff.has_encoder("h264_nvenc")):
+        return False
+    return SystemProbe.ffmpeg_encoder_works("hevc_nvenc") or SystemProbe.ffmpeg_encoder_works("h264_nvenc")

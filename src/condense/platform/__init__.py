@@ -17,7 +17,13 @@ from condense.platform.detect import (  # noqa: F401
     open_command,
 )
 from condense.platform.icon import ICON_SVG, build_ico, render_icon_png  # noqa: F401
-from condense.platform.linux import LinuxDesktopInstaller, SecretServiceSecret, has_ffmpeg_vaapi, vaapi_device  # noqa: F401
+from condense.platform.linux import (  # noqa: F401
+    LinuxDesktopInstaller,
+    SecretServiceSecret,
+    has_ffmpeg_nvenc,
+    has_ffmpeg_vaapi,
+    vaapi_device,
+)
 from condense.platform.windows import CredentialManagerSecret, WindowsShortcutInstaller, gpu_vendor  # noqa: F401
 from condense.platform.mac import (  # noqa: F401
     APP_SUPPORT_DIR,

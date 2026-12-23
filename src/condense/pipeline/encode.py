@@ -7,7 +7,7 @@ from typing import Dict, List, Tuple
 
 from condense.media import compress as complib
 from condense.media import ff
-from condense.platform import INSTALL_HINTS, SystemProbe, has_ffmpeg_vaapi, vaapi_device
+from condense.platform import INSTALL_HINTS, IS_LINUX, SystemProbe, has_ffmpeg_vaapi, vaapi_device
 
 
 class EncodeMixin:
@@ -15,8 +15,8 @@ class EncodeMixin:
         return max(0.0, ff.duration(video_path, timeout=5) or 0.0)
 
     def build_hw_encode_command(self, hw: str, input_path: Path, output_path: Path, encoder_choice: str) -> Tuple[List[str], str, str]:
-        """ffmpeg command for a GPU encode. hw = "videotoolbox" (Apple Media Engine) or "vaapi" (Linux: AMD / Intel;
-        NVIDIA's VA-API driver only decodes). Returns (command, codec, quality value)."""
+        """ffmpeg command for a GPU encode. hw = "videotoolbox" (Apple Media Engine), "vaapi" (Linux AMD / Intel),
+        "nvenc" (Linux & Windows NVIDIA), "amf" (Windows AMD), "qsv" (Intel), or "cpu". Returns (command, codec, quality value)."""
         res_limit = self.config["hb_resolution"]
         fps_mode = self.config["hb_fps"]
         audio_bitrate = f"{self.config['hb_audio_bitrate']}k"
@@ -264,9 +264,14 @@ class EncodeMixin:
         if requested_encoder.startswith(("auto_", "nvenc_", "amf_", "qsv_")):
             kind = "h264" if "h264" in requested_encoder else "h265"
             ffcodec = "h264" if kind == "h264" else "hevc"
-            wanted = ["nvenc", "amf", "qsv"] if requested_encoder.startswith("auto_") else [requested_encoder.split("_")[0]]
+            if requested_encoder.startswith("auto_"):
+                wanted = ["nvenc", "vaapi"] if IS_LINUX else ["nvenc", "amf", "qsv"]
+            else:
+                wanted = [requested_encoder.split("_")[0]]
             for hw in wanted:
-                if SystemProbe.ffmpeg_encoder_works(f"{ffcodec}_{hw}"):
+                works = (SystemProbe.ffmpeg_vaapi_works(f"{ffcodec}_vaapi")
+                         if hw == "vaapi" else SystemProbe.ffmpeg_encoder_works(f"{ffcodec}_{hw}"))
+                if works:
                     if requested_encoder.startswith("auto_"):
                         self.log(f"Video encoder: {ffcodec}_{hw} (this computer's GPU).", "INFO")
                     return self.run_ffmpeg_hw_encode_for_jobs(hw=hw, **dict(vt_kwargs, encoder_choice=f"{hw}_{kind}"))
