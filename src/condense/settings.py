@@ -77,6 +77,8 @@ KEYS: Dict[str, Setting] = {
     "subtitle_speakers": Setting(True, bool, "Video with subtitles: with speakers' names"),
     "video_export_kind": Setting(None, str, "Export ▾ ▸ Video…: the kind last chosen"),
     "maxqda_copy_height": Setting(720, int, "Copy for MAXQDA: the picture's height"),
+    "qdpx_include_memos": Setting(True, bool, "REFI-QDA export: include memos and comments"),
+    "qdpx_pseudonyms": Setting(True, bool, "REFI-QDA export: apply project pseudonyms when defined"),
     "storage_keep": Setting("3", str, "Storage: the backups kept per transcript"),
     "translate_model": Setting(None, str, "Re-transcribe passage: the translation model"),
     # ----- updates

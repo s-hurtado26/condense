@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **REFI-QDA (`.qdpx`) project export (`Export ▾ ▸ REFI-QDA Project (.qdpx)…`):** export a project's hierarchical codebook
+  (colours, definitions, memos), coded transcript passages with exact character offsets, comments/memos, and document
+  attributes as a standards-compliant REFI-QDA 1.0 archive for MAXQDA, ATLAS.ti, NVivo, and QualCoder — with optional
+  pseudonymisation.
+
 ## 0.67.0 — 2026-12-22
 
 New app icon, 7 colour themes, Command Palette (`⌘K`), customisable markers, a calmer Settings tab, portable cross-OS media paths, and internal streamlining.

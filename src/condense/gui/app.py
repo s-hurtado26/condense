@@ -47,6 +47,7 @@ from condense.gui.videos_window import VideosWindowMixin
 from condense.gui.report_ui import ReportMixin
 from condense.gui.retrieval_ui import RetrievalMixin
 from condense.gui import maxqda_copy as _maxqda_copy
+from condense.gui import qdpx_ui as _qdpx_ui
 from condense.gui import storage_ui as _storage_ui
 from condense.gui import subtitles_ui as _subtitles_ui
 from condense.gui import video_export_ui as _video_export_ui
@@ -828,6 +829,9 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
     def _video_export_dialog(self):
         return _video_export_ui.open_video_export_dialog(self)
 
+    def _qdpx_export_dialog(self):
+        return _qdpx_ui.open_qdpx_dialog(self)
+
     def _subtitles_dialog(self, paths=None):
         return _subtitles_ui.open_subtitles_dialog(self, paths)
 
@@ -921,6 +925,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         names = lambda: self._names_dialog(self._project_dir()) if self._project_dir() else self._project_start_dialog()
         return [
             ("Report… (comments, codes, pictures, episodes, the codes workbook — Word or spreadsheet)", "Report…", self._report_dialog),
+            ("REFI-QDA project (.qdpx — MAXQDA, ATLAS.ti, NVivo, QualCoder)…", "REFI-QDA Project (.qdpx)…", self._qdpx_export_dialog),
             ("-", "-", None),
             ("Video… (for MAXQDA, with subtitles, trimmed, episode clips)", "Video…", self._video_export_dialog),
             ("-", "-", None),

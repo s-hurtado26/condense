@@ -124,7 +124,10 @@ def collect_commands(app) -> List[Dict]:
         if entry is None:
             continue
         label, menu_label, fn = entry
-        add("Export", menu_label or label, fn, keywords="export save write")
+        if fn is None:
+            continue
+        extra_kw = " qdpx refi qda maxqda atlas nvivo qualcoder" if "qdpx" in (label or "").lower() else ""
+        add("Export", menu_label or label, fn, keywords=f"export save write{extra_kw}")
 
     # Help & Diagnostics
     add("Help", "Test GPU…", app._test_gpu, keywords="rocm cuda metal")
