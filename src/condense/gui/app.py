@@ -62,7 +62,9 @@ from condense.gui.memory_ui import MemoryMixin
 
 class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabMixin, HistoryMixin, PlayerMixin, RerunMixin, PicturesMixin, TranscriptPickerMixin, VideosWindowMixin, ReportMixin, RetrievalMixin, UpdatesMixin, GpuCheckMixin, FileDialogsMixin, CuttingMixin, TrimDialogMixin, FindMixin, ProjectMixin, EpisodesMixin, CommentsMixin, CommentReportMixin, SectionsMixin, RenamingMixin, GapsMixin, OverviewMixin, MemoryMixin, tk.Tk):
     def __init__(self):
-        super().__init__()
+        # className sets X11 WM_CLASS=("condense", "Condense") to match StartupWMClass=Condense in condense.desktop
+        # so Linux Wayland/X11 docks (GNOME, KDE) show Condense's icon instead of a generic gear.
+        super().__init__(className="Condense")
         self.title("Condense — Video, Audio & Transcripts")
         self.settings = SettingsStore.load()
         apply_theme(str(self.settings.get("appearance") or "dark"))
@@ -300,7 +302,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
                 top = event.widget.winfo_toplevel()
             except WIDGET_ERRORS:
                 return
-            if top is not None and top.winfo_class() in ("Toplevel", "Tk"):
+            if top is not None and top.winfo_class() in ("Toplevel", "Tk", "Condense"):
                 self._front["last"] = top
 
         def raise_new(event):

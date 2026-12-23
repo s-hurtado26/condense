@@ -135,6 +135,7 @@ print("[7] GUI on Linux")
 holder = {}
 stub_tk2.tk.Tk.mainloop = lambda self: holder.setdefault("app", self)
 pipe.launch_gui(); app = holder["app"]
+assert app._kw.get("className") == "Condense"  # matches StartupWMClass=Condense in condense.desktop (Wayland/X11 dock icon)
 assert app.var_hb_encoder.get() == plat.DEFAULT_ENCODER and app.var_whisper_backend.get() == plat.DEFAULT_BACKEND
 assert app.var_diarize_mode.get().startswith("PyTorch GPU") and app.var_output_dir.get() == str(HOME / "Videos" / "Condense")
 assert app._quality_text(22) == "RF 22  ·  GPU qp 22"
