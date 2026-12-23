@@ -87,10 +87,10 @@ class ProjectMixin:
 
     # ================================================================== menu and header
     def _build_project_menu(self, mb):
-        pm = tk.Menu(mb, tearoff=0)
+        pm = self._new_menu(mb)
         pm.add_command(label="New Project…", command=self._new_project_dialog)
         pm.add_command(label="Open Project…", command=self._open_project_dialog)
-        self.recent_project_menu = tk.Menu(pm, tearoff=0)
+        self.recent_project_menu = self._new_menu(pm)
         pm.add_cascade(label="Open Recent", menu=self.recent_project_menu)
         pm.add_command(label="Close Project", command=lambda: self._set_project(None))
         pm.add_separator()

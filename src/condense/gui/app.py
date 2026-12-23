@@ -13,6 +13,7 @@ from condense.core import markers as mlib
 from condense.core.transcript import TranscriptDocument
 from condense.gui.command_palette import open_command_palette
 from condense.gui.markers_ui import open_markers_dialog
+from condense.gui.menubar import MenuBar
 from condense.gui.popup import PopupMenu
 from condense.gui.theme import FONT_SLANTS, FONT_SPECS, MARKERS, THEME, THEME_META, apply_theme, current_theme_name, theme_label
 from condense.gui.widgets import IS_MAC, MOD, WIDGET_ERRORS, FlowFrame, Tooltip, geometry_fits, kbd, screen_rects
@@ -585,11 +586,22 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         return sep
 
     # ================================================================== menu bar
+    def _new_menu(self, parent, **kw):
+        """Native tk.Menu on macOS (system menu bar); themed PopupMenu on Linux and Windows."""
+        if self._on_aqua():
+            return tk.Menu(parent, tearoff=0, **kw)
+        return PopupMenu(self)
+
     def _build_menubar(self):
-        """The menu bar (the Mac's own app menu first), then the shortcuts that work in the whole window."""
-        mb = tk.Menu(self)
-        if IS_MAC:
+        """The menu bar (native system bar on macOS; themed in-window bar on Linux and Windows),
+        then the shortcuts that work in the whole window."""
+        if self._on_aqua():
+            mb = tk.Menu(self)
             self._build_app_menu(mb)
+        else:
+            mb = MenuBar(self)
+            mb.pack(fill=tk.X, side=tk.TOP)
+        self.menubar = mb
         self._build_file_menu(mb)
         self._build_project_menu(mb)
         self._build_export_menu(mb)
@@ -598,7 +610,8 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         self._build_view_menu(mb)
         self._build_playback_menu(mb)
         self._build_help_menu(mb)
-        self.configure(menu=mb)
+        if self._on_aqua():
+            self.configure(menu=mb)
         self._bind_menu_shortcuts()
 
     def _build_app_menu(self, mb):
@@ -614,7 +627,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
 
     def _build_file_menu(self, mb):
         acc = "Command-" if IS_MAC else "Ctrl+"
-        file_menu = tk.Menu(mb, tearoff=0)
+        file_menu = self._new_menu(mb)
         file_menu.add_command(label="Add Videos…", accelerator=f"{acc}O", command=self.queue.add_videos)
         file_menu.add_command(label="New Merge Task…", command=self.queue.add_merge_task)
         file_menu.add_command(label="Add Folder…", command=self.queue.add_folder)
@@ -629,7 +642,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
 
     def _build_edit_menu(self, mb):
         acc = "Command-" if IS_MAC else "Ctrl+"
-        em = tk.Menu(mb, tearoff=0)
+        em = self._new_menu(mb)
         em.add_command(label="Undo Transcript Change", accelerator=f"{acc}Z", command=self._undo)
         em.add_command(label="Redo Transcript Change", accelerator=f"{acc}Shift-Z" if IS_MAC else "Ctrl+Shift+Z", command=self._redo)
         em.add_separator()
@@ -653,7 +666,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         em.add_command(label="Find Interview Clips in This Recording…", command=self._link_clips_dialog)
         em.add_command(label="Select All Segments  (⌘A in transcript)" if IS_MAC else "Select All Segments  (Ctrl+A in transcript)", command=self.editor.select_all_segments)
         em.add_separator()
-        mm = tk.Menu(em, tearoff=0)
+        mm = self._new_menu(em)
         em.add_cascade(label="Insert Marker", menu=mm)
         self.marker_menu = mm
         self._rebuild_marker_menu_bar()
@@ -667,7 +680,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
 
     def _build_queue_menu(self, mb):
         acc = "Command-" if IS_MAC else "Ctrl+"
-        q = tk.Menu(mb, tearoff=0)
+        q = self._new_menu(mb)
         q.add_command(label="Run Pending Tasks", accelerator=f"{acc}R", command=self.queue.start)
         q.add_command(label="Stop", accelerator=f"{acc}.", command=self.queue.stop)
         q.add_separator()
@@ -684,12 +697,12 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
 
     def _build_view_menu(self, mb):
         acc = "Command-" if IS_MAC else "Ctrl+"
-        v = tk.Menu(mb, tearoff=0)
+        v = self._new_menu(mb)
         v.add_command(label="Larger Text", accelerator=f"{acc}+", command=lambda: self._set_zoom(self.ui_scale + 0.1))
         v.add_command(label="Smaller Text", accelerator=f"{acc}-", command=lambda: self._set_zoom(self.ui_scale - 0.1))
         v.add_command(label="Actual Size", accelerator=f"{acc}0", command=lambda: self._set_zoom(1.0))
         v.add_separator()
-        tv = tk.Menu(v, tearoff=0)  # (the transcript's own size, on top of the text size above — one submenu, not three lines)
+        tv = self._new_menu(v)  # (the transcript's own size, on top of the text size above — one submenu, not three lines)
         tv.add_command(label="Larger", accelerator=f"{acc}Option-+" if IS_MAC else "Ctrl+Alt++",
                        command=lambda: self._transcript_size_step(+1))
         tv.add_command(label="Smaller", accelerator=f"{acc}Option--" if IS_MAC else "Ctrl+Alt+-",
@@ -711,7 +724,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         v.add_command(label="Transcript: Code", accelerator=f"{acc}4", command=lambda: self._set_tx_mode("code"))
         v.add_command(label="Switch Code / Edit", accelerator=f"{acc}E", command=lambda: self._set_tx_mode())
         v.add_separator()
-        ap = tk.Menu(v, tearoff=0)
+        ap = self._new_menu(v)
         self.var_appearance = tk.StringVar(value=current_theme_name())
         prev_light = False
         for key, label, is_light in THEME_META:
@@ -728,13 +741,13 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
 
     def _build_playback_menu(self, mb):
         acc = "Command-" if IS_MAC else "Ctrl+"
-        pm = tk.Menu(mb, tearoff=0)
+        pm = self._new_menu(mb)
         pm.add_command(label="Play / Pause", accelerator="Esc", command=self._toggle_play)
         pm.add_command(label="Back (one step)", accelerator=f"{acc}[", command=lambda: self._skip(-1))
         pm.add_command(label="Forward (one step)", accelerator=f"{acc}]", command=lambda: self._skip(+1))
         pm.add_command(label="Back (three steps)", accelerator=f"⇧{acc}[" if IS_MAC else "Ctrl+Shift+[", command=lambda: self._skip(-1, big=True))
         pm.add_command(label="Forward (three steps)", accelerator=f"⇧{acc}]" if IS_MAC else "Ctrl+Shift+]", command=lambda: self._skip(+1, big=True))
-        steps = tk.Menu(pm, tearoff=0)
+        steps = self._new_menu(pm)
         self.var_skip_step = tk.IntVar(value=self._skip_step())
         for sec in self.SKIP_STEPS:
             steps.add_radiobutton(label=f"{sec} seconds", variable=self.var_skip_step, value=sec, command=lambda s=sec: self._set_skip_step(s))
@@ -755,7 +768,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         mb.add_cascade(label="Playback", menu=pm)
 
     def _build_help_menu(self, mb):
-        hm = tk.Menu(mb, name="help", tearoff=0)
+        hm = self._new_menu(mb, name="help")
         hm.add_command(label="Test GPU…", command=self._test_gpu)
         hm.add_command(label="Check for Updates…", command=self._check_updates)
         hm.add_command(label="Install Another Version…", command=self._show_versions)
@@ -936,7 +949,7 @@ class CondenseApp(BackgroundMixin, DialogMixin, SettingsTabMixin, TranscriptTabM
         ]
 
     def _build_export_menu(self, mb):
-        em = tk.Menu(mb, tearoff=0)
+        em = self._new_menu(mb)
         for _label, native, cmd in self._export_items():
             if cmd is None:
                 em.add_separator()
